@@ -16,6 +16,15 @@ export const envSchema = z.object({
   OBSERVE_APP_SECRET: z.string().trim().min(1),
 
   DATABASE_URL: z.string().min(1),
+
+  WALLET_MASTER_KEY: z
+    .base64()
+    .refine((v) => Buffer.from(v, 'base64').length === 32, {
+      message: 'WALLET_MASTER_KEY must be 32 bytes, base64-encoded (openssl rand -base64 32)',
+    }),
+  WALLET_MASTER_KEY_VERSION: z.coerce.number().int().min(1).default(1),
+
+  ADMIN_BOOTSTRAP_TOKEN: z.string().min(32).optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
