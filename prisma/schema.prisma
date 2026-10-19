@@ -1,0 +1,831 @@
+// Clarix operational schema. Logical owner: docs/data-model.md (30 entities).
+// Constraints Prisma cannot express (CHECKs, partial unique indexes, the
+// append-only ActivityLog trigger) are hand-written SQL appended to the
+// migration that creates each table. Keep docs/data-model.md in step.
+//
+// Conventions: UUIDv7 keys, timestamptz(3), Restrict on delete (history is
+// never hard-deleted) except disposable AuthSession rows. Goods/service
+// quantities Decimal(14,3); token amounts Decimal(38,18) in whole TRNSK;
+// MYR Decimal(12,2).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────── Enums ─────────────────────────
+
+enum PlatformRole {
+  MEMBER
+  SYSTEM_ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  CLOSED
+}
+
+enum ChainNetwork {
+  SEPOLIA
+}
+
+enum OrganizationType {
+  NGO
+  GOVERNMENT_AGENCY
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum MembershipRole {
+  ORG_ADMIN
+  LEAD_COORDINATOR
+  COORDINATOR
+  STAFF
+}
+
+enum MembershipStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ItemType {
+  GOODS
+  SERVICE
+  FUNDS
+}
+
+enum AidRequestStatus {
+  OPEN
+  TARGET_MET
+}
+
+enum RequestItemStatus {
+  OPEN
+  TARGET_MET
+  CLOSED
+}
+
+enum CommitmentStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum MissionStatus {
+  CREATED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum EventStatus {
+  AWAITING_LEAD
+  ACTIVE
+  PAUSED_AWAITING_LEAD
+  RECOVERY
+  CLOSED
+}
+
+enum ParticipationRole {
+  LEAD
+  PARTICIPANT
+}
+
+enum ParticipationStatus {
+  PENDING
+  ACTIVE
+  DECLINED
+  WITHDRAWN
+}
+
+enum StockContributionStatus {
+  ACTIVE
+  WITHDRAWN
+}
+
+enum EventAssignmentStatus {
+  PROPOSED
+  OWNER_ACCEPTED
+  OWNER_REJECTED
+  CANCELLED
+}
+
+enum VolunteerAssignmentStatus {
+  OFFERED
+  ACCEPTED
+  DECLINED
+  RELEASED
+}
+
+enum RecommendationType {
+  PRIORITY
+  RESOURCE_MATCH
+  VOLUNTEER_MATCH
+  MISSION_PROPOSAL
+  DUPLICATION_ALERT
+}
+
+enum RecommendationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  STALE
+}
+
+enum DecisionOutcome {
+  APPROVED
+  REJECTED
+}
+
+enum ExecutionStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  STALE
+}
+
+enum ProviderOrderPurpose {
+  ON_RAMP
+  OFF_RAMP
+}
+
+enum ProviderMode {
+  SANDBOX
+  SIMULATED_FALLBACK
+}
+
+enum ProviderOrderStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+  CANCELLED
+}
+
+enum SettlementStatus {
+  PENDING
+  CONFIRMED
+  FAILED
+}
+
+enum OutboxEventType {
+  NOTIFICATION
+  AUDIT_SUBMISSION
+  AGENT_JOB
+}
+
+enum AuditEventType {
+  DONATION_RECORDED
+  ALLOCATION_APPROVED
+  DISTRIBUTION_DISPATCHED
+  CONTRIBUTOR_COMPLETION_RECORDED
+  MISSION_COMPLETED
+}
+
+enum NotificationType {
+  REQUEST_STATUS
+  ITEM_EDIT
+  MISSION_PROGRESS
+  EVENT_INVITATION
+  EVENT_LEAD
+  ORGANIZATION_REVIEW
+  VOLUNTEER_ASSIGNMENT
+}
+
+enum DeliveryStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+// ─────────────── Identity and organization access (S0, S1) ───────────────
+
+/// S0. `email` is stored trimmed and lower-cased by the backend.
+model Account {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  email        String        @unique @db.VarChar(254)
+  passwordHash String        @db.VarChar(255)
+  platformRole PlatformRole  @default(MEMBER)
+  status       AccountStatus @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+
+  sessions                 AuthSession[]
+  personalWallet           Wallet?                  @relation("PersonalWallet")
+  controlledOrgWallets     Wallet[]                 @relation("OrgWalletController")
+  appliedOrganizations     Organization[]           @relation("OrganizationApplicant")
+  memberships              OrganizationMembership[]
+  submittedRequests        AidRequest[]             @relation("RequestSubmitter")
+  cancelledCommitments     Commitment[]             @relation("CommitmentCanceller")
+  completionDeclarations   CompletionDeclaration[]
+  createdEvents            Event[]                  @relation("EventCreator")
+  participationsInvited    EventParticipation[]     @relation("ParticipationInviter")
+  participationsAccepted   EventParticipation[]     @relation("ParticipationAccepter")
+  participationsLedAccepts EventParticipation[]     @relation("ParticipationAcceptedLead")
+  proposedAssignments      EventAssignment[]        @relation("AssignmentProposer")
+  ownerDecidedAssignments  EventAssignment[]        @relation("AssignmentOwnerDecider")
+  urgencyOverrides         UrgencyAssessment[]
+  humanDecisions           HumanDecision[]
+  donations                Donation[]
+  providerOrders           ProviderOrder[]
+  activities               ActivityLog[]
+  notifications            Notification[]
+}
+
+/// S0. `tokenHash` is SHA-256 of the opaque cookie token; the token itself is never stored.
+model AuthSession {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  accountId         String    @db.Uuid
+  tokenHash         Bytes     @unique @db.ByteA
+  createdAt         DateTime  @default(now()) @db.Timestamptz(3)
+  lastUsedAt        DateTime  @default(now()) @db.Timestamptz(3)
+  idleExpiresAt     DateTime  @db.Timestamptz(3)
+  absoluteExpiresAt DateTime  @db.Timestamptz(3)
+  revokedAt         DateTime? @db.Timestamptz(3)
+
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+}
+
+/// S0 (personal), S1 (organization). Exactly one of accountId / organizationId
+/// is set (CHECK). `address` is lower-case 0x-hex. `encryptedPrivateKey` is
+/// AES-256-GCM nonce(12) || ciphertext || tag(16) under master key `keyVersion`.
+model Wallet {
+  id                  String       @id @default(uuid(7)) @db.Uuid
+  accountId           String?      @unique @db.Uuid
+  organizationId      String?      @unique @db.Uuid
+  controllerAccountId String?      @db.Uuid
+  address             String       @unique @db.VarChar(42)
+  network             ChainNetwork @default(SEPOLIA)
+  encryptedPrivateKey Bytes        @db.ByteA
+  keyVersion          Int
+  createdAt           DateTime     @default(now()) @db.Timestamptz(3)
+
+  account      Account?      @relation("PersonalWallet", fields: [accountId], references: [id], onDelete: Restrict)
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  controller   Account?      @relation("OrgWalletController", fields: [controllerAccountId], references: [id], onDelete: Restrict)
+
+  fundedItems        RequestItem[]
+  providerOrders     ProviderOrder[]
+  sentTransfers      TokenTransfer[] @relation("TransferSender")
+  receivedTransfers  TokenTransfer[] @relation("TransferRecipient")
+
+  @@index([controllerAccountId])
+}
+
+/// S1. Current review state lives here; history lives in ActivityLog.
+model Organization {
+  id                      String             @id @default(uuid(7)) @db.Uuid
+  applicantId             String             @db.Uuid
+  name                    String             @db.VarChar(200)
+  type                    OrganizationType
+  verificationStatus      VerificationStatus @default(PENDING)
+  verificationEvidenceRef String?            @db.VarChar(500)
+  reviewReason            String?
+  reviewedAt              DateTime?          @db.Timestamptz(3)
+  createdAt               DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt               DateTime           @updatedAt @db.Timestamptz(3)
+
+  applicant Account @relation("OrganizationApplicant", fields: [applicantId], references: [id], onDelete: Restrict)
+
+  wallet             Wallet?
+  memberships        OrganizationMembership[]
+  requests           AidRequest[]
+  commitments        Commitment[]
+  participations     EventParticipation[]
+  inventory          OrganizationInventory[]
+
+  @@index([applicantId])
+  @@index([verificationStatus])
+}
+
+/// S1. Partial unique: one ACTIVE membership per account; one ACTIVE row per account/organization.
+model OrganizationMembership {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  organizationId   String           @db.Uuid
+  accountId        String           @db.Uuid
+  role             MembershipRole
+  status           MembershipStatus @default(ACTIVE)
+  volunteerEnabled Boolean          @default(false)
+  joinedAt         DateTime         @default(now()) @db.Timestamptz(3)
+  endedAt          DateTime?        @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  account      Account      @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  volunteerAssignments VolunteerAssignment[]
+
+  @@index([organizationId, status])
+  @@index([accountId])
+}
+
+// ─────────────── Lookup data (S1, S3) ───────────────
+
+/// Public Malaysian place only; never a household or beneficiary address.
+model Location {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  name          String   @db.VarChar(200)
+  publicAddress String   @db.VarChar(500)
+  latitude      Decimal  @db.Decimal(9, 6)
+  longitude     Decimal  @db.Decimal(9, 6)
+  sourceRef     String?  @db.VarChar(500)
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  requests  AidRequest[]
+  inventory OrganizationInventory[]
+}
+
+/// Seeded lookup data. `allowedUnits` lists the units a RequestItem or inventory row may use.
+model ResourceCategory {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  code          String   @unique @db.VarChar(50)
+  name          String   @db.VarChar(100)
+  supportedType ItemType
+  allowedUnits  String[]
+  active        Boolean  @default(true)
+
+  items     RequestItem[]
+  inventory OrganizationInventory[]
+}
+
+// ─────────────── Events and stock (S2) ───────────────
+
+model Event {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  createdById String      @db.Uuid
+  title       String      @db.VarChar(200)
+  description String?
+  status      EventStatus @default(AWAITING_LEAD)
+  createdAt   DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
+
+  createdBy Account @relation("EventCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  participations  EventParticipation[]
+  requests        AidRequest[]
+  recommendations AgentRecommendation[]
+
+  @@index([status])
+}
+
+/// Partial unique: one ACTIVE LEAD per event; one PENDING/ACTIVE row per event/organization.
+model EventParticipation {
+  id             String              @id @default(uuid(7)) @db.Uuid
+  eventId        String              @db.Uuid
+  organizationId String              @db.Uuid
+  invitedById    String              @db.Uuid
+  acceptedById   String?             @db.Uuid
+  acceptedLeadId String?             @db.Uuid
+  role           ParticipationRole
+  status         ParticipationStatus @default(PENDING)
+  invitedAt      DateTime            @default(now()) @db.Timestamptz(3)
+  acceptedAt     DateTime?           @db.Timestamptz(3)
+  endedAt        DateTime?           @db.Timestamptz(3)
+
+  event        Event        @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invitedBy    Account      @relation("ParticipationInviter", fields: [invitedById], references: [id], onDelete: Restrict)
+  acceptedBy   Account?     @relation("ParticipationAccepter", fields: [acceptedById], references: [id], onDelete: Restrict)
+  acceptedLead Account?     @relation("ParticipationAcceptedLead", fields: [acceptedLeadId], references: [id], onDelete: Restrict)
+
+  stockContributions EventStockContribution[]
+
+  @@index([eventId, status])
+  @@index([organizationId])
+}
+
+/// Owner's free (unearmarked) goods/service capacity.
+model OrganizationInventory {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  organizationId    String   @db.Uuid
+  categoryId        String   @db.Uuid
+  locationId        String   @db.Uuid
+  unit              String   @db.VarChar(30)
+  availableQuantity Decimal  @default(0) @db.Decimal(14, 3)
+  updatedAt         DateTime @updatedAt @db.Timestamptz(3)
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  category     ResourceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  location     Location         @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  stockContributions EventStockContribution[]
+
+  @@unique([organizationId, categoryId, unit, locationId])
+}
+
+/// `remainingQuantity` is decremented by owner-accepted assignments.
+model EventStockContribution {
+  id                  String                  @id @default(uuid(7)) @db.Uuid
+  participationId     String                  @db.Uuid
+  inventoryId         String                  @db.Uuid
+  contributedQuantity Decimal                 @db.Decimal(14, 3)
+  remainingQuantity   Decimal                 @db.Decimal(14, 3)
+  status              StockContributionStatus @default(ACTIVE)
+  createdAt           DateTime                @default(now()) @db.Timestamptz(3)
+
+  participation EventParticipation    @relation(fields: [participationId], references: [id], onDelete: Restrict)
+  inventory     OrganizationInventory @relation(fields: [inventoryId], references: [id], onDelete: Restrict)
+
+  assignments EventAssignment[]
+
+  @@index([participationId])
+  @@index([inventoryId])
+}
+
+// ─────────────── Requests and fulfilment (S3, S4) ───────────────
+
+model AidRequest {
+  id                       String           @id @default(uuid(7)) @db.Uuid
+  submittedById            String           @db.Uuid
+  eventId                  String           @db.Uuid
+  requestingOrganizationId String?          @db.Uuid
+  locationId               String           @db.Uuid
+  title                    String           @db.VarChar(200)
+  description              String
+  status                   AidRequestStatus @default(OPEN)
+  createdAt                DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt                DateTime         @updatedAt @db.Timestamptz(3)
+
+  submittedBy            Account       @relation("RequestSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
+  event                  Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  requestingOrganization Organization? @relation(fields: [requestingOrganizationId], references: [id], onDelete: Restrict)
+  location               Location      @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  items              RequestItem[]
+  urgencyAssessments UrgencyAssessment[]
+
+  @@index([eventId, status])
+  @@index([submittedById])
+  @@index([requestingOrganizationId])
+}
+
+/// fundsRecipientWalletId is set iff type = FUNDS (CHECK). FUNDS items use unit 'TRNSK'.
+model RequestItem {
+  id                     String            @id @default(uuid(7)) @db.Uuid
+  requestId              String            @db.Uuid
+  categoryId             String            @db.Uuid
+  fundsRecipientWalletId String?           @db.Uuid
+  type                   ItemType
+  description            String
+  targetQuantity         Decimal           @db.Decimal(38, 18)
+  unit                   String            @db.VarChar(30)
+  status                 RequestItemStatus @default(OPEN)
+  createdAt              DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt              DateTime          @updatedAt @db.Timestamptz(3)
+
+  request              AidRequest       @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  category             ResourceCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  fundsRecipientWallet Wallet?          @relation(fields: [fundsRecipientWalletId], references: [id], onDelete: Restrict)
+
+  commitments     Commitment[]
+  assignments     EventAssignment[]
+  recommendations AgentRecommendation[]
+  donations       Donation[]
+
+  @@index([requestId])
+  @@index([categoryId])
+  @@index([fundsRecipientWalletId])
+}
+
+/// cancelledQuantity is 0 or acceptedQuantity (CHECK).
+model Commitment {
+  id                        String           @id @default(uuid(7)) @db.Uuid
+  itemId                    String           @db.Uuid
+  contributorOrganizationId String           @db.Uuid
+  acceptedQuantity          Decimal          @db.Decimal(14, 3)
+  cancelledQuantity         Decimal          @default(0) @db.Decimal(14, 3)
+  cancelledById             String?          @db.Uuid
+  cancelledAt               DateTime?        @db.Timestamptz(3)
+  cancellationReason        String?
+  status                    CommitmentStatus @default(ACTIVE)
+  createdAt                 DateTime         @default(now()) @db.Timestamptz(3)
+  completedAt               DateTime?        @db.Timestamptz(3)
+
+  item                    RequestItem  @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  contributorOrganization Organization @relation(fields: [contributorOrganizationId], references: [id], onDelete: Restrict)
+  cancelledBy             Account?     @relation("CommitmentCanceller", fields: [cancelledById], references: [id], onDelete: Restrict)
+
+  mission     Mission?
+  declaration CompletionDeclaration?
+  assignment  EventAssignment?
+
+  @@index([itemId, status])
+  @@index([contributorOrganizationId])
+}
+
+model Mission {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  commitmentId String        @unique @db.Uuid
+  status       MissionStatus @default(CREATED)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @db.Timestamptz(3)
+
+  commitment Commitment @relation(fields: [commitmentId], references: [id], onDelete: Restrict)
+
+  volunteerAssignments VolunteerAssignment[]
+
+  @@index([status])
+}
+
+/// One per commitment; claimedQuantity must equal the commitment's acceptedQuantity (service check).
+model CompletionDeclaration {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  commitmentId    String   @unique @db.Uuid
+  submittedById   String   @db.Uuid
+  claimedQuantity Decimal  @db.Decimal(14, 3)
+  submittedAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  commitment  Commitment @relation(fields: [commitmentId], references: [id], onDelete: Restrict)
+  submittedBy Account    @relation(fields: [submittedById], references: [id], onDelete: Restrict)
+
+  proofs ProofArtifact[]
+
+  @@index([submittedById])
+}
+
+/// Private object-storage reference only; raw proof never in the DB, logs or chain.
+model ProofArtifact {
+  id               String   @id @default(uuid(7)) @db.Uuid
+  declarationId    String   @db.Uuid
+  privateObjectRef String   @db.VarChar(500)
+  contentType      String   @db.VarChar(100)
+  byteSize         Int
+  sha256           String   @db.Char(64)
+  uploadedAt       DateTime @default(now()) @db.Timestamptz(3)
+
+  declaration CompletionDeclaration @relation(fields: [declarationId], references: [id], onDelete: Restrict)
+
+  @@index([declarationId])
+}
+
+/// commitmentId is set only after owner acceptance creates the commitment.
+model EventAssignment {
+  id                  String                @id @default(uuid(7)) @db.Uuid
+  stockContributionId String                @db.Uuid
+  itemId              String                @db.Uuid
+  proposedById        String                @db.Uuid
+  ownerDecidedById    String?               @db.Uuid
+  commitmentId        String?               @unique @db.Uuid
+  quantity            Decimal               @db.Decimal(14, 3)
+  status              EventAssignmentStatus @default(PROPOSED)
+  createdAt           DateTime              @default(now()) @db.Timestamptz(3)
+  ownerDecidedAt      DateTime?             @db.Timestamptz(3)
+
+  stockContribution EventStockContribution @relation(fields: [stockContributionId], references: [id], onDelete: Restrict)
+  item              RequestItem            @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  proposedBy        Account                @relation("AssignmentProposer", fields: [proposedById], references: [id], onDelete: Restrict)
+  ownerDecidedBy    Account?               @relation("AssignmentOwnerDecider", fields: [ownerDecidedById], references: [id], onDelete: Restrict)
+  commitment        Commitment?            @relation(fields: [commitmentId], references: [id], onDelete: Restrict)
+
+  execution RecommendationExecution?
+
+  @@index([stockContributionId])
+  @@index([itemId, status])
+}
+
+/// Partial unique: one OFFERED/ACCEPTED row per mission/membership.
+model VolunteerAssignment {
+  id           String                    @id @default(uuid(7)) @db.Uuid
+  missionId    String                    @db.Uuid
+  membershipId String                    @db.Uuid
+  status       VolunteerAssignmentStatus @default(OFFERED)
+  offeredAt    DateTime                  @default(now()) @db.Timestamptz(3)
+  acceptedAt   DateTime?                 @db.Timestamptz(3)
+  endedAt      DateTime?                 @db.Timestamptz(3)
+
+  mission    Mission                @relation(fields: [missionId], references: [id], onDelete: Restrict)
+  membership OrganizationMembership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+
+  @@index([missionId])
+  @@index([membershipId, status])
+}
+
+// ─────────────── Agents and human decisions (S5) ───────────────
+
+/// Rule-based urgency score (FR-04). A coordinator override keeps the computed score.
+model UrgencyAssessment {
+  id                String    @id @default(uuid(7)) @db.Uuid
+  requestId         String    @db.Uuid
+  ruleVersion       String    @db.VarChar(50)
+  safeInputSnapshot Json
+  score             Decimal   @db.Decimal(5, 2)
+  scoreBreakdown    Json
+  explanation       String
+  assessedAt        DateTime  @default(now()) @db.Timestamptz(3)
+  overrideById      String?   @db.Uuid
+  overrideScore     Decimal?  @db.Decimal(5, 2)
+  overrideReason    String?
+  overriddenAt      DateTime? @db.Timestamptz(3)
+
+  request    AidRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  overrideBy Account?   @relation(fields: [overrideById], references: [id], onDelete: Restrict)
+
+  @@index([requestId, assessedAt(sort: Desc)])
+}
+
+model AgentRecommendation {
+  id                String               @id @default(uuid(7)) @db.Uuid
+  eventId           String?              @db.Uuid
+  itemId            String?              @db.Uuid
+  type              RecommendationType
+  status            RecommendationStatus @default(PENDING)
+  ruleVersion       String               @db.VarChar(50)
+  safeInputSnapshot Json
+  proposedAction    Json
+  scoreBreakdown    Json?
+  explanation       String
+  createdAt         DateTime             @default(now()) @db.Timestamptz(3)
+
+  event Event?       @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  item  RequestItem? @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  decision HumanDecision?
+
+  @@index([eventId, status])
+  @@index([itemId])
+}
+
+model HumanDecision {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  recommendationId String          @unique @db.Uuid
+  reviewerId       String          @db.Uuid
+  outcome          DecisionOutcome
+  reason           String
+  decidedAt        DateTime        @default(now()) @db.Timestamptz(3)
+
+  recommendation AgentRecommendation @relation(fields: [recommendationId], references: [id], onDelete: Restrict)
+  reviewer       Account             @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+
+  execution RecommendationExecution?
+
+  @@index([reviewerId])
+}
+
+model RecommendationExecution {
+  id           String          @id @default(uuid(7)) @db.Uuid
+  decisionId   String          @unique @db.Uuid
+  assignmentId String?         @unique @db.Uuid
+  status       ExecutionStatus @default(PENDING)
+  outcomeRef   String?         @db.VarChar(200)
+  createdAt    DateTime        @default(now()) @db.Timestamptz(3)
+  completedAt  DateTime?       @db.Timestamptz(3)
+
+  decision   HumanDecision    @relation(fields: [decisionId], references: [id], onDelete: Restrict)
+  assignment EventAssignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+}
+
+// ─────────────── Donations and payments (S6) ───────────────
+
+model ProviderOrder {
+  id               String               @id @default(uuid(7)) @db.Uuid
+  accountId        String               @db.Uuid
+  walletId         String               @db.Uuid
+  donationId       String?              @db.Uuid
+  purpose          ProviderOrderPurpose
+  mode             ProviderMode
+  provider         String               @db.VarChar(50)
+  externalOrderRef String?              @unique @db.VarChar(200)
+  status           ProviderOrderStatus  @default(PENDING)
+  myrAmount        Decimal              @db.Decimal(12, 2)
+  tokenAmount      Decimal?             @db.Decimal(38, 18)
+  createdAt        DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime             @updatedAt @db.Timestamptz(3)
+
+  account  Account   @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  wallet   Wallet    @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  donation Donation? @relation(fields: [donationId], references: [id], onDelete: Restrict)
+
+  @@index([accountId])
+  @@index([walletId])
+  @@index([donationId])
+}
+
+/// chainTxHash is null until broadcast. sender <> recipient (CHECK).
+model TokenTransfer {
+  id                String           @id @default(uuid(7)) @db.Uuid
+  senderWalletId    String           @db.Uuid
+  recipientWalletId String           @db.Uuid
+  chainTxHash       String?          @unique @db.Char(66)
+  tokenAmount       Decimal          @db.Decimal(38, 18)
+  status            SettlementStatus @default(PENDING)
+  createdAt         DateTime         @default(now()) @db.Timestamptz(3)
+  confirmedAt       DateTime?        @db.Timestamptz(3)
+
+  senderWallet    Wallet @relation("TransferSender", fields: [senderWalletId], references: [id], onDelete: Restrict)
+  recipientWallet Wallet @relation("TransferRecipient", fields: [recipientWalletId], references: [id], onDelete: Restrict)
+
+  donation Donation?
+
+  @@index([senderWalletId])
+  @@index([recipientWalletId])
+  @@index([status])
+}
+
+/// FUNDS items only. Counts toward progress only when CONFIRMED.
+model Donation {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  itemId      String           @db.Uuid
+  donorId     String           @db.Uuid
+  transferId  String           @unique @db.Uuid
+  tokenAmount Decimal          @db.Decimal(38, 18)
+  status      SettlementStatus @default(PENDING)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  confirmedAt DateTime?        @db.Timestamptz(3)
+
+  item     RequestItem   @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  donor    Account       @relation(fields: [donorId], references: [id], onDelete: Restrict)
+  transfer TokenTransfer @relation(fields: [transferId], references: [id], onDelete: Restrict)
+
+  providerOrders ProviderOrder[]
+
+  @@index([itemId, status])
+  @@index([donorId])
+}
+
+// ─────────────── Activity, outbox, audit, notifications (S0, S7) ───────────────
+
+/// S0. Append-only (UPDATE/DELETE rejected by trigger). `action` comes from a
+/// code-side registry; safeBefore/safeAfter never hold secrets, keys or personal data.
+model ActivityLog {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  actorId       String?  @db.Uuid
+  action        String   @db.VarChar(100)
+  subjectType   String   @db.VarChar(50)
+  subjectId     String   @db.Uuid
+  reason        String?
+  safeBefore    Json?
+  safeAfter     Json?
+  correlationId String?  @db.Uuid
+  occurredAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  actor Account? @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  outboxEvents     OutboxEvent[]
+  auditSubmissions AuditSubmission[]
+  notifications    Notification[]
+
+  @@index([subjectType, subjectId, occurredAt])
+  @@index([actorId, occurredAt])
+  @@index([correlationId])
+}
+
+model OutboxEvent {
+  id          String          @id @default(uuid(7)) @db.Uuid
+  activityId  String          @db.Uuid
+  type        OutboxEventType
+  safePayload Json
+  status      DeliveryStatus  @default(PENDING)
+  attempts    Int             @default(0)
+  availableAt DateTime        @default(now()) @db.Timestamptz(3)
+  lastError   String?
+  createdAt   DateTime        @default(now()) @db.Timestamptz(3)
+  processedAt DateTime?       @db.Timestamptz(3)
+
+  activity ActivityLog @relation(fields: [activityId], references: [id], onDelete: Restrict)
+
+  @@index([status, availableAt])
+  @@index([activityId])
+}
+
+model AuditSubmission {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  activityId  String         @db.Uuid
+  eventType   AuditEventType
+  payloadHash String         @db.Char(66)
+  status      DeliveryStatus @default(PENDING)
+  chainTxHash String?        @unique @db.Char(66)
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+  confirmedAt DateTime?      @db.Timestamptz(3)
+
+  activity ActivityLog @relation(fields: [activityId], references: [id], onDelete: Restrict)
+
+  @@unique([activityId, eventType])
+  @@index([status])
+}
+
+/// In-app notification. `status` is delivery state; `readAt` is set when opened.
+model Notification {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  activityId  String?          @db.Uuid
+  recipientId String           @db.Uuid
+  type        NotificationType
+  status      DeliveryStatus   @default(PENDING)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  readAt      DateTime?        @db.Timestamptz(3)
+
+  activity  ActivityLog? @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  recipient Account      @relation(fields: [recipientId], references: [id], onDelete: Restrict)
+
+  @@index([recipientId, readAt])
+  @@index([activityId])
+}
