@@ -6,6 +6,11 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { AuthModule } from './features/auth/auth.module.js';
+import { AccountModule } from './features/account/account.module.js';
+import { PrismaService } from './prisma/prisma.service.js';
+import { ClsModule } from 'nestjs-cls';
+import { ClsPluginTransactional } from '@nestjs-cls/transactional';
+import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma'
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
@@ -14,6 +19,19 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       isGlobal: true,
       cache: true,
       validationSchema: envSchema,
+    }),
+    ClsModule.forRoot({
+      global: true,
+      middleware: { mount: true },
+      plugins: [
+        new ClsPluginTransactional({
+          imports: [PrismaModule],
+          adapter: new TransactionalAdapterPrisma({
+            prismaInjectionToken: PrismaService,
+            defaultTxOptions: { timeout: 10_000 },
+          }),
+        }),
+      ],
     }),
     ObserveModule.forRootAsync({
       imports: [ConfigModule],
@@ -26,6 +44,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     }),
     PrismaModule,
     AuthModule,
+    AccountModule,
   ],
   controllers: [AppController],
   providers: [AppService],

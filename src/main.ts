@@ -4,13 +4,22 @@ import { AppModule } from './app.module.js';
 import { type Env } from './config/index.js';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ObserveInstrument } from './app.module.js';
+import { ValidationPipe, VersioningType } from '@nestjs/common';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
     instrument: ObserveInstrument,
   });
 
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix('api');
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+  app.useGlobalPipes(
+    new ValidationPipe({
+      transform: true,
+      whitelist: true,
+      forbidNonWhitelisted: true,
+    })
+  );
 
   const config = new DocumentBuilder()
     .setTitle('Clarix APIs')
