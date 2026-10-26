@@ -4,7 +4,7 @@ import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { Prisma } from "../../generated/prisma/client.js";
 
-const accountView = {
+export const accountView = {
   id: true,
   email: true,
   platformRole: true,
@@ -12,6 +12,8 @@ const accountView = {
   createdAt: true,
   updatedAt: true,
 } satisfies Prisma.AccountSelect;
+
+export type AccountView = Prisma.AccountGetPayload<{ select: typeof accountView }>;
 
 @Injectable()
 export class AccountRepository {
@@ -22,6 +24,13 @@ export class AccountRepository {
   findById(id: string) {
     return this.txHost.tx.account.findUnique({
       where: { id },
+      select: accountView,
+    });
+  }
+
+  create(data: Prisma.AccountCreateInput) {
+    return this.txHost.tx.account.create({
+      data,
       select: accountView,
     });
   }

@@ -4,7 +4,7 @@ import { AppModule } from './app.module.js';
 import { type Env } from './config/index.js';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ObserveInstrument } from './app.module.js';
-import { ValidationPipe, VersioningType } from '@nestjs/common';
+import { StandardSchemaValidationPipe, VersioningType } from '@nestjs/common';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -13,13 +13,8 @@ async function bootstrap() {
 
   app.setGlobalPrefix('api');
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
-  app.useGlobalPipes(
-    new ValidationPipe({
-      transform: true,
-      whitelist: true,
-      forbidNonWhitelisted: true,
-    })
-  );
+  // Validates only params that declare { schema }; an undeclared param passes through unchecked.
+  app.useGlobalPipes(new StandardSchemaValidationPipe());
 
   const config = new DocumentBuilder()
     .setTitle('Clarix APIs')

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { AccountRepository } from "./account.repository.js";
+import { createAccountSchema, type CreateAccountInput } from "./account.types.js";
 
 @Injectable()
 export class AccountService {
@@ -9,5 +10,11 @@ export class AccountService {
 
   isEmailTaken(email: string): Promise<boolean> {
     return this.repository.existsByEmail(email);
+  }
+
+  create(input: CreateAccountInput) {
+    const { email, passwordHash } = createAccountSchema.parse(input);
+
+    return this.repository.create({ email, passwordHash });
   }
 }

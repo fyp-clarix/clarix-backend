@@ -1,17 +1,82 @@
 import { ConflictException, Injectable } from '@nestjs/common';
+import { Prisma, type Account } from '../../generated/prisma/client.js';
 import { AccountService } from '../account/account.service.js';
-import { RegisterDto } from './dto/register.dto.js';
+import { ActivityLogService } from '../activity-log/activity-log.service.js';
+import type { RegisterDto } from './dto/register.dto.js';
+import type { RegisterResponseDto } from './dto/register-response.dto.js';
+import { PasswordService } from './services/password.service.js';
+import { WalletService } from '../wallet/wallet.service.js';
+import { Transactional } from '@nestjs-cls/transactional';
+import type { GeneratedWallet } from '../wallet/wallet.types.js';
 
 @Injectable()
 export class AuthService {
   constructor(
-    private readonly accountService: AccountService
+    private readonly accountService: AccountService,
+    private readonly passwordService: PasswordService,
+    private readonly walletService: WalletService,
+    private readonly activityLogService: ActivityLogService,
   ) {}
 
-  async register(dto: RegisterDto) {
-    if (await this.accountService.isEmailTaken(dto.email)) {
+  async register({ email, password }: RegisterDto) {
+    // check is email taken
+    if (await this.accountService.isEmailTaken(email)) {
       throw new ConflictException('Email is already registered');
     }
 
+    // hash the password
+    const passwordHash = await this.passwordService.hash(password);
+
+    // generate an EOA for user
+    const generatedWallet = this.walletService.generateWallet();
+
+    return this.registerTx(
+      email,
+      passwordHash,
+      generatedWallet,
+    );
+  }
+
+  // Account, wallet and log commit or roll back together.
+  @Transactional()
+  private async registerTx(
+    email: string,
+    passwordHash: string,
+    generatedWallet: GeneratedWallet,
+  ): Promise<RegisterResponseDto> {
+    try {
+      const account = await this.accountService.create({ email, passwordHash });
+      const wallet = await this.walletService.createPersonalWallet(account.id, generatedWallet);
+
+      await this.recordRegistration(account);
+
+      return {
+        id: account.id,
+        email: account.email,
+        walletAddress: wallet.address,
+      }
+    } catch (e) {
+      // Lost the race with a concurrent registration; wallet P2002s are already mapped in WalletService.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new ConflictException('Email is already registered');
+      }
+
+      throw e;
+    }
+  }
+
+  // Call after account and wallet creation, inside the registration transaction.
+  private recordRegistration(
+    account: Pick<Account, 'id' | 'platformRole'>,
+    correlationId?: string,
+  ) {
+    return this.activityLogService.record({
+      action: 'ACCOUNT_REGISTERED',
+      actorId: account.id,
+      subjectType: 'Account',
+      subjectId: account.id,
+      correlationId,
+      safeAfter: { platformRole: account.platformRole, status: 'ACTIVE' },
+    });
   }
 }
