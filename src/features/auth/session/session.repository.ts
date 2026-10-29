@@ -39,6 +39,13 @@ export class SessionRepository {
     });
   }
 
+  findById(id: string) {
+    return this.txHost.tx.authSession.findUnique({
+      where: { id },
+      select: authenticatedSessionView,
+    });
+  }
+
   findActiveByAccountId(accountId: string, now: Date) {
     return this.txHost.tx.authSession.findMany({
       where: {

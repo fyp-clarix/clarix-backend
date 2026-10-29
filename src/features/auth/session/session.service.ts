@@ -51,9 +51,7 @@ export class SessionService {
 
     if (now.getTime() - session.lastUsedAt.getTime() >= SESSION_TOUCH_INTERVAL_MS) {
       // The DB CHECK requires idleExpiresAt <= absoluteExpiresAt.
-      const idleExpiresAt = new Date(
-        Math.min(now.getTime() + SESSION_IDLE_TTL_MS, session.absoluteExpiresAt.getTime()),
-      );
+      const idleExpiresAt = this.nextIdleExpiry(now, session.absoluteExpiresAt);
       // false means a logout revoked it between the read and this write.
       if (!(await this.repository.touch(session.id, now, idleExpiresAt))) return null;
     }
@@ -63,6 +61,26 @@ export class SessionService {
       accountId: session.account.id,
       platformRole: session.account.platformRole,
     }
+  }
+
+  revokeSession(sessionId: string) {
+    return this.repository.revoke(sessionId, new Date());
+  }
+
+  revokeAll(accountId: string) {
+    return this.repository.revokeAllForAccount(accountId, new Date());
+  }
+
+  nextIdleExpiry(now: Date, absoluteExpiresAt: Date): Date {
+    return new Date(
+      Math.min(now.getTime() + SESSION_IDLE_TTL_MS, absoluteExpiresAt.getTime())
+    );
+  }
+
+  async isExpired(sessionId: string, now: Date): Promise<boolean> {
+    const session = await this.repository.findById(sessionId);
+
+    return !session || session?.absoluteExpiresAt <= now && session?.idleExpiresAt <= now;
   }
 
   /**
