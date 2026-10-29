@@ -5,6 +5,7 @@ import { type Env } from './config/index.js';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ObserveInstrument } from './app.module.js';
 import { StandardSchemaValidationPipe, VersioningType } from '@nestjs/common';
+import cookieParser from 'cookie-parser';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -15,6 +16,7 @@ async function bootstrap() {
   app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   // Validates only params that declare { schema }; an undeclared param passes through unchecked.
   app.useGlobalPipes(new StandardSchemaValidationPipe());
+  app.use(cookieParser());
 
   const config = new DocumentBuilder()
     .setTitle('Clarix APIs')

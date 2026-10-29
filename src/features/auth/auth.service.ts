@@ -4,6 +4,7 @@ import { AccountService } from '../account/account.service.js';
 import { ActivityLogService } from '../activity-log/activity-log.service.js';
 import type { RegisterDto } from './dto/register.dto.js';
 import type { RegisterResponseDto } from './dto/register-response.dto.js';
+import type { MeResponseDto } from './dto/me-response.dto.js';
 import { PasswordService } from './services/password.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { Transactional } from '@nestjs-cls/transactional';
@@ -37,6 +38,25 @@ export class AuthService {
     );
   }
 
+  async getCurrentAccount(accountId: string): Promise<MeResponseDto> {
+    const [account, wallet] = await Promise.all([
+      this.accountService.getCurrent(accountId),
+      this.walletService.findByAccountId(accountId),
+    ]);
+
+    // A valid session implies both rows: sessions cascade with the account, and registration creates the wallet atomically.
+    if (!account || !wallet) {
+      throw new Error(`Authenticated account ${accountId} is missing its account or wallet row`);
+    }
+
+    return {
+      id: account.id,
+      email: account.email,
+      platformRole: account.platformRole,
+      walletAddress: wallet.address,
+    };
+  }
+
   // Account, wallet and log commit or roll back together.
   @Transactional()
   private async registerTx(
@@ -45,7 +65,7 @@ export class AuthService {
     generatedWallet: GeneratedWallet,
   ): Promise<RegisterResponseDto> {
     try {
-      const account = await this.accountService.create({ email, passwordHash });
+      const account = await this.accountService.createAccount({ email, passwordHash });
       const wallet = await this.walletService.createPersonalWallet(account.id, generatedWallet);
 
       await this.recordRegistration(account);

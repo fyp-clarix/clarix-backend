@@ -8,11 +8,15 @@ export class AccountService {
     private readonly repository: AccountRepository
   ) {}
 
+  getCurrent(id: string) {
+    return this.repository.findById(id);
+  }
+
   isEmailTaken(email: string): Promise<boolean> {
     return this.repository.existsByEmail(email);
   }
 
-  create(input: CreateAccountInput) {
+  createAccount(input: CreateAccountInput) {
     const { email, passwordHash } = createAccountSchema.parse(input);
 
     return this.repository.create({ email, passwordHash });
