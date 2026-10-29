@@ -25,7 +25,7 @@ export class SessionGuard implements CanActivate {
 
     if (typeof token !== 'string' || token.length === 0) throw new UnauthorizedException();
 
-    const session = await this.sessionService.validateSession(token);
+    const session = await this.sessionService.validate(token);
     if (!session) throw new UnauthorizedException();
 
     request.auth = session;

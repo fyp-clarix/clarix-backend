@@ -36,7 +36,7 @@ export class SessionService {
     }
   }
 
-  async validateSession(token: string, now = new Date()): Promise<AuthenticatedSession | null> {
+  async validate(token: string, now = new Date()): Promise<AuthenticatedSession | null> {
     const session = await this.repository.findByTokenHash(this.hashToken(token));
 
     if (
@@ -63,7 +63,7 @@ export class SessionService {
     }
   }
 
-  revokeSession(sessionId: string) {
+  revoke(sessionId: string) {
     return this.repository.revoke(sessionId, new Date());
   }
 

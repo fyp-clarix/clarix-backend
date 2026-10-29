@@ -17,8 +17,8 @@ export class AccountService {
   }
 
   createAccount(input: CreateAccountInput) {
-    const { email, passwordHash } = createAccountSchema.parse(input);
+    const { email, passwordHash, displayName, phone } = createAccountSchema.parse(input);
 
-    return this.repository.create({ email, passwordHash });
+    return this.repository.create({ email, passwordHash, displayName, phone });
   }
 }

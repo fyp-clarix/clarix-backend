@@ -1,9 +1,10 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma, type Account } from '../../generated/prisma/client.js';
 import { AccountService } from '../account/account.service.js';
+import type { CreateAccountInput } from '../account/account.types.js';
 import { ActivityLogService } from '../activity-log/activity-log.service.js';
-import type { RegisterDto } from './dto/register.dto.js';
-import type { RegisterResponseDto } from './dto/register-response.dto.js';
+import type { RegisterDto } from './dto/register/register.dto.js';
+import type { RegisterResponseDto } from './dto/register/register-response.dto.js';
 import type { MeResponseDto } from './dto/me-response.dto.js';
 import { PasswordService } from './services/password.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
@@ -19,7 +20,7 @@ export class AuthService {
     private readonly activityLogService: ActivityLogService,
   ) {}
 
-  async register({ email, password }: RegisterDto) {
+  async register({ email, password, displayName, phone }: RegisterDto) {
     // check is email taken
     if (await this.accountService.isEmailTaken(email)) {
       throw new ConflictException('Email is already registered');
@@ -32,10 +33,13 @@ export class AuthService {
     const generatedWallet = this.walletService.generateWallet();
 
     return this.registerTx(
-      email,
-      passwordHash,
+      { email, passwordHash, displayName, phone },
       generatedWallet,
     );
+  }
+
+  login() {
+
   }
 
   async getCurrentAccount(accountId: string): Promise<MeResponseDto> {
@@ -52,6 +56,8 @@ export class AuthService {
     return {
       id: account.id,
       email: account.email,
+      displayName: account.displayName,
+      phone: account.phone,
       platformRole: account.platformRole,
       walletAddress: wallet.address,
     };
@@ -60,12 +66,11 @@ export class AuthService {
   // Account, wallet and log commit or roll back together.
   @Transactional()
   private async registerTx(
-    email: string,
-    passwordHash: string,
+    input: CreateAccountInput,
     generatedWallet: GeneratedWallet,
   ): Promise<RegisterResponseDto> {
     try {
-      const account = await this.accountService.createAccount({ email, passwordHash });
+      const account = await this.accountService.createAccount(input);
       const wallet = await this.walletService.createPersonalWallet(account.id, generatedWallet);
 
       await this.recordRegistration(account);
@@ -73,6 +78,7 @@ export class AuthService {
       return {
         id: account.id,
         email: account.email,
+        displayName: account.displayName,
         walletAddress: wallet.address,
       }
     } catch (e) {

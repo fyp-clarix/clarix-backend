@@ -5,6 +5,8 @@ import { PlatformRole } from '../../../generated/prisma/enums.js';
 export const meResponseSchema = z.strictObject({
   id: z.uuid(),
   email: z.email(),
+  displayName: z.string(),
+  phone: z.string().nullable(),
   platformRole: z.enum(PlatformRole),
   walletAddress: z.string().meta({
     example: '0x0000000000000000000000000000000000000000',

@@ -6,11 +6,11 @@ import {
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { AuthService } from './auth.service.js';
-import { registerSchema, type RegisterDto } from './dto/register.dto.js';
+import { registerSchema, type RegisterDto } from './dto/register/register.dto.js';
 import {
   registerResponseSchema,
   type RegisterResponseDto,
-} from './dto/register-response.dto.js';
+} from './dto/register/register-response.dto.js';
 import { meResponseSchema, type MeResponseDto } from './dto/me-response.dto.js';
 import { CurrentSession } from './decorators/current-session.decorator.js';
 import { Public } from './decorators/public.decorator.js';

@@ -209,11 +209,15 @@ enum DeliveryStatus {
 
 // ─────────────── Identity and organization access (S0, S1) ───────────────
 
-/// S0. `email` is stored trimmed and lower-cased by the backend.
+/// S0. `email` is stored trimmed and lower-cased by the backend. `phone` is
+/// optional E.164 and private: visible only to the account and to staff
+/// handling its requests; never public, logged or on-chain.
 model Account {
   id           String        @id @default(uuid(7)) @db.Uuid
   email        String        @unique @db.VarChar(254)
   passwordHash String        @db.VarChar(255)
+  displayName  String        @db.VarChar(100)
+  phone        String?       @db.VarChar(16)
   platformRole PlatformRole  @default(MEMBER)
   status       AccountStatus @default(ACTIVE)
   createdAt    DateTime      @default(now()) @db.Timestamptz(3)

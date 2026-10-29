@@ -7,6 +7,8 @@ import { Prisma } from "../../generated/prisma/client.js";
 export const accountView = {
   id: true,
   email: true,
+  displayName: true,
+  phone: true,
   platformRole: true,
   status: true,
   createdAt: true,

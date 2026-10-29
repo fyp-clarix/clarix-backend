@@ -4,6 +4,7 @@ import { z } from 'zod';
 export const registerResponseSchema = z.strictObject({
   id: z.uuid(),
   email: z.email(),
+  displayName: z.string(),
   walletAddress: z.string().meta({
     example: '0x0000000000000000000000000000000000000000',
   }),
