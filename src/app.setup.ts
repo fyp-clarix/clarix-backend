@@ -3,12 +3,17 @@ import { ConfigService } from '@nestjs/config';
 import cookieParser from 'cookie-parser';
 import type { Env } from './config/index.js';
 
+// Route shape only (/api/v1/...); also used by the OpenAPI export, which runs without providers.
+export function configureRouting(app: INestApplication) {
+  app.setGlobalPrefix('api');
+  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+}
+
 // Shared by main.ts and the e2e tests so both run the same HTTP pipeline.
 export function configureApp(app: INestApplication) {
   const configService = app.get<ConfigService<Env, true>>(ConfigService);
 
-  app.setGlobalPrefix('api');
-  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
+  configureRouting(app);
   // Validates only params that declare { schema }; an undeclared param passes through unchecked.
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.use(cookieParser());
