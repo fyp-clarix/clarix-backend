@@ -2,7 +2,7 @@ import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable
 import { Reflector } from '@nestjs/core';
 import type { PlatformRole } from '../../../generated/prisma/enums.js';
 import { ROLES_KEY } from '../decorators/roles.decorator.js';
-import type { AuthenticatedRequest } from './session.types.js';
+import type { AuthenticatedRequest } from '../session/session.types.js';
 
 // Registered globally after SessionGuard, so request.auth is already set on protected routes.
 // platformRole is re-read from the database on every request, so a role change applies immediately.

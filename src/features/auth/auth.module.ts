@@ -7,8 +7,8 @@ import { ActivityLogModule } from '../activity-log/activity-log.module.js';
 import { WalletModule } from '../wallet/wallet.module.js';
 import { SessionModule } from './session/session.module.js';
 import { APP_GUARD } from '@nestjs/core';
-import { SessionGuard } from './session/session.guard.js';
-import { RolesGuard } from './session/roles.guard.js';
+import { SessionGuard } from './guards/session.guard.js';
+import { RolesGuard } from './guards/roles.guard.js';
 
 @Module({
   imports: [AccountModule, ActivityLogModule, WalletModule, SessionModule],

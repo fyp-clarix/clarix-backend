@@ -1,14 +1,14 @@
 import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
-import { SessionService } from './session.service.js';
-import type { AuthenticatedRequest } from './session.types.js';
-import { CSRF_HEADER, SESSION_COOKIE_NAME, UNSAFE_METHODS } from './session.constants.js';
+import { SessionService } from '../session/session.service.js';
+import type { AuthenticatedRequest } from '../session/session.types.js';
+import { CSRF_HEADER, SESSION_COOKIE_NAME, UNSAFE_METHODS } from '../session/session.constants.js';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../../config/env.schema.js';
 import { getRequestOrigin } from './request-origin.js';
 
-// Registered globally: every route needs a valid session unless marked @Public().
+// Registered globally in AuthModule: every route needs a valid session unless marked @Public().
 @Injectable()
 export class SessionGuard implements CanActivate {
   private readonly allowedOrigins: Set<string>;

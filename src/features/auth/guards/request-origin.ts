@@ -1,4 +1,3 @@
-// session/request-origin.ts
 import type { Request } from 'express';
 
 // Browsers send Origin on cross-origin and on same-origin POSTs; Referer is the fallback.
