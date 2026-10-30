@@ -1,0 +1,68 @@
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { AppModule } from '../../src/app.module.js';
+import { configureApp } from '../../src/app.setup.js';
+import { PrismaService } from '../../src/prisma/prisma.service.js';
+import { E2E_FRONTEND_ORIGIN } from './constants.js';
+
+export const ORIGIN = E2E_FRONTEND_ORIGIN;
+export const API = '/api/v1';
+
+export async function createTestApp(): Promise<INestApplication<App>> {
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  const app = moduleRef.createNestApplication<INestApplication<App>>();
+  configureApp(app);
+  await app.init();
+  return app;
+}
+
+// TRUNCATE skips the ActivityLog row-level append-only trigger, which only fires on UPDATE/DELETE.
+export async function resetDatabase(app: INestApplication) {
+  const prisma = app.get(PrismaService);
+  const tables = await prisma.$queryRaw<{ tablename: string }[]>`
+    SELECT tablename FROM pg_tables
+    WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'
+  `;
+  if (tables.length === 0) return;
+
+  const list = tables.map(({ tablename }) => `"public"."${tablename}"`).join(', ');
+  await prisma.$executeRawUnsafe(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);
+}
+
+// supertest has no HTTPS, so its cookie jar would drop the Secure session cookie; carry it by hand.
+export function sessionCookie(res: request.Response): string {
+  const header = res.headers['set-cookie'] as unknown as string[] | undefined;
+  const cookie = header?.find((c) => c.startsWith('clarix_session='));
+  if (!cookie) throw new Error('Response did not set clarix_session');
+  return cookie.split(';')[0];
+}
+
+export const testAccount = {
+  email: 'member@example.com',
+  password: 'correct horse battery',
+  displayName: 'Test Member',
+};
+
+// Not async: returning the supertest Test keeps .expect() chainable.
+export function register(app: INestApplication<App>, body: Partial<typeof testAccount> = {}) {
+  return request(app.getHttpServer())
+    .post(`${API}/auth/register`)
+    .set('Origin', ORIGIN)
+    .send({ ...testAccount, ...body });
+}
+
+export async function login(
+  app: INestApplication<App>,
+  { email = testAccount.email, password = testAccount.password } = {},
+) {
+  const res = await request(app.getHttpServer())
+    .post(`${API}/auth/login`)
+    .set('Origin', ORIGIN)
+    .send({ email, password });
+
+  if (res.status !== 200) throw new Error(`Login failed with ${res.status}: ${JSON.stringify(res.body)}`);
+
+  return { res, cookie: sessionCookie(res), csrfToken: res.body.csrfToken as string };
+}

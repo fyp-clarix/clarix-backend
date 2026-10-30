@@ -26,7 +26,7 @@ export const phoneSchema = z
 // S0 policy: at least 12 characters, no composition rules. The max bounds Argon2 work per request.
 export const passwordSchema = z
   .string()
-  .min(1)
+  .min(12)
   .max(128)
   .meta({ format: 'password' });
 
