@@ -5,6 +5,7 @@ export type AuthenticatedSession = {
   sessionId: string;
   accountId: string;
   platformRole: PlatformRole;
+  csrfToken: string;
 };
 
 export type AuthenticatedRequest = Request & { auth?: AuthenticatedSession };

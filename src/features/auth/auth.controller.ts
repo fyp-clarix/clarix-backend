@@ -20,6 +20,7 @@ import { type LoginDto, loginSchema } from './dto/login/login.dto.js';
 import { loginResponseSchema, type LoginResponseDto } from './dto/login/login-response.dto.js';
 import { clearSessionCookie, setSessionCookie } from './session/session.cookie.js';
 import type { Response } from 'express';
+import { csrfResponseSchema, type CsrfResponseDto } from './dto/csrf-response.dto.js';
 
 @Controller('auth')
 export class AuthController {
@@ -45,11 +46,14 @@ export class AuthController {
     @Body({ schema: loginSchema }) dto: LoginDto,
     @Res({ passthrough: true }) res: Response,
   ): Promise<LoginResponseDto> {
-    const { token, accountId } = await this.authService.login(dto);
+    const { token, csrfToken, accountId } = await this.authService.login(dto);
     
     setSessionCookie(res, token);
 
-    return this.authService.getCurrentAccount(accountId);
+    return {
+      ...(await this.authService.getCurrentAccount(accountId)),
+      csrfToken,
+    };
   }
 
   @Post('logout')
@@ -63,6 +67,14 @@ export class AuthController {
     await this.authService.logout(auth.sessionId);
 
     clearSessionCookie(res);
+  }
+
+  @Get('csrf')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: csrfResponseSchema })
+  @ApiUnauthorizedResponse({ description: 'No valid session' })
+  csrf(@CurrentSession() auth: AuthenticatedSession): CsrfResponseDto {
+    return { csrfToken: auth.csrfToken };
   }
 
   @Get('me')

@@ -17,6 +17,11 @@ export const envSchema = z.object({
 
   DATABASE_URL: z.string().min(1),
 
+  FRONTEND_ORIGINS: z
+    .string()
+    .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean))
+    .pipe(z.array(z.url().transform((u) => new URL(u).origin)).min(1)),
+
   MASTER_KEY: z
     .base64()
     .refine((v) => Buffer.from(v, 'base64').length === 32, {

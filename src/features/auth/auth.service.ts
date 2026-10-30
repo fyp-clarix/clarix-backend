@@ -53,6 +53,7 @@ export class AuthService {
 
     return {
       token,
+      csrfToken: this.sessionService.deriveCsrfToken(token),
       accountId: account.id
     };
   }

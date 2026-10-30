@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { SessionRepository, type SessionView } from "./session.repository.js";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { AuthenticatedSession } from "./session.types.js";
 import { SESSION_IDLE_TTL_MS, SESSION_ABSOLUTE_TTL_MS, SESSION_TOUCH_INTERVAL_MS, SESSION_TOKEN_BYTES } from "./session.constants.js";
@@ -31,7 +31,7 @@ export class SessionService {
     }
   }
 
-  async validate(token: string, now = new Date()): Promise<AuthenticatedSession | null> {
+  async validate(token: string, now = new Date()): Promise<Omit<AuthenticatedSession, 'csrfToken'> | null> {
     const session = await this.repository.findByTokenHash(this.hashToken(token));
 
     if (
@@ -92,5 +92,20 @@ export class SessionService {
 
   private hashToken(token: string): Buffer<ArrayBuffer> {
     return createHash('sha256').update(token).digest();
+  }
+
+  // Bound to the session: only someone holding the HttpOnly session token can compute it.
+  deriveCsrfToken(sessionToken: string): string {
+    return createHmac('sha256', sessionToken).update('clarix-csrf-v1').digest('base64url');
+  }
+
+  verifyCsrfToken(expected: string, provided: unknown): boolean {
+    if (typeof provided !== 'string') return false;
+
+    const a = Buffer.from(expected);
+    const b = Buffer.from(provided);
+
+    // timingSafeEqual throws on different lengths, so check that first.
+    return a.length === b.length && timingSafeEqual(a, b);
   }
 }

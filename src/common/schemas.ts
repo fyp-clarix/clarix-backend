@@ -29,3 +29,7 @@ export const passwordSchema = z
   .min(1)
   .max(128)
   .meta({ format: 'password' });
+
+export const csrfTokenSchema = z
+  .string()
+  .meta({ description: 'Send back as X-CSRF-Token on POST/PUT/PATCH/DELETE' });
