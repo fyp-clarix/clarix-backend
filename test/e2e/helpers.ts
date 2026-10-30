@@ -46,7 +46,10 @@ export const testAccount = {
 };
 
 // Not async: returning the supertest Test keeps .expect() chainable.
-export function register(app: INestApplication<App>, body: Partial<typeof testAccount> = {}) {
+export function register(
+  app: INestApplication<App>,
+  body: Partial<typeof testAccount> & { phone?: string } = {},
+) {
   return request(app.getHttpServer())
     .post(`${API}/auth/register`)
     .set('Origin', ORIGIN)

@@ -135,4 +135,63 @@ describe('Admin (e2e)', () => {
       await suspend(target.body.id, { ...admin, csrfToken: 'wrong' }).expect(403);
     });
   });
+
+  describe('account listing', () => {
+    const list = (cookie: string, query = '') =>
+      request(app.getHttpServer()).get(`${API}/admin/accounts${query}`).set('Cookie', cookie);
+
+    it('denies a MEMBER (403)', async () => {
+      await register(app).expect(201);
+      const member = await login(app);
+
+      await list(member.cookie).expect(403);
+    });
+
+    it('lists accounts newest first, without private fields', async () => {
+      await bootstrapAdmin(app).expect(201);
+      const admin = await login(app, testAdmin);
+      await register(app, { email: 'first@example.com', displayName: 'First', phone: '+60123456789' }).expect(201);
+      await register(app, { email: 'second@example.com', displayName: 'Second' }).expect(201);
+
+      const res = await list(admin.cookie).expect(200);
+
+      expect(res.body).toMatchObject({ total: 3, limit: 20, offset: 0 });
+      expect(res.body.items.map((a: { email: string }) => a.email)).toEqual([
+        'second@example.com',
+        'first@example.com',
+        'admin@example.com',
+      ]);
+      for (const item of res.body.items) {
+        expect(Object.keys(item).sort()).toEqual(['createdAt', 'displayName', 'email', 'id', 'platformRole', 'status']);
+      }
+    });
+
+    it('filters by status and search, and pages', async () => {
+      await bootstrapAdmin(app).expect(201);
+      const admin = await login(app, testAdmin);
+      const target = await register(app, { email: 'aisyah@example.com', displayName: 'Aisyah' }).expect(201);
+      await register(app, { email: 'other@example.com', displayName: 'Other' }).expect(201);
+      await suspend(target.body.id, admin).expect(204);
+
+      const suspended = await list(admin.cookie, '?status=SUSPENDED').expect(200);
+      expect(suspended.body.items.map((a: { id: string }) => a.id)).toEqual([target.body.id]);
+
+      const searched = await list(admin.cookie, '?search=AISY').expect(200);
+      expect(searched.body.total).toBe(1);
+
+      const paged = await list(admin.cookie, '?limit=1&offset=1').expect(200);
+      expect(paged.body).toMatchObject({ total: 3, limit: 1, offset: 1 });
+      expect(paged.body.items).toHaveLength(1);
+    });
+
+    it('rejects invalid query parameters (400)', async () => {
+      await bootstrapAdmin(app).expect(201);
+      const admin = await login(app, testAdmin);
+
+      await list(admin.cookie, '?limit=0').expect(400);
+      await list(admin.cookie, '?limit=101').expect(400);
+      await list(admin.cookie, '?status=BANNED').expect(400);
+      await list(admin.cookie, '?unknown=1').expect(400);
+    });
+  });
 });

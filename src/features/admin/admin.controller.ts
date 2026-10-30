@@ -1,9 +1,10 @@
-import { Controller, HttpCode, Param, Post } from '@nestjs/common';
+import { Controller, Get, Header, HttpCode, Param, Post, Query } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiForbiddenResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
+  ApiOkResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { z } from 'zod';
@@ -11,6 +12,14 @@ import { CurrentSession } from '../auth/decorators/current-session.decorator.js'
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { AdminService } from './admin.service.js';
+import {
+  listAccountsQuerySchema,
+  type ListAccountsQueryDto,
+} from './dto/list-accounts/list-accounts.dto.js';
+import {
+  listAccountsResponseSchema,
+  type ListAccountsResponseDto,
+} from './dto/list-accounts/list-accounts-response.dto.js';
 
 @Controller('admin')
 @Roles('SYSTEM_ADMIN')
@@ -18,6 +27,15 @@ import { AdminService } from './admin.service.js';
 @ApiForbiddenResponse({ description: 'Not a SYSTEM_ADMIN, bad Origin/CSRF token, or self-suspension' })
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
+
+  @Get('accounts')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: listAccountsResponseSchema })
+  listAccounts(
+    @Query({ schema: listAccountsQuerySchema }) query: ListAccountsQueryDto,
+  ): Promise<ListAccountsResponseDto> {
+    return this.adminService.listAccounts(query);
+  }
 
   @Post('accounts/:id/suspend')
   @HttpCode(204)

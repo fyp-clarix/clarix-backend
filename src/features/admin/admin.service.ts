@@ -3,6 +3,8 @@ import { Transactional } from '@nestjs-cls/transactional';
 import { AccountService } from '../account/account.service.js';
 import { ActivityLogService } from '../activity-log/activity-log.service.js';
 import { SessionService } from '../auth/session/session.service.js';
+import type { ListAccountsQueryDto } from './dto/list-accounts/list-accounts.dto.js';
+import type { ListAccountsResponseDto } from './dto/list-accounts/list-accounts-response.dto.js';
 
 @Injectable()
 export class AdminService {
@@ -11,6 +13,17 @@ export class AdminService {
     private readonly sessionService: SessionService,
     private readonly activityLogService: ActivityLogService,
   ) {}
+
+  async listAccounts(query: ListAccountsQueryDto): Promise<ListAccountsResponseDto> {
+    const { items, total } = await this.accountService.listAccounts(query);
+
+    return {
+      items: items.map((account) => ({ ...account, createdAt: account.createdAt.toISOString() })),
+      total,
+      limit: query.limit,
+      offset: query.offset,
+    };
+  }
 
   // ACTIVE → SUSPENDED, revoking every session; status, revocation and log commit together.
   @Transactional()

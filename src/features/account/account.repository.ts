@@ -18,6 +18,18 @@ export const accountView = {
 
 export type AccountView = Prisma.AccountGetPayload<{ select: typeof accountView }>;
 
+// Administrator listing: no phone, which is private to the owner and staff handling its requests.
+export const adminAccountView = {
+  id: true,
+  email: true,
+  displayName: true,
+  platformRole: true,
+  status: true,
+  createdAt: true,
+} satisfies Prisma.AccountSelect;
+
+export type AdminAccountView = Prisma.AccountGetPayload<{ select: typeof adminAccountView }>;
+
 @Injectable()
 export class AccountRepository {
   constructor(
@@ -43,6 +55,24 @@ export class AccountRepository {
       data,
       select: accountView,
     });
+  }
+
+  async findMany(
+    where: Prisma.AccountWhereInput,
+    page: { limit: number; offset: number },
+  ): Promise<{ items: AdminAccountView[]; total: number }> {
+    const [items, total] = await Promise.all([
+      this.txHost.tx.account.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: page.limit,
+        skip: page.offset,
+        select: adminAccountView,
+      }),
+      this.txHost.tx.account.count({ where }),
+    ]);
+
+    return { items, total };
   }
 
   async existsByRole(platformRole: PlatformRole): Promise<boolean> {

@@ -1,7 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { AccountRepository } from "./account.repository.js";
-import { createAccountSchema, type CreateAccountInput } from "./account.types.js";
+import {
+  createAccountSchema,
+  listAccountsSchema,
+  type CreateAccountInput,
+  type ListAccountsInput,
+} from "./account.types.js";
 
 @Injectable()
 export class AccountService {
@@ -19,6 +24,23 @@ export class AccountService {
 
   findById(id: string) {
     return this.repository.findById(z.uuid().parse(id));
+  }
+
+  listAccounts(input: ListAccountsInput = {}) {
+    const { status, search, limit, offset } = listAccountsSchema.parse(input);
+
+    return this.repository.findMany(
+      {
+        status,
+        ...(search && {
+          OR: [
+            { email: { contains: search, mode: "insensitive" } },
+            { displayName: { contains: search, mode: "insensitive" } },
+          ],
+        }),
+      },
+      { limit, offset },
+    );
   }
 
   isEmailTaken(email: string): Promise<boolean> {
