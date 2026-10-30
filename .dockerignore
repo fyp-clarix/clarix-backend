@@ -1,0 +1,21 @@
+# Secrets and local state never enter the build context.
+.env
+.env.*
+!.env.example
+
+.git
+.github
+node_modules
+dist
+coverage
+*.tsbuildinfo
+*.log
+
+# Regenerated inside the image.
+src/generated
+
+test
+vitest.config*.ts
+.vscode
+.idea
+.DS_Store
