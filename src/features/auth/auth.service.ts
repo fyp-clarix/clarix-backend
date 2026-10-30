@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Prisma, type Account } from '../../generated/prisma/client.js';
 import { AccountService } from '../account/account.service.js';
 import type { CreateAccountInput } from '../account/account.types.js';
@@ -10,6 +10,8 @@ import { PasswordService } from './services/password.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { Transactional } from '@nestjs-cls/transactional';
 import type { GeneratedWallet } from '../wallet/wallet.types.js';
+import type { LoginDto } from './dto/login/login.dto.js';
+import { SessionService } from './session/session.service.js';
 
 @Injectable()
 export class AuthService {
@@ -18,6 +20,7 @@ export class AuthService {
     private readonly passwordService: PasswordService,
     private readonly walletService: WalletService,
     private readonly activityLogService: ActivityLogService,
+    private readonly sessionService: SessionService,
   ) {}
 
   async register({ email, password, displayName, phone }: RegisterDto) {
@@ -38,8 +41,24 @@ export class AuthService {
     );
   }
 
-  login() {
+  async login({ email, password }: LoginDto) {
+    const account = await this.accountService.findCredentialsByEmail(email);
+    const passwordOk = await this.passwordService.verify(account?.passwordHash, password);
 
+    if (!account || !passwordOk || account.status !== 'ACTIVE') {
+      throw new UnauthorizedException("Invalid email or password");
+    }
+
+    const { token } = await this.sessionService.createAuthSession(account.id);
+
+    return {
+      token,
+      accountId: account.id
+    };
+  }
+
+  async logout(sessionId: string): Promise<void> {
+    await this.sessionService.revoke(sessionId);
   }
 
   async getCurrentAccount(accountId: string): Promise<MeResponseDto> {

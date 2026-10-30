@@ -8,6 +8,10 @@ export class AccountService {
     private readonly repository: AccountRepository
   ) {}
 
+  findCredentialsByEmail(email: string) {
+    return this.repository.findCredentialsByEmail(email);
+  }
+
   getCurrent(id: string) {
     return this.repository.findById(id);
   }

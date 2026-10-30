@@ -3,12 +3,7 @@ import { SessionRepository, type SessionView } from "./session.repository.js";
 import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import type { AuthenticatedSession } from "./session.types.js";
-
-export const SESSION_TOKEN_BYTES = 32;
-export const SESSION_IDLE_TTL_MS = 12 * 60 * 60 * 1000;
-export const SESSION_ABSOLUTE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const SESSION_TOUCH_INTERVAL_MS = 60 * 1000;
-export const SESSION_COOKIE_NAME = 'clarix_session';
+import { SESSION_IDLE_TTL_MS, SESSION_ABSOLUTE_TTL_MS, SESSION_TOUCH_INTERVAL_MS, SESSION_TOKEN_BYTES } from "./session.constants.js";
 
 @Injectable()
 export class SessionService {
@@ -75,12 +70,6 @@ export class SessionService {
     return new Date(
       Math.min(now.getTime() + SESSION_IDLE_TTL_MS, absoluteExpiresAt.getTime())
     );
-  }
-
-  async isExpired(sessionId: string, now: Date): Promise<boolean> {
-    const session = await this.repository.findById(sessionId);
-
-    return !session || session?.absoluteExpiresAt <= now && session?.idleExpiresAt <= now;
   }
 
   /**

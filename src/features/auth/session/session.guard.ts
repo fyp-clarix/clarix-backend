@@ -1,8 +1,9 @@
 import { type CanActivate, type ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
-import { SESSION_COOKIE_NAME, SessionService } from './session.service.js';
+import { SessionService } from './session.service.js';
 import type { AuthenticatedRequest } from './session.types.js';
+import { SESSION_COOKIE_NAME } from './session.constants.js';
 
 // Registered globally: every route needs a valid session unless marked @Public().
 @Injectable()

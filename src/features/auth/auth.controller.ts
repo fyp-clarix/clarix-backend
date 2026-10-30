@@ -1,7 +1,8 @@
-import { Body, Controller, Get, Post } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Post, Res } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiNoContentResponse,
   ApiOkResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -15,6 +16,10 @@ import { meResponseSchema, type MeResponseDto } from './dto/me-response.dto.js';
 import { CurrentSession } from './decorators/current-session.decorator.js';
 import { Public } from './decorators/public.decorator.js';
 import type { AuthenticatedSession } from './session/session.types.js';
+import { type LoginDto, loginSchema } from './dto/login/login.dto.js';
+import { loginResponseSchema, type LoginResponseDto } from './dto/login/login-response.dto.js';
+import { clearSessionCookie, setSessionCookie } from './session/session.cookie.js';
+import type { Response } from 'express';
 
 @Controller('auth')
 export class AuthController {
@@ -30,9 +35,40 @@ export class AuthController {
     return this.authService.register(dto);
   }
 
+  @Post('login')
+  @Public()
+  @HttpCode(200)
+  @ApiOkResponse({ standardSchema: loginResponseSchema })
+  @ApiUnauthorizedResponse({ description: 'Invalid email or password' })
+  @Header('Cache-Control', 'no-store')
+  async login(
+    @Body({ schema: loginSchema }) dto: LoginDto,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<LoginResponseDto> {
+    const { token, accountId } = await this.authService.login(dto);
+    
+    setSessionCookie(res, token);
+
+    return this.authService.getCurrentAccount(accountId);
+  }
+
+  @Post('logout')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Session revoked and cookie cleared' })
+  @ApiUnauthorizedResponse({ description: 'No valid session' })
+  async logout(
+    @CurrentSession() auth: AuthenticatedSession,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.authService.logout(auth.sessionId);
+
+    clearSessionCookie(res);
+  }
+
   @Get('me')
   @ApiOkResponse({ standardSchema: meResponseSchema })
   @ApiUnauthorizedResponse({ description: 'No valid session' })
+  @Header('Cache-Control', 'no-store')
   me(@CurrentSession() auth: AuthenticatedSession): Promise<MeResponseDto> {
     return this.authService.getCurrentAccount(auth.accountId);
   }

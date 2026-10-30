@@ -23,6 +23,13 @@ export class AccountRepository {
     private readonly txHost: TransactionHost<TransactionalAdapterPrisma<PrismaService>>,
   ) {}
 
+  findCredentialsByEmail(email: string) {
+    return this.txHost.tx.account.findUnique({
+      where: { email },
+      select: { id: true, passwordHash: true, status: true },
+    });
+  }
+
   findById(id: string) {
     return this.txHost.tx.account.findUnique({
       where: { id },
