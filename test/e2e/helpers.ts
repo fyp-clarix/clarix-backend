@@ -66,3 +66,20 @@ export async function login(
 
   return { res, cookie: sessionCookie(res), csrfToken: res.body.csrfToken as string };
 }
+
+export const testAdmin = {
+  email: 'admin@example.com',
+  password: 'admin correct horse',
+  displayName: 'Test Admin',
+};
+
+// ADMIN_BOOTSTRAP_TOKEN is provided by global-setup.
+export function bootstrapAdmin(
+  app: INestApplication<App>,
+  { token = process.env.ADMIN_BOOTSTRAP_TOKEN, ...body }: Partial<typeof testAdmin> & { token?: string } = {},
+) {
+  return request(app.getHttpServer())
+    .post(`${API}/auth/bootstrap-admin`)
+    .set('Origin', ORIGIN)
+    .send({ ...testAdmin, ...body, token });
+}

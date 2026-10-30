@@ -8,6 +8,7 @@ import { WalletModule } from '../wallet/wallet.module.js';
 import { SessionModule } from './session/session.module.js';
 import { APP_GUARD } from '@nestjs/core';
 import { SessionGuard } from './session/session.guard.js';
+import { RolesGuard } from './session/roles.guard.js';
 
 @Module({
   imports: [AccountModule, ActivityLogModule, WalletModule, SessionModule],
@@ -15,9 +16,14 @@ import { SessionGuard } from './session/session.guard.js';
   providers: [
     AuthService,
     PasswordService,
+    // Global guards run in registration order: authenticate first, then check roles.
     {
       provide: APP_GUARD,
       useClass: SessionGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
     },
   ],
   exports: [AuthService],

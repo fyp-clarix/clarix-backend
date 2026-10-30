@@ -1,5 +1,16 @@
-import { ConflictException, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import type { Env } from '../../config/index.js';
 import { Prisma, type Account } from '../../generated/prisma/client.js';
+import type { PlatformRole } from '../../generated/prisma/enums.js';
+import type { BootstrapAdminDto } from './dto/bootstrap-admin/bootstrap-admin.dto.js';
 import { AccountService } from '../account/account.service.js';
 import type { CreateAccountInput } from '../account/account.types.js';
 import { ActivityLogService } from '../activity-log/activity-log.service.js';
@@ -21,6 +32,7 @@ export class AuthService {
     private readonly walletService: WalletService,
     private readonly activityLogService: ActivityLogService,
     private readonly sessionService: SessionService,
+    private readonly config: ConfigService<Env, true>,
   ) {}
 
   async register({ email, password, displayName, phone }: RegisterDto) {
@@ -38,6 +50,34 @@ export class AuthService {
     return this.registerTx(
       { email, passwordHash, displayName, phone },
       generatedWallet,
+      'MEMBER',
+    );
+  }
+
+  // One-time creation of the first SYSTEM_ADMIN; refused once any SYSTEM_ADMIN exists.
+  async bootstrapAdmin({ token, email, password, displayName, phone }: BootstrapAdminDto) {
+    const expected = this.config.get('ADMIN_BOOTSTRAP_TOKEN', { infer: true });
+
+    // Unset token means the feature is switched off on this deployment.
+    if (!expected) throw new NotFoundException();
+    if (!this.isBootstrapTokenValid(expected, token)) throw new ForbiddenException('Invalid bootstrap token');
+
+    // Fast path only; registerTx re-checks under the advisory lock.
+    if (await this.accountService.hasSystemAdmin()) {
+      throw new ConflictException('An administrator already exists');
+    }
+
+    if (await this.accountService.isEmailTaken(email)) {
+      throw new ConflictException('Email is already registered');
+    }
+
+    const passwordHash = await this.passwordService.hash(password);
+    const generatedWallet = this.walletService.generateWallet();
+
+    return this.registerTx(
+      { email, passwordHash, displayName, phone },
+      generatedWallet,
+      'SYSTEM_ADMIN',
     );
   }
 
@@ -88,9 +128,20 @@ export class AuthService {
   private async registerTx(
     input: CreateAccountInput,
     generatedWallet: GeneratedWallet,
+    platformRole: PlatformRole,
   ): Promise<RegisterResponseDto> {
+    if (platformRole === 'SYSTEM_ADMIN') {
+      // Held until commit, so a concurrent bootstrap waits here and then sees this admin.
+      await this.accountService.lockAdminBootstrap();
+      if (await this.accountService.hasSystemAdmin()) {
+        throw new ConflictException('An administrator already exists');
+      }
+    }
+
     try {
-      const account = await this.accountService.createAccount(input);
+      const account = platformRole === 'SYSTEM_ADMIN'
+        ? await this.accountService.createBootstrapAdmin(input)
+        : await this.accountService.createAccount(input);
       const wallet = await this.walletService.createPersonalWallet(account.id, generatedWallet);
 
       await this.recordRegistration(account);
@@ -109,6 +160,14 @@ export class AuthService {
 
       throw e;
     }
+  }
+
+  // Hash both sides so timingSafeEqual gets equal lengths and the token length is not revealed.
+  private isBootstrapTokenValid(expected: string, provided: string): boolean {
+    const a = createHash('sha256').update(expected).digest();
+    const b = createHash('sha256').update(provided).digest();
+
+    return timingSafeEqual(a, b);
   }
 
   // Call after account and wallet creation, inside the registration transaction.

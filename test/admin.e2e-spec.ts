@@ -1,0 +1,138 @@
+import type { INestApplication } from '@nestjs/common';
+import request from 'supertest';
+import type { App } from 'supertest/types.js';
+import { PrismaService } from '../src/prisma/prisma.service.js';
+import {
+  API,
+  ORIGIN,
+  bootstrapAdmin,
+  createTestApp,
+  login,
+  register,
+  resetDatabase,
+  testAdmin,
+} from './e2e/helpers.js';
+
+describe('Admin (e2e)', () => {
+  let app: INestApplication<App>;
+
+  beforeAll(async () => {
+    app = await createTestApp();
+  });
+
+  beforeEach(async () => {
+    await resetDatabase(app);
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  const me = (cookie: string) => request(app.getHttpServer()).get(`${API}/auth/me`).set('Cookie', cookie);
+
+  const suspend = (id: string, { cookie, csrfToken }: { cookie: string; csrfToken: string }) =>
+    request(app.getHttpServer())
+      .post(`${API}/admin/accounts/${id}/suspend`)
+      .set('Cookie', cookie)
+      .set('Origin', ORIGIN)
+      .set('X-CSRF-Token', csrfToken);
+
+  describe('first-admin bootstrap', () => {
+    it('creates a SYSTEM_ADMIN with a wallet and logs the registration', async () => {
+      const res = await bootstrapAdmin(app).expect(201);
+      expect(res.body).not.toHaveProperty('encryptedPrivateKey');
+
+      const admin = await login(app, testAdmin);
+      const current = await me(admin.cookie).expect(200);
+      expect(current.body.platformRole).toBe('SYSTEM_ADMIN');
+      expect(current.body.walletAddress).toBe(res.body.walletAddress);
+
+      const log = await app.get(PrismaService).activityLog.findMany({ where: { subjectId: res.body.id } });
+      expect(log).toMatchObject([{ action: 'ACCOUNT_REGISTERED', safeAfter: { platformRole: 'SYSTEM_ADMIN' } }]);
+    });
+
+    it('rejects a wrong token', async () => {
+      await bootstrapAdmin(app, { token: 'not-the-token' }).expect(403);
+    });
+
+    it('works once and is refused after an administrator exists', async () => {
+      await bootstrapAdmin(app).expect(201);
+      await bootstrapAdmin(app, { email: 'second@example.com' }).expect(409);
+    });
+
+    it('creates exactly one administrator under concurrent requests', async () => {
+      const results = await Promise.all(
+        ['a@example.com', 'b@example.com', 'c@example.com'].map((email) => bootstrapAdmin(app, { email })),
+      );
+
+      expect(results.map((r) => r.status).sort()).toEqual([201, 409, 409]);
+      expect(await app.get(PrismaService).account.count({ where: { platformRole: 'SYSTEM_ADMIN' } })).toBe(1);
+    });
+
+    it('cannot be used to set platformRole through public registration', async () => {
+      await request(app.getHttpServer())
+        .post(`${API}/auth/register`)
+        .set('Origin', ORIGIN)
+        .send({ ...testAdmin, platformRole: 'SYSTEM_ADMIN' })
+        .expect(400);
+    });
+  });
+
+  describe('account suspension', () => {
+    it('denies a MEMBER (403)', async () => {
+      const target = await register(app, { email: 'target@example.com' }).expect(201);
+      await register(app).expect(201);
+      const member = await login(app);
+
+      await suspend(target.body.id, member).expect(403);
+    });
+
+    it('suspends an ACTIVE account, revokes its sessions and blocks sign-in', async () => {
+      await bootstrapAdmin(app).expect(201);
+      const admin = await login(app, testAdmin);
+      const target = await register(app).expect(201);
+      const member = await login(app);
+
+      await suspend(target.body.id, admin).expect(204);
+
+      await me(member.cookie).expect(401);
+      await request(app.getHttpServer())
+        .post(`${API}/auth/login`)
+        .set('Origin', ORIGIN)
+        .send({ email: 'member@example.com', password: 'correct horse battery' })
+        .expect(401);
+
+      const prisma = app.get(PrismaService);
+      expect(await prisma.authSession.count({ where: { accountId: target.body.id, revokedAt: null } })).toBe(0);
+      expect(await prisma.activityLog.findMany({ where: { action: 'ACCOUNT_SUSPENDED' } })).toMatchObject([
+        { subjectId: target.body.id, safeBefore: { status: 'ACTIVE' }, safeAfter: { status: 'SUSPENDED' } },
+      ]);
+    });
+
+    it('refuses an account that is not ACTIVE (409)', async () => {
+      await bootstrapAdmin(app).expect(201);
+      const admin = await login(app, testAdmin);
+      const target = await register(app).expect(201);
+
+      await suspend(target.body.id, admin).expect(204);
+      await suspend(target.body.id, admin).expect(409);
+    });
+
+    it('refuses self-suspension, unknown and malformed ids', async () => {
+      const created = await bootstrapAdmin(app).expect(201);
+      const admin = await login(app, testAdmin);
+
+      await suspend(created.body.id, admin).expect(403);
+      await suspend('01900000-0000-7000-8000-000000000000', admin).expect(404);
+      await suspend('not-a-uuid', admin).expect(400);
+    });
+
+    it('requires the CSRF token', async () => {
+      await bootstrapAdmin(app).expect(201);
+      const admin = await login(app, testAdmin);
+      const target = await register(app).expect(201);
+
+      await suspend(target.body.id, { ...admin, csrfToken: 'wrong' }).expect(403);
+    });
+  });
+});

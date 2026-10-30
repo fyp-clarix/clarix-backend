@@ -2,10 +2,16 @@ import { Body, Controller, Get, Header, HttpCode, Post, Res } from '@nestjs/comm
 import {
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiNoContentResponse,
+  ApiNotFoundResponse,
   ApiOkResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import {
+  bootstrapAdminSchema,
+  type BootstrapAdminDto,
+} from './dto/bootstrap-admin/bootstrap-admin.dto.js';
 import { AuthService } from './auth.service.js';
 import { registerSchema, type RegisterDto } from './dto/register/register.dto.js';
 import {
@@ -34,6 +40,18 @@ export class AuthController {
     @Body({ schema: registerSchema }) dto: RegisterDto,
   ): Promise<RegisterResponseDto> {
     return this.authService.register(dto);
+  }
+
+  @Post('bootstrap-admin')
+  @Public()
+  @ApiCreatedResponse({ standardSchema: registerResponseSchema })
+  @ApiForbiddenResponse({ description: 'Invalid bootstrap token' })
+  @ApiConflictResponse({ description: 'An administrator already exists, or the email is registered' })
+  @ApiNotFoundResponse({ description: 'Bootstrap is disabled (no ADMIN_BOOTSTRAP_TOKEN)' })
+  bootstrapAdmin(
+    @Body({ schema: bootstrapAdminSchema }) dto: BootstrapAdminDto,
+  ): Promise<RegisterResponseDto> {
+    return this.authService.bootstrapAdmin(dto);
   }
 
   @Post('login')

@@ -3,6 +3,7 @@ import { TransactionalAdapterPrisma } from "@nestjs-cls/transactional-adapter-pr
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { Prisma } from "../../generated/prisma/client.js";
+import type { PlatformRole } from "../../generated/prisma/enums.js";
 
 export const accountView = {
   id: true,
@@ -42,6 +43,31 @@ export class AccountRepository {
       data,
       select: accountView,
     });
+  }
+
+  async existsByRole(platformRole: PlatformRole): Promise<boolean> {
+    const account = await this.txHost.tx.account.findFirst({
+      where: { platformRole },
+      select: { id: true },
+    });
+
+    return account !== null;
+  }
+
+  // Transaction-scoped: held until the surrounding transaction commits or rolls back.
+  // Serializes first-admin bootstrap, which no unique index can enforce.
+  async lockAdminBootstrap(): Promise<void> {
+    await this.txHost.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('clarix:admin-bootstrap'))`;
+  }
+
+  // Conditional so concurrent suspensions cannot both succeed.
+  async suspendIfActive(id: string): Promise<boolean> {
+    const { count } = await this.txHost.tx.account.updateMany({
+      where: { id, status: 'ACTIVE' },
+      data: { status: 'SUSPENDED' },
+    });
+
+    return count === 1;
   }
 
   async existsByEmail(email: string): Promise<boolean> {

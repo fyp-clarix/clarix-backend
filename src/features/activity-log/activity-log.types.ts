@@ -20,10 +20,25 @@ export const activityLogActions = {
         'Registration must identify the newly registered account as actor',
       path: ['actorId'],
     }),
+  ACCOUNT_SUSPENDED: z
+    .strictObject({
+      action: z.literal('ACCOUNT_SUSPENDED'),
+      actorId: z.uuid(),
+      subjectType: z.literal('Account'),
+      subjectId: z.uuid(),
+      correlationId: z.uuid().optional(),
+      safeBefore: z.strictObject({ status: z.literal('ACTIVE') }),
+      safeAfter: z.strictObject({ status: z.literal('SUSPENDED') }),
+    })
+    .refine((input) => input.actorId !== input.subjectId, {
+      message: 'An administrator cannot suspend their own account',
+      path: ['actorId'],
+    }),
 } as const;
 
 export const recordActivityLogSchema = z.discriminatedUnion('action', [
   activityLogActions.ACCOUNT_REGISTERED,
+  activityLogActions.ACCOUNT_SUSPENDED,
 ]);
 
 export const activityLogPageSchema = z.strictObject({
