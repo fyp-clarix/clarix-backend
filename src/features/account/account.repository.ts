@@ -3,7 +3,7 @@ import { TransactionalAdapterPrisma } from "@nestjs-cls/transactional-adapter-pr
 import { Injectable } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service.js";
 import { Prisma } from "../../generated/prisma/client.js";
-import type { PlatformRole } from "../../generated/prisma/enums.js";
+import { AccountStatus, type PlatformRole } from "../../generated/prisma/enums.js";
 
 export const accountView = {
   id: true,
@@ -90,11 +90,29 @@ export class AccountRepository {
     await this.txHost.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('clarix:admin-bootstrap'))`;
   }
 
+  // Every status appears, with 0 when no account has it.
+  async countByStatus(): Promise<Record<AccountStatus, number>> {
+    const groups = await this.txHost.tx.account.groupBy({ by: ["status"], _count: { _all: true } });
+    const counts = Object.fromEntries(Object.values(AccountStatus).map((s) => [s, 0])) as Record<AccountStatus, number>;
+    for (const g of groups) counts[g.status] = g._count._all;
+    return counts;
+  }
+
   // Conditional so concurrent suspensions cannot both succeed.
   async suspendIfActive(id: string): Promise<boolean> {
     const { count } = await this.txHost.tx.account.updateMany({
       where: { id, status: 'ACTIVE' },
       data: { status: 'SUSPENDED' },
+    });
+
+    return count === 1;
+  }
+
+  // Conditional so concurrent reactivations cannot both succeed.
+  async reactivateIfSuspended(id: string): Promise<boolean> {
+    const { count } = await this.txHost.tx.account.updateMany({
+      where: { id, status: 'SUSPENDED' },
+      data: { status: 'ACTIVE' },
     });
 
     return count === 1;

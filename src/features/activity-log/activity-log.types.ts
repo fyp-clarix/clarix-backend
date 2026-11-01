@@ -34,11 +34,26 @@ export const activityLogActions = {
       message: 'An administrator cannot suspend their own account',
       path: ['actorId'],
     }),
+  ACCOUNT_REACTIVATED: z
+    .strictObject({
+      action: z.literal('ACCOUNT_REACTIVATED'),
+      actorId: z.uuid(),
+      subjectType: z.literal('Account'),
+      subjectId: z.uuid(),
+      correlationId: z.uuid().optional(),
+      safeBefore: z.strictObject({ status: z.literal('SUSPENDED') }),
+      safeAfter: z.strictObject({ status: z.literal('ACTIVE') }),
+    })
+    .refine((input) => input.actorId !== input.subjectId, {
+      message: 'An administrator cannot reactivate their own account',
+      path: ['actorId'],
+    }),
 } as const;
 
 export const recordActivityLogSchema = z.discriminatedUnion('action', [
   activityLogActions.ACCOUNT_REGISTERED,
   activityLogActions.ACCOUNT_SUSPENDED,
+  activityLogActions.ACCOUNT_REACTIVATED,
 ]);
 
 export const activityLogPageSchema = z.strictObject({

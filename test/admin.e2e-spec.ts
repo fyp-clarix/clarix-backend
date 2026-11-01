@@ -136,6 +136,79 @@ describe('Admin (e2e)', () => {
     });
   });
 
+  describe('account reactivation', () => {
+    const reactivate = (id: string, { cookie, csrfToken }: { cookie: string; csrfToken: string }) =>
+      request(app.getHttpServer())
+        .post(`${API}/admin/accounts/${id}/reactivate`)
+        .set('Cookie', cookie)
+        .set('Origin', ORIGIN)
+        .set('X-CSRF-Token', csrfToken);
+
+    it('denies a MEMBER (403)', async () => {
+      const target = await register(app, { email: 'target@example.com' }).expect(201);
+      await register(app).expect(201);
+      const member = await login(app);
+
+      await reactivate(target.body.id, member).expect(403);
+    });
+
+    it('reactivates a SUSPENDED account, logs it and allows sign-in again', async () => {
+      await bootstrapAdmin(app).expect(201);
+      const admin = await login(app, testAdmin);
+      const target = await register(app).expect(201);
+      await suspend(target.body.id, admin).expect(204);
+
+      await reactivate(target.body.id, admin).expect(204);
+
+      const member = await login(app);
+      await me(member.cookie).expect(200);
+      expect(await app.get(PrismaService).activityLog.findMany({ where: { action: 'ACCOUNT_REACTIVATED' } })).toMatchObject([
+        { subjectId: target.body.id, safeBefore: { status: 'SUSPENDED' }, safeAfter: { status: 'ACTIVE' } },
+      ]);
+    });
+
+    it('refuses an account that is not SUSPENDED (409), unknown and malformed ids', async () => {
+      await bootstrapAdmin(app).expect(201);
+      const admin = await login(app, testAdmin);
+      const target = await register(app).expect(201);
+
+      await reactivate(target.body.id, admin).expect(409);
+      await reactivate('01900000-0000-7000-8000-000000000000', admin).expect(404);
+      await reactivate('not-a-uuid', admin).expect(400);
+    });
+
+    it('requires the CSRF token', async () => {
+      await bootstrapAdmin(app).expect(201);
+      const admin = await login(app, testAdmin);
+      const target = await register(app).expect(201);
+      await suspend(target.body.id, admin).expect(204);
+
+      await reactivate(target.body.id, { ...admin, csrfToken: 'wrong' }).expect(403);
+    });
+  });
+
+  describe('account counts', () => {
+    const counts = (cookie: string) => request(app.getHttpServer()).get(`${API}/admin/accounts/counts`).set('Cookie', cookie);
+
+    it('denies a MEMBER (403)', async () => {
+      await register(app).expect(201);
+      const member = await login(app);
+
+      await counts(member.cookie).expect(403);
+    });
+
+    it('counts accounts by status', async () => {
+      await bootstrapAdmin(app).expect(201);
+      const admin = await login(app, testAdmin);
+      const target = await register(app, { email: 'target@example.com' }).expect(201);
+      await register(app).expect(201);
+      await suspend(target.body.id, admin).expect(204);
+
+      const res = await counts(admin.cookie).expect(200);
+      expect(res.body).toEqual({ total: 3, active: 2, suspended: 1, closed: 0 });
+    });
+  });
+
   describe('account listing', () => {
     const list = (cookie: string, query = '') =>
       request(app.getHttpServer()).get(`${API}/admin/accounts${query}`).set('Cookie', cookie);

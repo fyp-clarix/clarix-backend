@@ -559,7 +559,63 @@
             "description": "No valid session"
           },
           "403": {
-            "description": "Not a SYSTEM_ADMIN, bad Origin/CSRF token, or self-suspension"
+            "description": "Not a SYSTEM_ADMIN, bad Origin/CSRF token, or acting on your own account"
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/accounts/counts": {
+      "get": {
+        "operationId": "AdminController_countAccounts_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "active": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "suspended": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "closed": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "active",
+                    "suspended",
+                    "closed"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not a SYSTEM_ADMIN, bad Origin/CSRF token, or acting on your own account"
           }
         },
         "tags": [
@@ -590,13 +646,50 @@
             "description": "No valid session"
           },
           "403": {
-            "description": "Not a SYSTEM_ADMIN, bad Origin/CSRF token, or self-suspension"
+            "description": "Not a SYSTEM_ADMIN, bad Origin/CSRF token, or acting on your own account"
           },
           "404": {
             "description": "Account not found"
           },
           "409": {
             "description": "Account is not ACTIVE"
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/accounts/{id}/reactivate": {
+      "post": {
+        "operationId": "AdminController_reactivateAccount_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Account reactivated; it must sign in again"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not a SYSTEM_ADMIN, bad Origin/CSRF token, or acting on your own account"
+          },
+          "404": {
+            "description": "Account not found"
+          },
+          "409": {
+            "description": "Account is not SUSPENDED"
           }
         },
         "tags": [

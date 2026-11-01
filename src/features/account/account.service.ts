@@ -59,6 +59,14 @@ export class AccountService {
     return this.repository.suspendIfActive(z.uuid().parse(id));
   }
 
+  reactivateIfSuspended(id: string): Promise<boolean> {
+    return this.repository.reactivateIfSuspended(z.uuid().parse(id));
+  }
+
+  countByStatus() {
+    return this.repository.countByStatus();
+  }
+
   // Public registration: platformRole comes from the column default (MEMBER).
   createAccount(input: CreateAccountInput) {
     const { email, passwordHash, displayName, phone } = createAccountSchema.parse(input);
