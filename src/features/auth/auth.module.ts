@@ -9,9 +9,10 @@ import { SessionModule } from './session/session.module.js';
 import { APP_GUARD } from '@nestjs/core';
 import { SessionGuard } from './guards/session.guard.js';
 import { RolesGuard } from './guards/roles.guard.js';
+import { MembershipModule } from '../organization/membership/membership.module.js';
 
 @Module({
-  imports: [AccountModule, ActivityLogModule, WalletModule, SessionModule],
+  imports: [AccountModule, ActivityLogModule, WalletModule, SessionModule, MembershipModule],
   controllers: [AuthController],
   providers: [
     AuthService,

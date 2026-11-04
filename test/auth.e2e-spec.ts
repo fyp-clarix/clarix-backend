@@ -157,6 +157,58 @@ describe('Auth (e2e)', () => {
     });
   });
 
+  describe('current account membership', () => {
+    // S1 endpoints for applying and approving do not exist yet, so the organization is inserted directly.
+    async function addMembership(accountId: string, status: 'ACTIVE' | 'INACTIVE') {
+      const organization = await prisma.organization.create({
+        data: { applicantId: accountId, name: 'Relief Org', type: 'NGO', verificationStatus: 'VERIFIED' },
+      });
+      await prisma.organizationMembership.create({
+        data: {
+          organizationId: organization.id,
+          accountId,
+          role: 'COORDINATOR',
+          status,
+          volunteerEnabled: true,
+          ...(status === 'INACTIVE' && { endedAt: new Date() }),
+        },
+      });
+      return organization;
+    }
+
+    it('is null for an account without an active membership', async () => {
+      await register(app).expect(201);
+      const { res, cookie } = await login(app);
+
+      expect(res.body.membership).toBeNull();
+      expect((await me(cookie).expect(200)).body.membership).toBeNull();
+    });
+
+    it('returns the active membership on sign-in and on /auth/me', async () => {
+      const created = await register(app).expect(201);
+      const organization = await addMembership(created.body.id as string, 'ACTIVE');
+
+      const expected = {
+        organizationId: organization.id,
+        organizationName: 'Relief Org',
+        role: 'COORDINATOR',
+        volunteerEnabled: true,
+      };
+      const { res, cookie } = await login(app);
+
+      expect(res.body.membership).toEqual(expected);
+      expect((await me(cookie).expect(200)).body.membership).toEqual(expected);
+    });
+
+    it('ignores an inactive membership', async () => {
+      const created = await register(app).expect(201);
+      await addMembership(created.body.id as string, 'INACTIVE');
+      const { cookie } = await login(app);
+
+      expect((await me(cookie).expect(200)).body.membership).toBeNull();
+    });
+  });
+
   describe('sign-in', () => {
     it('rejects a wrong password and an unknown email with the same 401 and no session', async () => {
       await register(app).expect(201);

@@ -23,6 +23,7 @@ import { Transactional } from '@nestjs-cls/transactional';
 import type { GeneratedWallet } from '../wallet/wallet.types.js';
 import type { LoginDto } from './dto/login/login.dto.js';
 import { SessionService } from './session/session.service.js';
+import { MembershipService } from '../organization/membership/membership.service.js';
 
 @Injectable()
 export class AuthService {
@@ -32,6 +33,7 @@ export class AuthService {
     private readonly walletService: WalletService,
     private readonly activityLogService: ActivityLogService,
     private readonly sessionService: SessionService,
+    private readonly membershipService: MembershipService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -103,9 +105,10 @@ export class AuthService {
   }
 
   async getCurrentAccount(accountId: string): Promise<MeResponseDto> {
-    const [account, wallet] = await Promise.all([
+    const [account, wallet, membership] = await Promise.all([
       this.accountService.getCurrent(accountId),
       this.walletService.findByAccountId(accountId),
+      this.membershipService.findActiveByAccountId(accountId),
     ]);
 
     // A valid session implies both rows: sessions cascade with the account, and registration creates the wallet atomically.
@@ -120,6 +123,7 @@ export class AuthService {
       phone: account.phone,
       platformRole: account.platformRole,
       walletAddress: wallet.address,
+      membership,
     };
   }
 

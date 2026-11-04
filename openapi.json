@@ -276,6 +276,39 @@
                       "type": "string",
                       "example": "0x0000000000000000000000000000000000000000"
                     },
+                    "membership": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "organizationId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "organizationName": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "ORG_ADMIN",
+                            "LEAD_COORDINATOR",
+                            "COORDINATOR",
+                            "STAFF"
+                          ]
+                        },
+                        "volunteerEnabled": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "organizationId",
+                        "organizationName",
+                        "role",
+                        "volunteerEnabled"
+                      ],
+                      "additionalProperties": false
+                    },
                     "csrfToken": {
                       "type": "string",
                       "description": "Send back as X-CSRF-Token on POST/PUT/PATCH/DELETE"
@@ -288,6 +321,7 @@
                     "phone",
                     "platformRole",
                     "walletAddress",
+                    "membership",
                     "csrfToken"
                   ],
                   "additionalProperties": false
@@ -394,6 +428,39 @@
                     "walletAddress": {
                       "type": "string",
                       "example": "0x0000000000000000000000000000000000000000"
+                    },
+                    "membership": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "organizationId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "organizationName": {
+                          "type": "string"
+                        },
+                        "role": {
+                          "type": "string",
+                          "enum": [
+                            "ORG_ADMIN",
+                            "LEAD_COORDINATOR",
+                            "COORDINATOR",
+                            "STAFF"
+                          ]
+                        },
+                        "volunteerEnabled": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "organizationId",
+                        "organizationName",
+                        "role",
+                        "volunteerEnabled"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
@@ -402,7 +469,8 @@
                     "displayName",
                     "phone",
                     "platformRole",
-                    "walletAddress"
+                    "walletAddress",
+                    "membership"
                   ],
                   "additionalProperties": false
                 }

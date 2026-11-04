@@ -12,6 +12,7 @@ import { PrismaService } from './prisma/prisma.service.js';
 import { ClsModule } from 'nestjs-cls';
 import { ClsPluginTransactional } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma'
+import { OrganizationModule } from './features/organization/organization.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
@@ -47,6 +48,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuthModule,
     AccountModule,
     AdminModule,
+    OrganizationModule,
   ],
   controllers: [AppController],
   providers: [AppService],

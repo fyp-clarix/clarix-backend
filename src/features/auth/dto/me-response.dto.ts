@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PlatformRole } from '../../../generated/prisma/enums.js';
+import { MembershipRole, PlatformRole } from '../../../generated/prisma/enums.js';
 
 // Never add key material (private key, ciphertext, keyVersion) or passwordHash here.
 export const meResponseSchema = z.strictObject({
@@ -11,6 +11,15 @@ export const meResponseSchema = z.strictObject({
   walletAddress: z.string().meta({
     example: '0x0000000000000000000000000000000000000000',
   }),
+  // The account's ACTIVE organization membership; null when it has none.
+  membership: z
+    .strictObject({
+      organizationId: z.uuid(),
+      organizationName: z.string(),
+      role: z.enum(MembershipRole),
+      volunteerEnabled: z.boolean(),
+    })
+    .nullable(),
 });
 
 export type MeResponseDto = z.output<typeof meResponseSchema>;
