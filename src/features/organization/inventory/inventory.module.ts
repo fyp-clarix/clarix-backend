@@ -1,0 +1,16 @@
+import { Module } from '@nestjs/common';
+import { MembershipModule } from '../membership/membership.module.js';
+import { InventoryController } from './inventory.controller.js';
+import { InventoryRepository } from './inventory.repository.js';
+import { InventoryService } from './inventory.service.js';
+import { LookupModule } from '../../lookup/lookup.module.js';
+import { ActivityLogModule } from '../../activity-log/activity-log.module.js';
+
+// Organization inventory on organizations/:orgId/inventory. MembershipModule provides what
+// @OrgRoles needs; LookupModule validates categories, units and locations.
+@Module({
+  imports: [MembershipModule, LookupModule, ActivityLogModule],
+  controllers: [InventoryController],
+  providers: [InventoryService, InventoryRepository],
+})
+export class InventoryModule {}

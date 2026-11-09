@@ -1,0 +1,55 @@
+import { Body, Controller, Get, Header, Post, Query } from '@nestjs/common';
+import {
+  ApiBadRequestResponse,
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+import { OrgRoles } from '../membership/decorators/org-roles.decorator.js';
+import { CurrentMembership } from '../membership/decorators/current-membership.decorator.js';
+import type { ActiveMembership } from '../membership/membership.types.js';
+import { InventoryService } from './inventory.service.js';
+import { type ListInventoryQueryDto, listInventoryQuerySchema } from './dto/list-inventory/list-inventory.dto.js';
+import {
+  type ListInventoryResponseDto,
+  listInventoryResponseSchema,
+} from './dto/list-inventory/list-inventory-response.dto.js';
+import { type CreateInventoryDto, createInventorySchema } from './dto/create-inventory/create-inventory.dto.js';
+import { type InventoryItemResponseDto, inventoryItemResponseSchema } from './dto/inventory-item-response.dto.js';
+
+// Every route uses @OrgRoles, so these three responses come from SessionGuard and OrgRolesGuard.
+// Put @OrgRoles on each method, not the class: on both it would attach the guard twice.
+@Controller('organizations/:orgId/inventory')
+@ApiUnauthorizedResponse({ description: 'No valid session' })
+@ApiForbiddenResponse({ description: 'Not an active member with the required role, organization not verified, or a bad Origin/CSRF token' })
+@ApiNotFoundResponse({ description: 'Organization not found' })
+export class InventoryController {
+  constructor(private readonly inventoryService: InventoryService) {}
+
+  // Any active member, STAFF included, may read the organization's stock.
+  @Get()
+  @OrgRoles()
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: listInventoryResponseSchema })
+  listInventory(
+    @CurrentMembership() actor: ActiveMembership,
+    @Query({ schema: listInventoryQuerySchema }) query: ListInventoryQueryDto,
+  ): Promise<ListInventoryResponseDto> {
+    return this.inventoryService.listInventory(actor.organizationId, query);
+  }
+
+  @Post()
+  @OrgRoles('COORDINATOR', 'LEAD_COORDINATOR', 'ORG_ADMIN')
+  @ApiCreatedResponse({ standardSchema: inventoryItemResponseSchema })
+  @ApiBadRequestResponse({ description: 'Invalid body, unknown or inactive category, a FUNDS category, a unit the category does not allow, or an unknown location' })
+  @ApiConflictResponse({ description: 'The organization already has a row for that category, unit and location' })
+  createInventory(
+    @CurrentMembership() actor: ActiveMembership,
+    @Body({ schema: createInventorySchema }) dto: CreateInventoryDto,
+  ): Promise<InventoryItemResponseDto> {
+    return this.inventoryService.createInventory(actor, dto);
+  }
+}

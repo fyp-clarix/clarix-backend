@@ -41,3 +41,10 @@ export const reviewReasonSchema = z
   .min(1)
   .max(1000)
   .meta({ example: 'Registration reference checked against the synthetic registry' });
+
+// Goods/service quantities are Decimal(14,3): sent as a string so JSON keeps the exact value.
+export const quantitySchema = z
+  .string()
+  .trim()
+  .regex(/^\d{1,11}(\.\d{1,3})?$/, 'Quantity must be a non-negative number with at most 3 decimal places')
+  .meta({ example: '120.5' });

@@ -5,6 +5,7 @@ import type { App } from 'supertest/types.js';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
+import { readFileSync } from 'node:fs';
 import { E2E_FRONTEND_ORIGIN } from './constants.js';
 
 export const ORIGIN = E2E_FRONTEND_ORIGIN;
@@ -29,7 +30,25 @@ export async function resetDatabase(app: INestApplication) {
 
   const list = tables.map(({ tablename }) => `"public"."${tablename}"`).join(', ');
   await prisma.$executeRawUnsafe(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);
+
+  // TRUNCATE also empties the lookup tables; restore the categories and places from the real seed.
+  for (const statement of seedStatements) await prisma.$executeRawUnsafe(statement);
 }
+
+// prisma/seed.sql split into statements: a prepared statement may hold only one.
+const seedStatements = readFileSync(new URL('../../prisma/seed.sql', import.meta.url), 'utf8')
+  .replace(/^--.*$/gm, '')
+  .split(/;\s*$/m)
+  .map((statement) => statement.trim())
+  .filter(Boolean);
+
+// The ids prisma/seed.sql gives its rows.
+export const seeded = {
+  food: '019a4b00-0000-7000-8000-000000000001',
+  water: '019a4b00-0000-7000-8000-000000000002',
+  bukitJalil: '019a4b00-0000-7000-8000-000000000101',
+  darulMakmur: '019a4b00-0000-7000-8000-000000000104',
+} as const;
 
 // supertest has no HTTPS, so its cookie jar would drop the Secure session cookie; carry it by hand.
 export function sessionCookie(res: request.Response): string {

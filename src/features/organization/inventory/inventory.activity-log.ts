@@ -1,10 +1,8 @@
 import { z } from 'zod';
+import { quantitySchema as quantity } from '../../../common/schemas.js';
 
 // Activity-log actions written by the inventory feature. Registered in activity-log.types.ts.
 // Keep this file free of Nest imports: it may import only zod, Prisma enums and common schemas.
-
-// Decimal(14,3) as a string, so JSON keeps the exact quantity.
-const quantity = z.string().regex(/^\d{1,11}(\.\d{1,3})?$/);
 
 export const inventoryActivityLogActions = {
   INVENTORY_CREATED: z.strictObject({
