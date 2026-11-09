@@ -31,7 +31,7 @@ import { type UpdateInventoryDto, updateInventorySchema } from './dto/update-inv
 export class InventoryController {
   constructor(private readonly inventoryService: InventoryService) {}
 
-  // Any active member, STAFF included, may read the organization's stock.
+  // Any active member, STAFF included, may read the organization's stock. Returns every row, not a page.
   @Get()
   @OrgRoles()
   @Header('Cache-Control', 'no-store')
@@ -46,7 +46,7 @@ export class InventoryController {
   @Post()
   @OrgRoles('COORDINATOR', 'LEAD_COORDINATOR', 'ORG_ADMIN')
   @ApiCreatedResponse({ standardSchema: inventoryItemResponseSchema })
-  @ApiBadRequestResponse({ description: 'Invalid body, unknown or inactive category, a FUNDS category, a unit the category does not allow, or an unknown location' })
+  @ApiBadRequestResponse({ description: 'Invalid body (an alert level must be above 0), unknown or inactive category, a FUNDS category, a unit the category does not allow, or an unknown location' })
   @ApiConflictResponse({ description: 'The organization already has a row for that item, category, unit and location' })
   createInventory(
     @CurrentMembership() actor: ActiveMembership,
@@ -58,9 +58,9 @@ export class InventoryController {
   @Patch(':inventoryId')
   @OrgRoles('COORDINATOR', 'LEAD_COORDINATOR', 'ORG_ADMIN')
   @ApiOkResponse({ standardSchema: inventoryItemResponseSchema })
-  @ApiBadRequestResponse({ description: 'Invalid quantity, or a field other than availableQuantity' })
+  @ApiBadRequestResponse({ description: 'Neither field sent, an invalid quantity or alert level, or any other field' })
   @ApiNotFoundResponse({ description: 'Organization, or an inventory row of it, not found' })
-  @ApiConflictResponse({ description: 'The quantity was changed by someone else since it was read' })
+  @ApiConflictResponse({ description: 'The row was changed by someone else since it was read' })
   updateInventory(
     @CurrentMembership() actor: ActiveMembership,
     @Param('inventoryId', { schema: z.uuid() }) inventoryId: string,

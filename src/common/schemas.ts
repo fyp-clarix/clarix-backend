@@ -48,3 +48,8 @@ export const quantitySchema = z
   .trim()
   .regex(/^\d{1,11}(\.\d{1,3})?$/, 'Quantity must be a non-negative number with at most 3 decimal places')
   .meta({ example: '120.5' });
+
+// A quantity that must be above zero, such as a low-stock alert level.
+export const positiveQuantitySchema = quantitySchema
+  .refine((value) => /[1-9]/.test(value), 'Quantity must be above 0')
+  .meta({ example: '50' });

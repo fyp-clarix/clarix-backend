@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-// Query strings arrive as text, so numbers are coerced here.
+// Not paged: an organization holds tens to hundreds of rows, and the workspace totals all of them
+// (2026-11-10 decision). Searching, sorting and the low-stock filter happen in the browser.
 export const listInventoryQuerySchema = z.strictObject({
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-  offset: z.coerce.number().int().min(0).default(0),
+  categoryId: z.uuid().optional(),
 });
 
 export type ListInventoryQueryDto = z.output<typeof listInventoryQuerySchema>;

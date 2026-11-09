@@ -40,8 +40,8 @@ describe('Organization inventory (e2e)', () => {
     return org;
   }
 
-  const list = (orgId: string, { cookie }: Session) =>
-    request(app.getHttpServer()).get(`${API}/organizations/${orgId}/inventory`).set('Cookie', cookie);
+  const list = (orgId: string, { cookie }: Session, query = '') =>
+    request(app.getHttpServer()).get(`${API}/organizations/${orgId}/inventory${query}`).set('Cookie', cookie);
 
   const create = (orgId: string, { cookie, csrfToken }: Session, body: object) =>
     request(app.getHttpServer())
@@ -70,7 +70,7 @@ describe('Organization inventory (e2e)', () => {
       const org = await organizationWith(staff, 'STAFF');
       await prisma.organizationInventory.createMany({
         data: [
-          { organizationId: org.id, categoryId: seeded.food, locationId: seeded.darulMakmur, name: 'Rice', unit: 'kg', availableQuantity: '120.5' },
+          { organizationId: org.id, categoryId: seeded.food, locationId: seeded.darulMakmur, name: 'Rice', unit: 'kg', availableQuantity: '120.5', lowStockThreshold: '50.000' },
           { organizationId: org.id, categoryId: seeded.water, locationId: seeded.bukitJalil, name: 'Bottled water', unit: 'bottle', availableQuantity: '1200' },
         ],
       });
@@ -78,10 +78,9 @@ describe('Organization inventory (e2e)', () => {
       const res = await list(org.id, staff).expect(200);
 
       expect(res.headers['cache-control']).toBe('no-store');
-      expect(res.body.total).toBe(2);
       expect(res.body.items).toMatchObject([
-        { name: 'Bottled water', category: { code: 'WATER' }, location: { name: 'Bukit Jalil National Stadium' }, unit: 'bottle', availableQuantity: '1200' },
-        { name: 'Rice', category: { code: 'FOOD' }, location: { name: 'Darul Makmur Stadium' }, unit: 'kg', availableQuantity: '120.5' },
+        { name: 'Bottled water', category: { code: 'WATER' }, location: { name: 'Bukit Jalil National Stadium' }, unit: 'bottle', availableQuantity: '1200', lowStockThreshold: null },
+        { name: 'Rice', category: { code: 'FOOD' }, location: { name: 'Darul Makmur Stadium' }, unit: 'kg', availableQuantity: '120.5', lowStockThreshold: '50' },
       ]);
       expect(typeof res.body.items[0].updatedAt).toBe('string');
     });
@@ -95,8 +94,31 @@ describe('Organization inventory (e2e)', () => {
         data: { organizationId: theirOrg.id, categoryId: seeded.food, locationId: seeded.bukitJalil, name: 'Rice', unit: 'kg', availableQuantity: '5' },
       });
 
-      await expect(list(myOrg.id, mine).expect(200)).resolves.toMatchObject({ body: { total: 0, items: [] } });
+      await expect(list(myOrg.id, mine).expect(200)).resolves.toMatchObject({ body: { items: [] } });
       await list(theirOrg.id, mine).expect(403);
+    });
+
+    it('returns every row unpaged, filters by ?categoryId=, and rejects paging parameters with 400', async () => {
+      const admin = await person('admin');
+      const org = await organizationWith(admin, 'ORG_ADMIN');
+      await prisma.organizationInventory.createMany({
+        data: Array.from({ length: 120 }, (_, i) => ({
+          organizationId: org.id,
+          categoryId: i < 100 ? seeded.food : seeded.water,
+          locationId: seeded.bukitJalil,
+          name: `Item ${i}`,
+          unit: i < 100 ? 'kg' : 'litre',
+          availableQuantity: '1',
+        })),
+      });
+
+      expect((await list(org.id, admin).expect(200)).body.items).toHaveLength(120);
+      const water = await list(org.id, admin, `?categoryId=${seeded.water}`).expect(200);
+      expect(water.body.items).toHaveLength(20);
+      expect(water.body.items.every((item: { category: { code: string } }) => item.category.code === 'WATER')).toBe(true);
+
+      await list(org.id, admin, '?limit=10').expect(400);
+      await list(org.id, admin, '?categoryId=not-a-uuid').expect(400);
     });
   });
 
@@ -113,12 +135,13 @@ describe('Organization inventory (e2e)', () => {
         location: { id: seeded.bukitJalil },
         unit: 'kg',
         availableQuantity: '120.5',
+        lowStockThreshold: null,
       });
       await expect(prisma.activityLog.findMany({ where: { subjectId: res.body.id } })).resolves.toMatchObject([
         {
           action: 'INVENTORY_CREATED',
           actorId: coordinator.accountId,
-          safeAfter: { organizationId: org.id, categoryId: seeded.food, locationId: seeded.bukitJalil, name: 'Rice', unit: 'kg', availableQuantity: '120.5' },
+          safeAfter: { organizationId: org.id, categoryId: seeded.food, locationId: seeded.bukitJalil, name: 'Rice', unit: 'kg', availableQuantity: '120.5', lowStockThreshold: null },
         },
       ]);
     });
@@ -173,6 +196,21 @@ describe('Organization inventory (e2e)', () => {
       await create(org.id, admin, { ...foodAtBukitJalil, unit: 'pack' }).expect(201);
     });
 
+    it('stores an alert level above 0 and logs it, and rejects 0 or a negative one with 400', async () => {
+      const admin = await person('admin');
+      const org = await organizationWith(admin, 'ORG_ADMIN');
+
+      const res = await create(org.id, admin, { ...foodAtBukitJalil, lowStockThreshold: '40.50' }).expect(201);
+
+      expect(res.body.lowStockThreshold).toBe('40.5');
+      await expect(prisma.activityLog.findFirst({ where: { subjectId: res.body.id } })).resolves.toMatchObject({
+        safeAfter: { lowStockThreshold: '40.5' },
+      });
+      await create(org.id, admin, { ...foodAtBukitJalil, name: 'Flour', lowStockThreshold: '0.000' }).expect(400);
+      await create(org.id, admin, { ...foodAtBukitJalil, name: 'Flour', lowStockThreshold: '-1' }).expect(400);
+      await expect(prisma.organizationInventory.count()).resolves.toBe(1);
+    });
+
     it('keeps different items in the same category, unit and location as separate rows', async () => {
       const admin = await person('admin');
       const org = await organizationWith(admin, 'ORG_ADMIN');
@@ -214,16 +252,46 @@ describe('Organization inventory (e2e)', () => {
       await expect(updateLogs(row.id)).resolves.toEqual([]);
     });
 
+    it('sets, changes and clears the alert level without touching the quantity, logging only what changed', async () => {
+      const coordinator = await person('coordinator');
+      const { org, row } = await rowFor(coordinator, 'COORDINATOR');
+
+      const set = await update(org.id, row.id, coordinator, { lowStockThreshold: '50' }).expect(200);
+      expect(set.body).toMatchObject({ availableQuantity: '120.5', lowStockThreshold: '50' });
+
+      await update(org.id, row.id, coordinator, { lowStockThreshold: '50.000' }).expect(200);
+      await update(org.id, row.id, coordinator, { availableQuantity: '100', lowStockThreshold: '60' }).expect(200);
+      const cleared = await update(org.id, row.id, coordinator, { lowStockThreshold: null }).expect(200);
+      expect(cleared.body).toMatchObject({ availableQuantity: '100', lowStockThreshold: null });
+
+      await expect(updateLogs(row.id)).resolves.toMatchObject([
+        { safeBefore: { lowStockThreshold: null }, safeAfter: { lowStockThreshold: '50' } },
+        { safeBefore: { availableQuantity: '120.5', lowStockThreshold: '50' }, safeAfter: { availableQuantity: '100', lowStockThreshold: '60' } },
+        { safeBefore: { lowStockThreshold: '60' }, safeAfter: { lowStockThreshold: null } },
+      ]);
+      expect((await updateLogs(row.id))[0].safeBefore).toEqual({ lowStockThreshold: null });
+    });
+
+    it('rejects an empty body, or an alert level of 0, with 400', async () => {
+      const admin = await person('admin');
+      const { org, row } = await rowFor(admin, 'ORG_ADMIN');
+
+      await update(org.id, row.id, admin, {}).expect(400);
+      await update(org.id, row.id, admin, { lowStockThreshold: '0' }).expect(400);
+      await expect(updateLogs(row.id)).resolves.toEqual([]);
+    });
+
     // Checklist test 7.
     it('denies STAFF editing inventory with 403', async () => {
       const staff = await person('staff');
       const { org, row } = await rowFor(staff, 'STAFF');
 
       await update(org.id, row.id, staff, { availableQuantity: '0' }).expect(403);
+      await update(org.id, row.id, staff, { lowStockThreshold: '10' }).expect(403);
       expect((await prisma.organizationInventory.findUniqueOrThrow({ where: { id: row.id } })).availableQuantity.toString()).toBe('120.5');
     });
 
-    it("is 404 for another organization's row, and 400 for any field other than the quantity", async () => {
+    it("is 404 for another organization's row, and 400 for any field other than the quantity or alert level", async () => {
       const admin = await person('admin');
       const other = await person('other');
       const { org, row } = await rowFor(admin, 'ORG_ADMIN');

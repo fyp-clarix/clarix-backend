@@ -231,7 +231,7 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
         actorId: id[owner === 'lead' ? 'leadAdmin' : 'partnerAdmin'],
         subjectType: 'OrganizationInventory',
         subjectId: row.id,
-        safeAfter: { organizationId: org[owner].id, categoryId, locationId, name, unit, availableQuantity },
+        safeAfter: { organizationId: org[owner].id, categoryId, locationId, name, unit, availableQuantity, lowStockThreshold },
       },
       daysAgo(22),
     );

@@ -13,12 +13,18 @@ import { Prisma } from '../../../generated/prisma/client.js';
 import { ActivityLogService } from '../../activity-log/activity-log.service.js';
 
 // Prisma returns Decimal and Date; the API sends the exact quantity as a string and ISO dates.
-function toInventoryItemResponse({ availableQuantity, updatedAt, ...row }: InventoryView): InventoryItemResponseDto {
+function toInventoryItemResponse({ availableQuantity, lowStockThreshold, updatedAt, ...row }: InventoryView): InventoryItemResponseDto {
   return {
     ...row,
     availableQuantity: availableQuantity.toString(),
+    lowStockThreshold: lowStockThreshold?.toString() ?? null,
     updatedAt: updatedAt.toISOString(),
   };
+}
+
+// Compared as decimals, so "5" and "5.000" are the same; null means no alert level.
+function sameThreshold(a: Prisma.Decimal | null, b: string | null): boolean {
+  return a === null || b === null ? a === b : a.equals(new Prisma.Decimal(b));
 }
 
 @Injectable()
@@ -30,9 +36,9 @@ export class InventoryService {
   ) {}
 
   async listInventory(organizationId: string, query: ListInventoryQueryDto): Promise<ListInventoryResponseDto> {
-    const { items, total } = await this.repository.findManyByOrganization(organizationId, query);
+    const items = await this.repository.findManyByOrganization(organizationId, query);
 
-    return { items: items.map(toInventoryItemResponse), total, limit: query.limit, offset: query.offset };
+    return { items: items.map(toInventoryItemResponse) };
   }
 
   // Validates against the lookups before inserting; the unique index catches a duplicate row.
@@ -49,7 +55,7 @@ export class InventoryService {
 
     let row: InventoryView;
     try {
-      row = await this.repository.create({ organizationId: actor.organizationId, ...dto });
+      row = await this.repository.create({ organizationId: actor.organizationId, ...dto, lowStockThreshold: dto.lowStockThreshold ?? null });
     } catch (e) {
       // OrganizationInventory_one_row_per_item, which ignores case in the name
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
@@ -70,27 +76,38 @@ export class InventoryService {
         name: row.name,
         unit: row.unit,
         availableQuantity: row.availableQuantity.toString(),
+        lowStockThreshold: row.lowStockThreshold?.toString() ?? null,
       },
     });
 
     return toInventoryItemResponse(row);
   }
 
-  // Quantity only: name, category, unit and location are fixed once a row is created.
+  // Changes the quantity, the alert level or both; name, category, unit and location are fixed.
   @Transactional()
-  async updateInventory(
-    actor: ActiveMembership,
-    inventoryId: string,
-    { availableQuantity }: UpdateInventoryDto,
-  ): Promise<InventoryItemResponseDto> {
+  async updateInventory(actor: ActiveMembership, inventoryId: string, dto: UpdateInventoryDto): Promise<InventoryItemResponseDto> {
     const row = await this.findRow(actor.organizationId, inventoryId);
 
-    // Compare as decimals, so "5" and "5.000" count as the same quantity.
-    const next = new Prisma.Decimal(availableQuantity);
-    if (row.availableQuantity.equals(next)) return toInventoryItemResponse(row);
+    // Only the fields that really change, so "5" sent for "5.000" is no change and logs nothing.
+    const before: { availableQuantity?: string; lowStockThreshold?: string | null } = {};
+    const after: { availableQuantity?: string; lowStockThreshold?: string | null } = {};
+    if (dto.availableQuantity !== undefined && !row.availableQuantity.equals(new Prisma.Decimal(dto.availableQuantity))) {
+      before.availableQuantity = row.availableQuantity.toString();
+      after.availableQuantity = new Prisma.Decimal(dto.availableQuantity).toString();
+    }
+    if (dto.lowStockThreshold !== undefined && !sameThreshold(row.lowStockThreshold, dto.lowStockThreshold)) {
+      before.lowStockThreshold = row.lowStockThreshold?.toString() ?? null;
+      after.lowStockThreshold = dto.lowStockThreshold === null ? null : new Prisma.Decimal(dto.lowStockThreshold).toString();
+    }
+    if (Object.keys(after).length === 0) return toInventoryItemResponse(row);
 
-    // Optimistic: refuses if someone changed the quantity since it was read, instead of overwriting it.
-    const updated = await this.repository.updateQuantityIfUnchanged(row.id, actor.organizationId, row.availableQuantity, next.toString());
+    // Optimistic: refuses if someone changed the row since it was read, instead of overwriting it.
+    const updated = await this.repository.updateIfUnchanged(
+      row.id,
+      actor.organizationId,
+      { availableQuantity: row.availableQuantity, lowStockThreshold: row.lowStockThreshold },
+      after,
+    );
     if (!updated) {
       throw new ConflictException('This inventory row was changed by someone else; reload and try again');
     }
@@ -100,8 +117,8 @@ export class InventoryService {
       actorId: actor.accountId,
       subjectType: 'OrganizationInventory',
       subjectId: row.id,
-      safeBefore: { availableQuantity: row.availableQuantity.toString() },
-      safeAfter: { availableQuantity: next.toString() },
+      safeBefore: before,
+      safeAfter: after,
     });
 
     return toInventoryItemResponse(await this.findRow(actor.organizationId, row.id));
