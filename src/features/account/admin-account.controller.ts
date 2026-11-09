@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { CurrentSession } from '../auth/decorators/current-session.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
-import { AdminService } from './admin.service.js';
+import { AccountService } from './account.service.js';
 import {
   accountCountsResponseSchema,
   type AccountCountsResponseDto,
@@ -25,30 +25,31 @@ import {
   type ListAccountsResponseDto,
 } from './dto/list-accounts/list-accounts-response.dto.js';
 
-@Controller('admin')
+// Administrator account management; @Roles makes every route SYSTEM_ADMIN-only.
+@Controller('admin/accounts')
 @Roles('SYSTEM_ADMIN')
 @ApiUnauthorizedResponse({ description: 'No valid session' })
 @ApiForbiddenResponse({ description: 'Not a SYSTEM_ADMIN, bad Origin/CSRF token, or acting on your own account' })
-export class AdminController {
-  constructor(private readonly adminService: AdminService) {}
+export class AdminAccountController {
+  constructor(private readonly accountService: AccountService) {}
 
-  @Get('accounts')
+  @Get()
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: listAccountsResponseSchema })
   listAccounts(
     @Query({ schema: listAccountsQuerySchema }) query: ListAccountsQueryDto,
   ): Promise<ListAccountsResponseDto> {
-    return this.adminService.listAccounts(query);
+    return this.accountService.listAccounts(query);
   }
 
-  @Get('accounts/counts')
+  @Get('counts')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: accountCountsResponseSchema })
   countAccounts(): Promise<AccountCountsResponseDto> {
-    return this.adminService.countAccounts();
+    return this.accountService.countAccounts();
   }
 
-  @Post('accounts/:id/suspend')
+  @Post(':id/suspend')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'Account suspended and all its sessions revoked' })
   @ApiNotFoundResponse({ description: 'Account not found' })
@@ -57,10 +58,10 @@ export class AdminController {
     @CurrentSession() auth: AuthenticatedSession,
     @Param('id', { schema: z.uuid() }) id: string,
   ): Promise<void> {
-    await this.adminService.suspendAccount(auth.accountId, id);
+    await this.accountService.suspendAccount(auth.accountId, id);
   }
 
-  @Post('accounts/:id/reactivate')
+  @Post(':id/reactivate')
   @HttpCode(204)
   @ApiNoContentResponse({ description: 'Account reactivated; it must sign in again' })
   @ApiNotFoundResponse({ description: 'Account not found' })
@@ -69,6 +70,6 @@ export class AdminController {
     @CurrentSession() auth: AuthenticatedSession,
     @Param('id', { schema: z.uuid() }) id: string,
   ): Promise<void> {
-    await this.adminService.reactivateAccount(auth.accountId, id);
+    await this.accountService.reactivateAccount(auth.accountId, id);
   }
 }

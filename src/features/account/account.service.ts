@@ -1,4 +1,5 @@
-import { Injectable } from "@nestjs/common";
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
+import { Transactional } from "@nestjs-cls/transactional";
 import { z } from "zod";
 import { AccountRepository } from "./account.repository.js";
 import {
@@ -7,11 +8,17 @@ import {
   type CreateAccountInput,
   type ListAccountsInput,
 } from "./account.types.js";
+import { ActivityLogService } from "../activity-log/activity-log.service.js";
+import { SessionService } from "../auth/session/session.service.js";
+import type { AccountCountsResponseDto } from "./dto/account-counts/account-counts-response.dto.js";
+import type { ListAccountsResponseDto } from "./dto/list-accounts/list-accounts-response.dto.js";
 
 @Injectable()
 export class AccountService {
   constructor(
-    private readonly repository: AccountRepository
+    private readonly repository: AccountRepository,
+    private readonly sessionService: SessionService,
+    private readonly activityLogService: ActivityLogService,
   ) {}
 
   findCredentialsByEmail(email: string) {
@@ -26,10 +33,11 @@ export class AccountService {
     return this.repository.findById(z.uuid().parse(id));
   }
 
-  listAccounts(input: ListAccountsInput = {}) {
+  // Administrator listing.
+  async listAccounts(input: ListAccountsInput = {}): Promise<ListAccountsResponseDto> {
     const { status, search, limit, offset } = listAccountsSchema.parse(input);
 
-    return this.repository.findMany(
+    const { items, total } = await this.repository.findMany(
       {
         status,
         ...(search && {
@@ -41,6 +49,20 @@ export class AccountService {
       },
       { limit, offset },
     );
+
+    return {
+      items: items.map((account) => ({ ...account, createdAt: account.createdAt.toISOString() })),
+      total,
+      limit,
+      offset,
+    };
+  }
+
+  async countAccounts(): Promise<AccountCountsResponseDto> {
+    const byStatus = await this.repository.countByStatus();
+    const total = Object.values(byStatus).reduce((sum, n) => sum + n, 0);
+
+    return { total, active: byStatus.ACTIVE, suspended: byStatus.SUSPENDED, closed: byStatus.CLOSED };
   }
 
   isEmailTaken(email: string): Promise<boolean> {
@@ -55,18 +77,6 @@ export class AccountService {
     return this.repository.lockAdminBootstrap();
   }
 
-  suspendIfActive(id: string): Promise<boolean> {
-    return this.repository.suspendIfActive(z.uuid().parse(id));
-  }
-
-  reactivateIfSuspended(id: string): Promise<boolean> {
-    return this.repository.reactivateIfSuspended(z.uuid().parse(id));
-  }
-
-  countByStatus() {
-    return this.repository.countByStatus();
-  }
-
   // Public registration: platformRole comes from the column default (MEMBER).
   createAccount(input: CreateAccountInput) {
     const { email, passwordHash, displayName, phone } = createAccountSchema.parse(input);
@@ -79,5 +89,57 @@ export class AccountService {
     const { email, passwordHash, displayName, phone } = createAccountSchema.parse(input);
 
     return this.repository.create({ email, passwordHash, displayName, phone, platformRole: 'SYSTEM_ADMIN' });
+  }
+
+  // ACTIVE → SUSPENDED, revoking every session; status, revocation and log commit together.
+  @Transactional()
+  async suspendAccount(actorId: string, accountId: string): Promise<void> {
+    // Suspending yourself could lock out the only administrator.
+    if (actorId === accountId) {
+      throw new ForbiddenException('You cannot suspend your own account');
+    }
+
+    const account = await this.findById(accountId);
+    if (!account) throw new NotFoundException('Account not found');
+
+    if (!(await this.repository.suspendIfActive(accountId))) {
+      throw new ConflictException('Only an ACTIVE account can be suspended');
+    }
+
+    await this.sessionService.revokeAll(accountId);
+
+    await this.activityLogService.record({
+      action: 'ACCOUNT_SUSPENDED',
+      actorId,
+      subjectType: 'Account',
+      subjectId: accountId,
+      safeBefore: { status: 'ACTIVE' },
+      safeAfter: { status: 'SUSPENDED' },
+    });
+  }
+
+  // SUSPENDED → ACTIVE. Revoked sessions stay revoked: the account signs in again.
+  @Transactional()
+  async reactivateAccount(actorId: string, accountId: string): Promise<void> {
+    // Unreachable through the API (a suspended account has no session); kept so the rule holds for any caller.
+    if (actorId === accountId) {
+      throw new ForbiddenException('You cannot reactivate your own account');
+    }
+
+    const account = await this.findById(accountId);
+    if (!account) throw new NotFoundException('Account not found');
+
+    if (!(await this.repository.reactivateIfSuspended(accountId))) {
+      throw new ConflictException('Only a SUSPENDED account can be reactivated');
+    }
+
+    await this.activityLogService.record({
+      action: 'ACCOUNT_REACTIVATED',
+      actorId,
+      subjectType: 'Account',
+      subjectId: accountId,
+      safeBefore: { status: 'SUSPENDED' },
+      safeAfter: { status: 'ACTIVE' },
+    });
   }
 }
