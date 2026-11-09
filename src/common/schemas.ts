@@ -33,3 +33,11 @@ export const passwordSchema = z
 export const csrfTokenSchema = z
   .string()
   .meta({ description: 'Send back as X-CSRF-Token on POST/PUT/PATCH/DELETE' });
+
+// Required reviewer reason; shared by review requests and the ActivityLog.reason column.
+export const reviewReasonSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(1000)
+  .meta({ example: 'Registration reference checked against the synthetic registry' });
