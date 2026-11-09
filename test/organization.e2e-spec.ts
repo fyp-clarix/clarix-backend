@@ -96,4 +96,69 @@ describe('Organizations (e2e)', () => {
       await request(app.getHttpServer()).post(`${API}/organizations`).set('Origin', ORIGIN).send(application).expect(401);
     });
   });
+
+  describe('my application', () => {
+    const mine = ({ cookie }: Session) =>
+      request(app.getHttpServer()).get(`${API}/organizations/applications/mine`).set('Cookie', cookie);
+
+    it('is 404 before applying', async () => {
+      await mine(await signedInMember()).expect(404);
+    });
+
+    it('returns the latest application with its review reason', async () => {
+      const member = await signedInMember();
+      await prisma.organization.create({
+        data: {
+          applicantId: member.accountId,
+          name: 'First Try',
+          type: 'NGO',
+          verificationStatus: 'REJECTED',
+          reviewReason: 'Registration reference not found',
+          reviewedAt: new Date(),
+          createdAt: new Date(Date.now() - 60_000),
+        },
+      });
+      const second = await apply(member).expect(201);
+
+      const res = await mine(member).expect(200);
+      expect(res.body).toMatchObject({ id: second.body.id, verificationStatus: 'PENDING' });
+      expect(res.headers['cache-control']).toBe('no-store');
+    });
+  });
+
+  // Checklist test 8: the public list shows only VERIFIED organizations, without private fields.
+  describe('public list', () => {
+    it('shows only VERIFIED organizations with public fields, signed out', async () => {
+      const member = await signedInMember();
+      const base = { applicantId: member.accountId, type: 'NGO' as const, verificationEvidenceRef: 'private-ref' };
+      await prisma.organization.createMany({
+        data: [
+          { ...base, name: 'Verified B', verificationStatus: 'VERIFIED', reviewReason: 'private reason' },
+          { ...base, name: 'Verified A', verificationStatus: 'VERIFIED' },
+          { ...base, name: 'Rejected', verificationStatus: 'REJECTED' },
+          { ...base, name: 'Suspended', verificationStatus: 'SUSPENDED' },
+        ],
+      });
+      await apply(member, { ...application, name: 'Pending' }).expect(201);
+
+      const res = await request(app.getHttpServer()).get(`${API}/organizations`).expect(200);
+
+      expect(res.body.total).toBe(2);
+      expect(res.body.items.map((o: { name: string }) => o.name)).toEqual(['Verified A', 'Verified B']);
+      for (const item of res.body.items) {
+        expect(Object.keys(item).sort()).toEqual(['id', 'name', 'type']);
+      }
+      expect(JSON.stringify(res.body)).not.toMatch(/private|applicant|evidence/);
+    });
+
+    it('pages with limit and offset', async () => {
+      const member = await signedInMember();
+      await prisma.organization.createMany({
+        data: ['A', 'B', 'C'].map((name) => ({ applicantId: member.accountId, name, type: 'NGO' as const, verificationStatus: 'VERIFIED' as const })),
+      });
+
+      const res = await request(app.getHttpServer()).get(`${API}/organizations?limit=1&offset=1`).expect(200);
+      expect(res.body).toMatchObject({ total: 3, limit: 1, offset: 1, items: [{ name: 'B' }] });
+    });
+  });
 });

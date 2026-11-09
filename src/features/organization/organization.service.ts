@@ -1,6 +1,8 @@
-import { ConflictException, Injectable } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
 import type { OrgApplicationResponseDto } from "./dto/application-response.dto.js";
 import { type OrgApplyDto } from "./dto/apply/apply-organization.dto.js";
+import type { OrgListPublicQueryDto } from "./dto/list-public/list-organizations.dto.js";
+import type { OrgListPublicResponseDto } from "./dto/list-public/list-organizations-response.dto.js";
 import { OrganizationRepository, type ApplicationView } from "./organization.repository.js";
 import { ActivityLogService } from "../activity-log/activity-log.service.js";
 import { Transactional } from "@nestjs-cls/transactional";
@@ -59,5 +61,19 @@ export class OrganizationService {
     });
 
     return toApplicationResponse(application);
+  }
+
+  // The applicant's latest application, including a rejected one and its reason.
+  async getMyApplication(applicantId: string): Promise<OrgApplicationResponseDto> {
+    const application = await this.repository.findLatestByApplicant(applicantId);
+    if (!application) throw new NotFoundException('You have no organization application');
+
+    return toApplicationResponse(application);
+  }
+
+  async listVerified(query: OrgListPublicQueryDto): Promise<OrgListPublicResponseDto> {
+    const { items, total } = await this.repository.findManyVerified(query);
+
+    return { items, total, limit: query.limit, offset: query.offset };
   }
 }
