@@ -1854,6 +1854,9 @@
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
+                          "name": {
+                            "type": "string"
+                          },
                           "category": {
                             "type": "object",
                             "properties": {
@@ -1914,6 +1917,7 @@
                         },
                         "required": [
                           "id",
+                          "name",
                           "category",
                           "location",
                           "unit",
@@ -1984,6 +1988,12 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "example": "Rice"
+                  },
                   "unit": {
                     "type": "string",
                     "minLength": 1,
@@ -1999,6 +2009,7 @@
                 "required": [
                   "categoryId",
                   "locationId",
+                  "name",
                   "unit",
                   "availableQuantity"
                 ],
@@ -2019,6 +2030,9 @@
                       "type": "string",
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string"
                     },
                     "category": {
                       "type": "object",
@@ -2080,6 +2094,7 @@
                   },
                   "required": [
                     "id",
+                    "name",
                     "category",
                     "location",
                     "unit",
@@ -2104,7 +2119,7 @@
             "description": "Organization not found"
           },
           "409": {
-            "description": "The organization already has a row for that category, unit and location"
+            "description": "The organization already has a row for that item, category, unit and location"
           }
         },
         "tags": [
@@ -2161,6 +2176,9 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
+                    "name": {
+                      "type": "string"
+                    },
                     "category": {
                       "type": "object",
                       "properties": {
@@ -2221,6 +2239,7 @@
                   },
                   "required": [
                     "id",
+                    "name",
                     "category",
                     "location",
                     "unit",

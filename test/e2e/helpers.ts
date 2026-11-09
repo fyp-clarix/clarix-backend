@@ -35,14 +35,14 @@ export async function resetDatabase(app: INestApplication) {
   for (const statement of seedStatements) await prisma.$executeRawUnsafe(statement);
 }
 
-// prisma/seed.sql split into statements: a prepared statement may hold only one.
-const seedStatements = readFileSync(new URL('../../prisma/seed.sql', import.meta.url), 'utf8')
+// prisma/seed-lookup.sql split into statements: a prepared statement may hold only one.
+const seedStatements = readFileSync(new URL('../../prisma/seed-lookup.sql', import.meta.url), 'utf8')
   .replace(/^--.*$/gm, '')
   .split(/;\s*$/m)
   .map((statement) => statement.trim())
   .filter(Boolean);
 
-// The ids prisma/seed.sql gives its rows.
+// The ids prisma/seed-lookup.sql gives its rows.
 export const seeded = {
   food: '019a4b00-0000-7000-8000-000000000001',
   water: '019a4b00-0000-7000-8000-000000000002',

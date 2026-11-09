@@ -51,9 +51,9 @@ export class InventoryService {
     try {
       row = await this.repository.create({ organizationId: actor.organizationId, ...dto });
     } catch (e) {
-      // OrganizationInventory @@unique([organizationId, categoryId, unit, locationId])
+      // OrganizationInventory_one_row_per_item, which ignores case in the name
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        throw new ConflictException('This organization already has a row for that category, unit and location');
+        throw new ConflictException('This organization already has a row for that item, category, unit and location');
       }
       throw e;
     }
@@ -67,6 +67,7 @@ export class InventoryService {
         organizationId: actor.organizationId,
         categoryId: dto.categoryId,
         locationId: dto.locationId,
+        name: row.name,
         unit: row.unit,
         availableQuantity: row.availableQuantity.toString(),
       },
@@ -75,7 +76,7 @@ export class InventoryService {
     return toInventoryItemResponse(row);
   }
 
-  // Quantity only: category, unit and location are fixed once a row is created.
+  // Quantity only: name, category, unit and location are fixed once a row is created.
   @Transactional()
   async updateInventory(
     actor: ActiveMembership,

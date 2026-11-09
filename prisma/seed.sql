@@ -1,34 +1,20 @@
--- Lookup data for S1: resource categories and public Malaysian places.
--- Idempotent: fixed ids, so re-running updates rows in place instead of duplicating them.
--- Run with `npm run db:seed` (uses DATABASE_URL). Places are real public venues only,
--- never a household or beneficiary address. A postcode is included only where a
--- source confirmed it.
-
-INSERT INTO "ResourceCategory" ("id", "code", "name", "supportedType", "allowedUnits", "active") VALUES
-  ('019a4b00-0000-7000-8000-000000000001', 'FOOD',  'Food',           'GOODS', ARRAY['kg', 'pack'],      true),
-  ('019a4b00-0000-7000-8000-000000000002', 'WATER', 'Drinking water', 'GOODS', ARRAY['litre', 'bottle'], true)
-ON CONFLICT ("code") DO UPDATE SET
-  "name"          = EXCLUDED."name",
-  "supportedType" = EXCLUDED."supportedType",
-  "allowedUnits"  = EXCLUDED."allowedUnits",
-  "active"        = EXCLUDED."active";
-
-INSERT INTO "Location" ("id", "name", "publicAddress", "latitude", "longitude", "sourceRef") VALUES
-  ('019a4b00-0000-7000-8000-000000000101', 'Bukit Jalil National Stadium',
-   'Jalan Barat, Bukit Jalil, 57000 Kuala Lumpur', 3.054722, 101.691389,
-   'https://en.wikipedia.org/wiki/Bukit_Jalil_National_Stadium'),
-  ('019a4b00-0000-7000-8000-000000000102', 'Sultan Muhammad IV Stadium',
-   'Jalan Mahmood, Kota Bharu, Kelantan', 6.123889, 102.243333,
-   'https://en.wikipedia.org/wiki/Sultan_Muhammad_IV_Stadium'),
-  ('019a4b00-0000-7000-8000-000000000103', 'Sultan Mizan Zainal Abidin Stadium',
-   'Gong Badak, off Jalan Lapangan Terbang, Kuala Nerus, Terengganu', 5.372778, 103.106389,
-   'https://en.wikipedia.org/wiki/Sultan_Mizan_Zainal_Abidin_Stadium'),
-  ('019a4b00-0000-7000-8000-000000000104', 'Darul Makmur Stadium',
-   'Jalan Stadium, Kuantan, Pahang', 3.814722, 103.323889,
-   'https://en.wikipedia.org/wiki/Darul_Makmur_Stadium')
-ON CONFLICT ("id") DO UPDATE SET
-  "name"          = EXCLUDED."name",
-  "publicAddress" = EXCLUDED."publicAddress",
-  "latitude"      = EXCLUDED."latitude",
-  "longitude"     = EXCLUDED."longitude",
-  "sourceRef"     = EXCLUDED."sourceRef";
+-- Low-stock thresholds for the demo organizations' stock (npm run db:seed:demo), so an already
+-- seeded database gets them too. Matches no rows until the demo seed has run.
+-- Only fills empty thresholds, so a value changed later is left alone.
+UPDATE "OrganizationInventory" AS i
+SET "lowStockThreshold" = v.threshold
+FROM (VALUES
+  ('Pertubuhan Bantuan Contoh Kelantan (demo)', 'Family food pack',    80.000::decimal(14, 3)),
+  ('Pertubuhan Bantuan Contoh Kelantan (demo)', 'Rice',                200.000),
+  ('Pertubuhan Bantuan Contoh Kelantan (demo)', 'Bottled water 1.5 L', 100.000),
+  ('Pertubuhan Bantuan Contoh Kelantan (demo)', 'Paracetamol 500 mg',  20.000),
+  ('Pertubuhan Bantuan Contoh Kelantan (demo)', 'Sterile bandages',    50.000),
+  ('Pertubuhan Bantuan Contoh Kelantan (demo)', 'First aid kit',       10.000),
+  ('Pertubuhan Bantuan Contoh Kelantan (demo)', 'Flood cleanup crew',  30.000),
+  ('Agensi Bantuan Contoh Terengganu (demo)',   'Instant noodles',     300.000),
+  ('Agensi Bantuan Contoh Terengganu (demo)',   'Bottled water 1.5 L', 150.000),
+  ('Agensi Bantuan Contoh Terengganu (demo)',   'Family tent',         10.000),
+  ('Agensi Bantuan Contoh Terengganu (demo)',   '4WD supply truck',    30.000)
+) AS v(organization, item, threshold)
+JOIN "Organization" AS o ON o."name" = v.organization
+WHERE i."organizationId" = o."id" AND i."name" = v.item AND i."lowStockThreshold" IS NULL;

@@ -6,6 +6,7 @@ import { PrismaService } from '../../../prisma/prisma.service.js';
 
 export const inventoryView = {
   id: true,
+  name: true,
   unit: true,
   availableQuantity: true,
   updatedAt: true,
@@ -28,7 +29,7 @@ export class InventoryRepository {
     const [items, total] = await Promise.all([
       this.txHost.tx.organizationInventory.findMany({
         where,
-        orderBy: [{ category: { name: 'asc' } }, { location: { name: 'asc' } }, { unit: 'asc' }, { id: 'asc' }],
+        orderBy: [{ category: { name: 'asc' } }, { name: 'asc' }, { location: { name: 'asc' } }, { unit: 'asc' }, { id: 'asc' }],
         take: page.limit,
         skip: page.offset,
         select: inventoryView,
@@ -39,9 +40,9 @@ export class InventoryRepository {
     return { items, total };
   }
 
-  // Fails with P2002 if the organization already has a row for this category, unit and location
-  // (@@unique([organizationId, categoryId, unit, locationId])). Decimals are passed as strings.
-  create(data: { organizationId: string; categoryId: string; locationId: string; unit: string; availableQuantity: string }) {
+  // Fails with P2002 if the organization already has a row for this item, category, unit and location
+  // (the hand-written OrganizationInventory_one_row_per_item index). Decimals are passed as strings.
+  create(data: { organizationId: string; categoryId: string; locationId: string; name: string; unit: string; availableQuantity: string }) {
     return this.txHost.tx.organizationInventory.create({
       data,
       select: inventoryView,

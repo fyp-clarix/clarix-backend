@@ -409,13 +409,16 @@ model EventParticipation {
 }
 
 /// Owner's free (unearmarked) goods/service capacity.
+/// S1. Hand-written unique index on organization, category, lower(name), unit and location.
 model OrganizationInventory {
   id                String   @id @default(uuid(7)) @db.Uuid
   organizationId    String   @db.Uuid
   categoryId        String   @db.Uuid
   locationId        String   @db.Uuid
+  name              String   @db.VarChar(100)
   unit              String   @db.VarChar(30)
   availableQuantity Decimal  @default(0) @db.Decimal(14, 3)
+  lowStockThreshold Decimal? @db.Decimal(14, 3)
   updatedAt         DateTime @updatedAt @db.Timestamptz(3)
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -423,8 +426,6 @@ model OrganizationInventory {
   location     Location         @relation(fields: [locationId], references: [id], onDelete: Restrict)
 
   stockContributions EventStockContribution[]
-
-  @@unique([organizationId, categoryId, unit, locationId])
 }
 
 /// `remainingQuantity` is decremented by owner-accepted assignments.

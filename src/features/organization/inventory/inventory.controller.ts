@@ -47,7 +47,7 @@ export class InventoryController {
   @OrgRoles('COORDINATOR', 'LEAD_COORDINATOR', 'ORG_ADMIN')
   @ApiCreatedResponse({ standardSchema: inventoryItemResponseSchema })
   @ApiBadRequestResponse({ description: 'Invalid body, unknown or inactive category, a FUNDS category, a unit the category does not allow, or an unknown location' })
-  @ApiConflictResponse({ description: 'The organization already has a row for that category, unit and location' })
+  @ApiConflictResponse({ description: 'The organization already has a row for that item, category, unit and location' })
   createInventory(
     @CurrentMembership() actor: ActiveMembership,
     @Body({ schema: createInventorySchema }) dto: CreateInventoryDto,

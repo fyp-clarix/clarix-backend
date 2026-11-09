@@ -26,10 +26,26 @@ describe('Lookups (e2e)', () => {
 
     const res = await request(app.getHttpServer()).get(`${API}/categories`).expect(200);
 
-    expect(res.body.items).toEqual([
-      { id: seeded.water, code: 'WATER', name: 'Drinking water', supportedType: 'GOODS', allowedUnits: ['litre', 'bottle'] },
-      { id: seeded.food, code: 'FOOD', name: 'Food', supportedType: 'GOODS', allowedUnits: ['kg', 'pack'] },
+    expect(res.body.items.map((category: { code: string }) => category.code)).toEqual([
+      'CLEANUP',
+      'CLOTHING',
+      'WATER',
+      'FOOD',
+      'HYGIENE',
+      'MEDICAL_ASSISTANCE',
+      'MEDICAL_SUPPLIES',
+      'MONETARY',
+      'PHYSICAL_ASSISTANCE',
+      'SHELTER_SUPPLIES',
+      'TRANSPORT',
     ]);
+    expect(res.body.items).toContainEqual({
+      id: seeded.food,
+      code: 'FOOD',
+      name: 'Food',
+      supportedType: 'GOODS',
+      allowedUnits: ['kg', 'pack'],
+    });
   });
 
   it('lists public places with numeric coordinates, signed out', async () => {

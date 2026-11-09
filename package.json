@@ -16,6 +16,8 @@
     "start:prod": "node dist/main",
     "openapi:export": "nest build && node dist/openapi/export-openapi.js",
     "db:seed": "prisma db execute --file prisma/seed.sql --config prisma7.config.ts",
+    "db:seed:lookup": "prisma db execute --file prisma/seed-lookup.sql --config prisma7.config.ts",
+    "db:seed:demo": "nest build && node dist/seed/seed-demo.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -62,7 +62,7 @@ describe('Organization inventory (e2e)', () => {
   const updateLogs = (inventoryId: string) =>
     prisma.activityLog.findMany({ where: { subjectId: inventoryId, action: 'INVENTORY_UPDATED' }, orderBy: { occurredAt: 'asc' } });
 
-  const foodAtBukitJalil = { categoryId: seeded.food, locationId: seeded.bukitJalil, unit: 'kg', availableQuantity: '120.5' };
+  const foodAtBukitJalil = { categoryId: seeded.food, locationId: seeded.bukitJalil, name: 'Rice', unit: 'kg', availableQuantity: '120.5' };
 
   describe('list', () => {
     it('lets any active member, STAFF included, read the stock with exact quantities', async () => {
@@ -70,8 +70,8 @@ describe('Organization inventory (e2e)', () => {
       const org = await organizationWith(staff, 'STAFF');
       await prisma.organizationInventory.createMany({
         data: [
-          { organizationId: org.id, categoryId: seeded.food, locationId: seeded.darulMakmur, unit: 'kg', availableQuantity: '120.5' },
-          { organizationId: org.id, categoryId: seeded.water, locationId: seeded.bukitJalil, unit: 'bottle', availableQuantity: '1200' },
+          { organizationId: org.id, categoryId: seeded.food, locationId: seeded.darulMakmur, name: 'Rice', unit: 'kg', availableQuantity: '120.5' },
+          { organizationId: org.id, categoryId: seeded.water, locationId: seeded.bukitJalil, name: 'Bottled water', unit: 'bottle', availableQuantity: '1200' },
         ],
       });
 
@@ -80,8 +80,8 @@ describe('Organization inventory (e2e)', () => {
       expect(res.headers['cache-control']).toBe('no-store');
       expect(res.body.total).toBe(2);
       expect(res.body.items).toMatchObject([
-        { category: { code: 'WATER' }, location: { name: 'Bukit Jalil National Stadium' }, unit: 'bottle', availableQuantity: '1200' },
-        { category: { code: 'FOOD' }, location: { name: 'Darul Makmur Stadium' }, unit: 'kg', availableQuantity: '120.5' },
+        { name: 'Bottled water', category: { code: 'WATER' }, location: { name: 'Bukit Jalil National Stadium' }, unit: 'bottle', availableQuantity: '1200' },
+        { name: 'Rice', category: { code: 'FOOD' }, location: { name: 'Darul Makmur Stadium' }, unit: 'kg', availableQuantity: '120.5' },
       ]);
       expect(typeof res.body.items[0].updatedAt).toBe('string');
     });
@@ -92,7 +92,7 @@ describe('Organization inventory (e2e)', () => {
       const myOrg = await organizationWith(mine, 'ORG_ADMIN');
       const theirOrg = await organizationWith(theirs, 'ORG_ADMIN', 'Their Org');
       await prisma.organizationInventory.create({
-        data: { organizationId: theirOrg.id, categoryId: seeded.food, locationId: seeded.bukitJalil, unit: 'kg', availableQuantity: '5' },
+        data: { organizationId: theirOrg.id, categoryId: seeded.food, locationId: seeded.bukitJalil, name: 'Rice', unit: 'kg', availableQuantity: '5' },
       });
 
       await expect(list(myOrg.id, mine).expect(200)).resolves.toMatchObject({ body: { total: 0, items: [] } });
@@ -108,6 +108,7 @@ describe('Organization inventory (e2e)', () => {
       const res = await create(org.id, coordinator, foodAtBukitJalil).expect(201);
 
       expect(res.body).toMatchObject({
+        name: 'Rice',
         category: { id: seeded.food, code: 'FOOD' },
         location: { id: seeded.bukitJalil },
         unit: 'kg',
@@ -117,7 +118,7 @@ describe('Organization inventory (e2e)', () => {
         {
           action: 'INVENTORY_CREATED',
           actorId: coordinator.accountId,
-          safeAfter: { organizationId: org.id, categoryId: seeded.food, locationId: seeded.bukitJalil, unit: 'kg', availableQuantity: '120.5' },
+          safeAfter: { organizationId: org.id, categoryId: seeded.food, locationId: seeded.bukitJalil, name: 'Rice', unit: 'kg', availableQuantity: '120.5' },
         },
       ]);
     });
@@ -156,16 +157,31 @@ describe('Organization inventory (e2e)', () => {
 
       await create(org.id, admin, { ...foodAtBukitJalil, availableQuantity: '-1' }).expect(400);
       await create(org.id, admin, { ...foodAtBukitJalil, availableQuantity: '1.2345' }).expect(400);
+      await create(org.id, admin, { ...foodAtBukitJalil, name: undefined }).expect(400);
+      await create(org.id, admin, { ...foodAtBukitJalil, name: '   ' }).expect(400);
+      await create(org.id, admin, { ...foodAtBukitJalil, name: 'x'.repeat(101) }).expect(400);
       await expect(prisma.organizationInventory.count()).resolves.toBe(0);
     });
 
-    it('refuses a second row for the same category, unit and location with 409', async () => {
+    it('refuses a second row for the same item, category, unit and location with 409, ignoring case and outer spaces', async () => {
       const admin = await person('admin');
       const org = await organizationWith(admin, 'ORG_ADMIN');
 
       await create(org.id, admin, foodAtBukitJalil).expect(201);
       await create(org.id, admin, { ...foodAtBukitJalil, availableQuantity: '5' }).expect(409);
+      await create(org.id, admin, { ...foodAtBukitJalil, name: '  rICE ' }).expect(409);
       await create(org.id, admin, { ...foodAtBukitJalil, unit: 'pack' }).expect(201);
+    });
+
+    it('keeps different items in the same category, unit and location as separate rows', async () => {
+      const admin = await person('admin');
+      const org = await organizationWith(admin, 'ORG_ADMIN');
+
+      await create(org.id, admin, foodAtBukitJalil).expect(201);
+      await create(org.id, admin, { ...foodAtBukitJalil, name: 'Flour', availableQuantity: '50' }).expect(201);
+
+      const res = await list(org.id, admin).expect(200);
+      expect(res.body.items.map((item: { name: string }) => item.name)).toEqual(['Flour', 'Rice']);
     });
   });
 
@@ -173,7 +189,7 @@ describe('Organization inventory (e2e)', () => {
     async function rowFor(who: Person, role: MembershipRole) {
       const org = await organizationWith(who, role);
       const row = await prisma.organizationInventory.create({
-        data: { organizationId: org.id, categoryId: seeded.food, locationId: seeded.bukitJalil, unit: 'kg', availableQuantity: '120.5' },
+        data: { organizationId: org.id, categoryId: seeded.food, locationId: seeded.bukitJalil, name: 'Rice', unit: 'kg', availableQuantity: '120.5' },
       });
       return { org, row };
     }
@@ -215,6 +231,7 @@ describe('Organization inventory (e2e)', () => {
 
       await update(org.id, foreign.id, admin, { availableQuantity: '1' }).expect(404);
       await update(org.id, row.id, admin, { availableQuantity: '1', unit: 'pack' }).expect(400);
+      await update(org.id, row.id, admin, { availableQuantity: '1', name: 'Flour' }).expect(400);
       await update(org.id, row.id, admin, { availableQuantity: '-5' }).expect(400);
     });
 

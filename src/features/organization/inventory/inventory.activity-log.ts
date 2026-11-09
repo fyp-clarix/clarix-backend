@@ -15,6 +15,7 @@ export const inventoryActivityLogActions = {
       organizationId: z.uuid(),
       categoryId: z.uuid(),
       locationId: z.uuid(),
+      name: z.string().min(1).max(100),
       unit: z.string().min(1).max(30),
       availableQuantity: quantity,
     }),

@@ -6,6 +6,7 @@ import { quantitySchema } from '../../../../../common/schemas.js';
 export const createInventorySchema = z.strictObject({
   categoryId: z.uuid(),
   locationId: z.uuid(),
+  name: z.string().trim().min(1).max(100).meta({ example: 'Rice' }),
   unit: z.string().trim().min(1).max(30).meta({ example: 'kg' }),
   availableQuantity: quantitySchema,
 });
