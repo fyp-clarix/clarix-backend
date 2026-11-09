@@ -118,6 +118,14 @@ export class AccountRepository {
     return count === 1;
   }
 
+  // For adding a member by email: identity and status only, never the password hash.
+  findIdAndStatusByEmail(email: string) {
+    return this.txHost.tx.account.findUnique({
+      where: { email },
+      select: { id: true, status: true },
+    });
+  }
+
   async existsByEmail(email: string): Promise<boolean> {
     const account = await this.txHost.tx.account.findUnique({
       where: { email },

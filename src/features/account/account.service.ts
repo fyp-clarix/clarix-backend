@@ -142,4 +142,8 @@ export class AccountService {
       safeAfter: { status: 'ACTIVE' },
     });
   }
+
+  findIdAndStatusByEmail(email: string) {
+    return this.repository.findIdAndStatusByEmail(email);
+  }
 }
