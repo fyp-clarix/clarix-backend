@@ -115,11 +115,13 @@ export class MembershipRepository {
   // Locks the organization's ACTIVE ORG_ADMIN rows until the transaction ends and returns their ids.
   // Two concurrent demotions/deactivations then run one after the other, and the second one sees the
   // first one's change, so they cannot together remove the last ORG_ADMIN. Call inside a transaction.
+  // ORDER BY takes the locks in one fixed order, so two such transactions cannot deadlock.
   async lockActiveOrgAdmins(organizationId: string): Promise<string[]> {
     const rows = await this.txHost.tx.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "OrganizationMembership"
       WHERE "organizationId" = ${organizationId}::uuid
         AND "status" = 'ACTIVE' AND "role" = 'ORG_ADMIN'
+      ORDER BY "id"
       FOR UPDATE
     `;
 

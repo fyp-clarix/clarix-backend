@@ -1,4 +1,5 @@
-import { ConflictException, Injectable } from "@nestjs/common";
+import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import { MembershipRepository, type MemberView } from "./membership.repository.js";
 import type { AccountMembership, ActiveMembership, OrganizationAccess } from "./membership.types.js";
 import { AccountStatus, MembershipRole } from "../../../generated/prisma/enums.js";
@@ -7,11 +8,14 @@ import type { ListMembersResponseDto } from "./dto/list-members/list-members-res
 import type { MemberResponseDto } from "./dto/member-response.dto.js";
 import { Transactional } from "@nestjs-cls/transactional";
 import type { AddMemberDto } from "./dto/add-member/add-member.dto.js";
+import type { UpdateMemberDto } from "./dto/update-member/update-member.dto.js";
 import { AccountService } from "../../account/account.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { ActivityLogService } from "../../activity-log/activity-log.service.js";
 
 const CANNOT_ADD_MEMBER = "This account can't be added to the organization";
+const LAST_ORG_ADMIN = "An organization needs at least one active ORG_ADMIN";
+const NOT_ACTIVE = "Only an ACTIVE membership can be changed";
 
 // Flattens the account's name and email, and sends ISO strings instead of Dates.
 function toMemberResponse({ account, joinedAt, endedAt, ...membership }: MemberView): MemberResponseDto {
@@ -110,4 +114,95 @@ export class MembershipService {
 
     return toMemberResponse(member);
   }
+
+  // Changes role and/or volunteer capability. Unchanged fields are left alone and not logged;
+  // a request that changes nothing returns the member as it is.
+  @Transactional()
+  async updateMember(
+    actor: ActiveMembership,
+    membershipId: string,
+    { role, volunteerEnabled }: UpdateMemberDto,
+  ): Promise<MemberResponseDto> {
+    // Lock before reading, so a concurrent demotion cannot slip between the check and the update.
+    const activeAdmins = role === undefined ? [] : await this.repository.lockActiveOrgAdmins(actor.organizationId);
+    const member = await this.findMember(actor.organizationId, membershipId);
+    if (member.status !== "ACTIVE") throw new ConflictException(NOT_ACTIVE);
+
+    const roleChanged = role !== undefined && role !== member.role;
+    const volunteerChanged = volunteerEnabled !== undefined && volunteerEnabled !== member.volunteerEnabled;
+    if (!roleChanged && !volunteerChanged) return toMemberResponse(member);
+
+    if (roleChanged && member.role === MembershipRole.ORG_ADMIN && isOnlyAdmin(activeAdmins, member.id)) {
+      throw new ConflictException(LAST_ORG_ADMIN);
+    }
+
+    const updated = await this.repository.updateIfActive(member.id, {
+      ...(roleChanged && { role }),
+      ...(volunteerChanged && { volunteerEnabled }),
+    });
+    if (!updated) throw new ConflictException(NOT_ACTIVE);
+
+    // One request may write two rows; a shared id ties them together.
+    const correlationId = roleChanged && volunteerChanged ? randomUUID() : undefined;
+    const base = {
+      actorId: actor.accountId,
+      subjectType: "OrganizationMembership" as const,
+      subjectId: member.id,
+      correlationId,
+    };
+
+    if (roleChanged) {
+      await this.activityLogService.record({
+        ...base,
+        action: "MEMBERSHIP_ROLE_CHANGED",
+        safeBefore: { role: member.role },
+        safeAfter: { role },
+      });
+    }
+    if (volunteerChanged) {
+      await this.activityLogService.record({
+        ...base,
+        action: "MEMBERSHIP_VOLUNTEER_CHANGED",
+        safeBefore: { volunteerEnabled: member.volunteerEnabled },
+        safeAfter: { volunteerEnabled },
+      });
+    }
+
+    return toMemberResponse(await this.findMember(actor.organizationId, member.id));
+  }
+
+  // ACTIVE → INACTIVE, keeping the row as history. An ORG_ADMIN may deactivate themselves
+  // only while another active ORG_ADMIN remains.
+  @Transactional()
+  async deactivateMember(actor: ActiveMembership, membershipId: string): Promise<void> {
+    const activeAdmins = await this.repository.lockActiveOrgAdmins(actor.organizationId);
+    const member = await this.findMember(actor.organizationId, membershipId);
+    if (member.status !== "ACTIVE") throw new ConflictException(NOT_ACTIVE);
+
+    if (member.role === MembershipRole.ORG_ADMIN && isOnlyAdmin(activeAdmins, member.id)) {
+      throw new ConflictException(LAST_ORG_ADMIN);
+    }
+
+    if (!(await this.repository.deactivateIfActive(member.id))) throw new ConflictException(NOT_ACTIVE);
+
+    await this.activityLogService.record({
+      action: "MEMBERSHIP_DEACTIVATED",
+      actorId: actor.accountId,
+      subjectType: "OrganizationMembership",
+      subjectId: member.id,
+      safeBefore: { status: "ACTIVE" },
+      safeAfter: { status: "INACTIVE" },
+    });
+  }
+
+  // Scoped to the actor's organization: another organization's membership id is a 404.
+  private async findMember(organizationId: string, membershipId: string): Promise<MemberView> {
+    const member = await this.repository.findInOrganization(membershipId, organizationId);
+    if (!member) throw new NotFoundException("Member not found");
+    return member;
+  }
+}
+
+function isOnlyAdmin(activeAdminIds: string[], membershipId: string): boolean {
+  return activeAdminIds.length === 1 && activeAdminIds[0] === membershipId;
 }

@@ -56,6 +56,24 @@ describe('Organization members (e2e)', () => {
       .set('X-CSRF-Token', csrfToken)
       .send(body);
 
+  const update = (orgId: string, membershipId: string, { cookie, csrfToken }: Session, body: object) =>
+    request(app.getHttpServer())
+      .patch(`${API}/organizations/${orgId}/members/${membershipId}`)
+      .set('Cookie', cookie)
+      .set('Origin', ORIGIN)
+      .set('X-CSRF-Token', csrfToken)
+      .send(body);
+
+  const deactivate = (orgId: string, membershipId: string, { cookie, csrfToken }: Session) =>
+    request(app.getHttpServer())
+      .post(`${API}/organizations/${orgId}/members/${membershipId}/deactivate`)
+      .set('Cookie', cookie)
+      .set('Origin', ORIGIN)
+      .set('X-CSRF-Token', csrfToken);
+
+  const logsFor = (subjectId: string) =>
+    prisma.activityLog.findMany({ where: { subjectId }, orderBy: { occurredAt: 'asc' } });
+
   describe('organization access (OrgRolesGuard)', () => {
     it('lets any active member list ACTIVE members, without phone numbers', async () => {
       const admin = await person('admin');
@@ -191,6 +209,148 @@ describe('Organization members (e2e)', () => {
 
       await add(org.id, admin, { email: 'not-an-email', role: 'STAFF' }).expect(400);
       await add(org.id, admin, { email: 'x@example.com', role: 'OWNER' }).expect(400);
+    });
+  });
+  describe('update member', () => {
+    it('changes the role and the volunteer flag, logging each change with one correlation id', async () => {
+      const admin = await person('admin');
+      const staff = await person('staff');
+      const org = await organization();
+      await join(org.id, admin, 'ORG_ADMIN');
+      const membership = await join(org.id, staff, 'STAFF');
+
+      const res = await update(org.id, membership.id, admin, { role: 'COORDINATOR', volunteerEnabled: true }).expect(200);
+      expect(res.body).toMatchObject({ id: membership.id, role: 'COORDINATOR', volunteerEnabled: true });
+
+      const logs = await logsFor(membership.id);
+      expect(logs.map((l) => l.action).sort()).toEqual(['MEMBERSHIP_ROLE_CHANGED', 'MEMBERSHIP_VOLUNTEER_CHANGED']);
+      expect(logs[0].correlationId).not.toBeNull();
+      expect(logs[0].correlationId).toBe(logs[1].correlationId);
+      expect(logs.find((l) => l.action === 'MEMBERSHIP_ROLE_CHANGED')).toMatchObject({
+        actorId: admin.accountId,
+        safeBefore: { role: 'STAFF' },
+        safeAfter: { role: 'COORDINATOR' },
+      });
+    });
+
+    it('returns the member unchanged and logs nothing when nothing changes', async () => {
+      const admin = await person('admin');
+      const org = await organization();
+      const membership = await join(org.id, admin, 'ORG_ADMIN');
+
+      await update(org.id, membership.id, admin, { role: 'ORG_ADMIN', volunteerEnabled: false }).expect(200);
+      await expect(logsFor(membership.id)).resolves.toEqual([]);
+      await update(org.id, membership.id, admin, {}).expect(400);
+    });
+
+    // Checklist test 5.
+    it('denies a non-ORG_ADMIN changing roles or volunteer capability with 403', async () => {
+      const coordinator = await person('coordinator');
+      const staff = await person('staff');
+      const org = await organization();
+      await join(org.id, coordinator, 'COORDINATOR');
+      const membership = await join(org.id, staff, 'STAFF');
+
+      await update(org.id, membership.id, coordinator, { role: 'ORG_ADMIN' }).expect(403);
+      await update(org.id, membership.id, coordinator, { volunteerEnabled: true }).expect(403);
+      await expect(prisma.organizationMembership.findUniqueOrThrow({ where: { id: membership.id } })).resolves.toMatchObject({
+        role: 'STAFF',
+        volunteerEnabled: false,
+      });
+    });
+
+    // Checklist test 6.
+    it('refuses to demote the last active ORG_ADMIN, but allows it while another remains', async () => {
+      const admin = await person('admin');
+      const second = await person('second');
+      const org = await organization();
+      const adminMembership = await join(org.id, admin, 'ORG_ADMIN');
+
+      await update(org.id, adminMembership.id, admin, { role: 'STAFF' }).expect(409);
+
+      await join(org.id, second, 'ORG_ADMIN');
+      await update(org.id, adminMembership.id, admin, { role: 'STAFF' }).expect(200);
+    });
+
+    it('lets exactly one of two concurrent mutual demotions succeed', async () => {
+      const first = await person('first');
+      const second = await person('second');
+      const org = await organization();
+      const a = await join(org.id, first, 'ORG_ADMIN');
+      const b = await join(org.id, second, 'ORG_ADMIN');
+
+      const results = await Promise.all([
+        update(org.id, b.id, first, { role: 'STAFF' }),
+        update(org.id, a.id, second, { role: 'STAFF' }),
+      ]);
+
+      expect(results.map((r) => r.status).sort((x, y) => x - y)).toEqual([200, 409]);
+      await expect(
+        prisma.organizationMembership.count({ where: { organizationId: org.id, role: 'ORG_ADMIN', status: 'ACTIVE' } }),
+      ).resolves.toBe(1);
+    });
+
+    it('is 404 for a membership of another organization, and 409 for an INACTIVE one', async () => {
+      const admin = await person('admin');
+      const outsider = await person('outsider');
+      const former = await person('former');
+      const org = await organization();
+      const other = await organization('VERIFIED', 'Other Org');
+      await join(org.id, admin, 'ORG_ADMIN');
+      const foreign = await join(other.id, outsider, 'STAFF');
+      const inactive = await join(org.id, former, 'STAFF', 'INACTIVE');
+
+      await update(org.id, foreign.id, admin, { role: 'COORDINATOR' }).expect(404);
+      await update(org.id, inactive.id, admin, { role: 'COORDINATOR' }).expect(409);
+      await expect(prisma.organizationMembership.findUniqueOrThrow({ where: { id: foreign.id } })).resolves.toMatchObject({ role: 'STAFF' });
+    });
+  });
+
+  describe('deactivate member', () => {
+    it('deactivates a member, keeps the row as history, logs it and ends their organization access', async () => {
+      const admin = await person('admin');
+      const staff = await person('staff');
+      const org = await organization();
+      await join(org.id, admin, 'ORG_ADMIN');
+      const membership = await join(org.id, staff, 'STAFF');
+
+      await deactivate(org.id, membership.id, admin).expect(204);
+
+      const row = await prisma.organizationMembership.findUniqueOrThrow({ where: { id: membership.id } });
+      expect(row.status).toBe('INACTIVE');
+      expect(row.endedAt).toBeInstanceOf(Date);
+      await expect(logsFor(membership.id)).resolves.toMatchObject([
+        { action: 'MEMBERSHIP_DEACTIVATED', actorId: admin.accountId, safeBefore: { status: 'ACTIVE' }, safeAfter: { status: 'INACTIVE' } },
+      ]);
+
+      await list(org.id, staff).expect(403);
+      const me = await request(app.getHttpServer()).get(`${API}/auth/me`).set('Cookie', staff.cookie).expect(200);
+      expect(me.body.membership).toBeNull();
+
+      await deactivate(org.id, membership.id, admin).expect(409);
+    });
+
+    // Checklist test 6.
+    it('refuses to deactivate the last active ORG_ADMIN, including themselves', async () => {
+      const admin = await person('admin');
+      const second = await person('second');
+      const org = await organization();
+      const adminMembership = await join(org.id, admin, 'ORG_ADMIN');
+
+      await deactivate(org.id, adminMembership.id, admin).expect(409);
+
+      await join(org.id, second, 'ORG_ADMIN');
+      await deactivate(org.id, adminMembership.id, admin).expect(204);
+    });
+
+    it('denies a non-ORG_ADMIN with 403', async () => {
+      const coordinator = await person('coordinator');
+      const staff = await person('staff');
+      const org = await organization();
+      await join(org.id, coordinator, 'COORDINATOR');
+      const membership = await join(org.id, staff, 'STAFF');
+
+      await deactivate(org.id, membership.id, coordinator).expect(403);
     });
   });
 });
