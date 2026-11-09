@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { MembershipRepository } from "./membership.repository.js";
 import type { AccountMembership, OrganizationAccess } from "./membership.types.js";
+import { MembershipRole } from "../../../generated/prisma/enums.js";
 
 @Injectable()
 export class MembershipService {
@@ -29,5 +30,13 @@ export class MembershipService {
       verificationStatus: organization.verificationStatus,
       membership: membership ? { ...membership, accountId, organizationId } : null,
     };
+  }
+
+  createOrgAdmin(organizationId: string, accountId: string) {
+    return this.repository.createActive({
+      organizationId,
+      accountId,
+      role: MembershipRole.ORG_ADMIN,
+    });
   }
 }

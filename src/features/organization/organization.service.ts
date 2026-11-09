@@ -1,4 +1,5 @@
 import { ConflictException, Injectable, NotFoundException } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import type { OrgApplicationResponseDto } from "./dto/application-response.dto.js";
 import { type OrgApplyDto } from "./dto/apply/apply-organization.dto.js";
 import type { OrgListPublicQueryDto } from "./dto/list-public/list-organizations.dto.js";
@@ -6,8 +7,10 @@ import type { OrgListPublicResponseDto } from "./dto/list-public/list-organizati
 import { OrganizationRepository, type ApplicationView } from "./organization.repository.js";
 import { ActivityLogService } from "../activity-log/activity-log.service.js";
 import { Transactional } from "@nestjs-cls/transactional";
-import { Prisma } from "../../generated/prisma/client.js";
+import { Prisma, VerificationStatus } from "../../generated/prisma/client.js";
 import { MembershipService } from "./membership/membership.service.js";
+import type { OrgListApplicationsQueryDto } from "./dto/list-applications/list-applications.dto.js";
+import type { OrgListApplicationsResponseDto } from "./dto/list-applications/list-applications-response.dto.js";
 
 // Prisma returns Dates; the API sends ISO strings.
 function toApplicationResponse(application: ApplicationView): OrgApplicationResponseDto {
@@ -75,5 +78,98 @@ export class OrganizationService {
     const { items, total } = await this.repository.findManyVerified(query);
 
     return { items, total, limit: query.limit, offset: query.offset };
+  }
+
+  async listForReview(query: OrgListApplicationsQueryDto): Promise<OrgListApplicationsResponseDto> {
+    const { items, total } = await this.repository.findManyForReview({ verificationStatus: query.status ?? VerificationStatus.PENDING }, query);
+
+    return {
+      items: items.map((item) => ({
+        ...item,
+        reviewedAt: item.reviewedAt?.toISOString() ?? null,
+        createdAt: item.createdAt.toISOString(),
+      })),
+      total,
+      limit: query.limit,
+      offset: query.offset,
+    };
+  }
+
+  // PENDING → VERIFIED, and the applicant becomes ORG_ADMIN; status, membership and both log rows commit together.
+  @Transactional()
+  async approve(actorId: string, orgId: string, reason: string): Promise<void> {
+    const application = await this.markReviewed(orgId, VerificationStatus.VERIFIED, reason);
+
+    let membership: { id: string };
+    try {
+      membership = await this.membershipService.createOrgAdmin(orgId, application.applicantId);
+    } catch (e) {
+      // OrganizationMembership_one_active_per_account: the applicant joined another organization meanwhile.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        throw new ConflictException('The applicant already belongs to another organization');
+      }
+      throw e;
+    }
+
+    // One id ties the approval to the membership it created.
+    const correlationId = randomUUID();
+
+    await this.activityLogService.record({
+      action: 'ORGANIZATION_APPROVED',
+      actorId,
+      subjectType: 'Organization',
+      subjectId: orgId,
+      correlationId,
+      reason,
+      safeBefore: { verificationStatus: 'PENDING' },
+      safeAfter: { verificationStatus: 'VERIFIED' },
+    });
+
+    await this.activityLogService.record({
+      action: 'MEMBERSHIP_ADDED',
+      actorId,
+      subjectType: 'OrganizationMembership',
+      subjectId: membership.id,
+      correlationId,
+      safeAfter: {
+        organizationId: orgId,
+        accountId: application.applicantId,
+        role: 'ORG_ADMIN',
+        status: 'ACTIVE',
+      },
+    });
+  }
+
+  // PENDING → REJECTED; status and log commit together. The applicant may apply again.
+  @Transactional()
+  async reject(actorId: string, orgId: string, reason: string): Promise<void> {
+    await this.markReviewed(orgId, VerificationStatus.REJECTED, reason);
+
+    await this.activityLogService.record({
+      action: 'ORGANIZATION_REJECTED',
+      actorId,
+      subjectType: 'Organization',
+      subjectId: orgId,
+      reason,
+      safeBefore: { verificationStatus: 'PENDING' },
+      safeAfter: { verificationStatus: 'REJECTED' },
+    });
+  }
+
+  // Shared first step of approve and reject: 404 if missing, 409 unless still PENDING.
+  // The conditional update means two concurrent reviews cannot both succeed.
+  private async markReviewed(
+    orgId: string,
+    status: typeof VerificationStatus.VERIFIED | typeof VerificationStatus.REJECTED,
+    reason: string,
+  ) {
+    const application = await this.repository.findForReview(orgId);
+    if (!application) throw new NotFoundException('Organization application not found');
+
+    if (!(await this.repository.reviewIfPending(orgId, status, reason))) {
+      throw new ConflictException('Only a PENDING application can be reviewed');
+    }
+
+    return application;
   }
 }
