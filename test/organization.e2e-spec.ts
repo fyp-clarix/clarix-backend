@@ -2,8 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { OrganizationService } from '../src/features/organization/organization.service.js';
-import { API, ORIGIN, createTestApp, login, register, resetDatabase } from './e2e/helpers.js';
+import { API, ORIGIN, bootstrapAdmin, createTestApp, login, register, resetDatabase, testAdmin } from './e2e/helpers.js';
 
 type Session = { cookie: string; csrfToken: string };
 
@@ -127,9 +126,25 @@ describe('Organizations (e2e)', () => {
     });
   });
 
-  // Calls the service directly until the admin/organizations controller exists; move these to HTTP then.
-  describe('approve (service)', () => {
-    const service = () => app.get(OrganizationService);
+  describe('review', () => {
+    const post = (path: string, { cookie, csrfToken }: Session, body: object) =>
+      request(app.getHttpServer())
+        .post(`${API}/admin/organizations/${path}`)
+        .set('Cookie', cookie)
+        .set('Origin', ORIGIN)
+        .set('X-CSRF-Token', csrfToken)
+        .send(body);
+    const approve = (id: string, session: Session, reason = 'Registration reference checked') =>
+      post(`${id}/approve`, session, { reason });
+    const reject = (id: string, session: Session, reason = 'Registration reference not found') =>
+      post(`${id}/reject`, session, { reason });
+
+    // Bootstrapping writes the admin's own ACCOUNT_REGISTERED row, so review assertions skip Account subjects.
+    async function signedInAdmin() {
+      const created = await bootstrapAdmin(app).expect(201);
+      const session = await login(app, testAdmin);
+      return { accountId: created.body.id as string, ...session };
+    }
 
     async function pendingApplication() {
       const member = await signedInMember();
@@ -137,19 +152,26 @@ describe('Organizations (e2e)', () => {
       return { member, orgId: res.body.id as string };
     }
 
-    async function adminId() {
-      const admin = await prisma.account.create({
-        data: { email: 'reviewer@example.com', passwordHash: '$argon2id$x', displayName: 'Reviewer', platformRole: 'SYSTEM_ADMIN' },
-      });
-      return admin.id;
-    }
+    it('lists PENDING applications by default, with the applicant but no phone', async () => {
+      const admin = await signedInAdmin();
+      const { orgId } = await pendingApplication();
+
+      const res = await request(app.getHttpServer())
+        .get(`${API}/admin/organizations`)
+        .set('Cookie', admin.cookie)
+        .expect(200);
+
+      expect(res.headers['cache-control']).toBe('no-store');
+      expect(res.body).toMatchObject({ total: 1, items: [{ id: orgId, verificationStatus: 'PENDING', applicant: { email: 'member@example.com' } }] });
+      expect(res.body.items[0].applicant).not.toHaveProperty('phone');
+    });
 
     // Checklist test 1.
-    it('verifies the organization, makes the applicant ORG_ADMIN and logs both with one correlation id', async () => {
+    it('approval verifies the organization, makes the applicant ORG_ADMIN and logs both with one correlation id', async () => {
+      const admin = await signedInAdmin();
       const { member, orgId } = await pendingApplication();
-      const actorId = await adminId();
 
-      await service().approve(actorId, orgId, 'Registration reference checked');
+      await approve(orgId, admin).expect(204);
 
       const organization = await prisma.organization.findUniqueOrThrow({ where: { id: orgId } });
       expect(organization).toMatchObject({ verificationStatus: 'VERIFIED', reviewReason: 'Registration reference checked' });
@@ -158,7 +180,7 @@ describe('Organizations (e2e)', () => {
       const membership = await prisma.organizationMembership.findFirstOrThrow({ where: { accountId: member.accountId } });
       expect(membership).toMatchObject({ organizationId: orgId, role: 'ORG_ADMIN', status: 'ACTIVE' });
 
-      const logs = await prisma.activityLog.findMany({ where: { actorId }, orderBy: { occurredAt: 'asc' } });
+      const logs = await prisma.activityLog.findMany({ where: { actorId: admin.accountId, subjectType: { not: 'Account' } } });
       expect(logs.map((l) => l.action).sort()).toEqual(['MEMBERSHIP_ADDED', 'ORGANIZATION_APPROVED']);
       expect(logs[0].correlationId).not.toBeNull();
       expect(logs[0].correlationId).toBe(logs[1].correlationId);
@@ -168,42 +190,39 @@ describe('Organizations (e2e)', () => {
       expect(me.body.membership).toMatchObject({ organizationId: orgId, role: 'ORG_ADMIN' });
     });
 
-    it('is 404 for an unknown id and 409 once already reviewed', async () => {
+    it('is 404 for an unknown id, 409 once reviewed, and 400 without a reason', async () => {
+      const admin = await signedInAdmin();
       const { orgId } = await pendingApplication();
-      const actorId = await adminId();
 
-      await expect(service().approve(actorId, '019a4b00-0000-7000-8000-00000000ffff', 'x')).rejects.toMatchObject({ status: 404 });
-      await service().approve(actorId, orgId, 'ok');
-      await expect(service().approve(actorId, orgId, 'again')).rejects.toMatchObject({ status: 409 });
+      await approve('019a4b00-0000-7000-8000-00000000ffff', admin).expect(404);
+      await approve(orgId, admin, '   ').expect(400);
+      await approve(orgId, admin).expect(204);
+      await approve(orgId, admin).expect(409);
+      await reject(orgId, admin).expect(409);
       await expect(prisma.organizationMembership.count()).resolves.toBe(1);
     });
 
     // Checklist test 3: the applicant gained an active membership elsewhere after applying.
     it('refuses approval and rolls everything back when the applicant joined another organization', async () => {
+      const admin = await signedInAdmin();
       const { member, orgId } = await pendingApplication();
-      const actorId = await adminId();
       const other = await prisma.organization.create({
-        data: { applicantId: actorId, name: 'Other Org', type: 'NGO', verificationStatus: 'VERIFIED' },
+        data: { applicantId: admin.accountId, name: 'Other Org', type: 'NGO', verificationStatus: 'VERIFIED' },
       });
       await prisma.organizationMembership.create({ data: { organizationId: other.id, accountId: member.accountId, role: 'STAFF' } });
 
-      await expect(service().approve(actorId, orgId, 'ok')).rejects.toMatchObject({ status: 409 });
+      await approve(orgId, admin).expect(409);
 
       const organization = await prisma.organization.findUniqueOrThrow({ where: { id: orgId } });
       expect(organization).toMatchObject({ verificationStatus: 'PENDING', reviewReason: null, reviewedAt: null });
-      await expect(prisma.activityLog.count({ where: { actorId } })).resolves.toBe(0);
+      await expect(prisma.activityLog.count({ where: { actorId: admin.accountId, subjectType: { not: 'Account' } } })).resolves.toBe(0);
     });
-  });
 
-  describe('reject (service)', () => {
-    it('rejects with a reason, creates no membership, and lets the applicant apply again', async () => {
-      const member = await signedInMember();
-      const first = await apply(member).expect(201);
-      const admin = await prisma.account.create({
-        data: { email: 'reviewer@example.com', passwordHash: '$argon2id$x', displayName: 'Reviewer', platformRole: 'SYSTEM_ADMIN' },
-      });
+    it('rejection records the reason, creates no membership, and lets the applicant apply again', async () => {
+      const admin = await signedInAdmin();
+      const { member, orgId } = await pendingApplication();
 
-      await app.get(OrganizationService).reject(admin.id, first.body.id, 'Registration reference not found');
+      await reject(orgId, admin).expect(204);
 
       const mine = await request(app.getHttpServer())
         .get(`${API}/organizations/applications/mine`)
@@ -211,12 +230,31 @@ describe('Organizations (e2e)', () => {
         .expect(200);
       expect(mine.body).toMatchObject({ verificationStatus: 'REJECTED', reviewReason: 'Registration reference not found' });
       await expect(prisma.organizationMembership.count()).resolves.toBe(0);
+      await expect(prisma.activityLog.findMany({ where: { actorId: admin.accountId, subjectType: { not: 'Account' } } })).resolves.toMatchObject([
+        { action: 'ORGANIZATION_REJECTED', reason: 'Registration reference not found' },
+      ]);
 
-      const log = await prisma.activityLog.findMany({ where: { actorId: admin.id } });
-      expect(log).toMatchObject([{ action: 'ORGANIZATION_REJECTED', reason: 'Registration reference not found' }]);
-
-      await expect(app.get(OrganizationService).reject(admin.id, first.body.id, 'again')).rejects.toMatchObject({ status: 409 });
       await apply(member, { ...application, name: 'Second Try' }).expect(201);
+    });
+
+    // Checklist test 2: neither a MEMBER nor an organization member may review.
+    it('denies review to a MEMBER and to an organization member with 403', async () => {
+      const { member, orgId } = await pendingApplication();
+
+      await register(app, { email: 'orgadmin@example.com' }).expect(201);
+      const orgAdmin = await login(app, { email: 'orgadmin@example.com' });
+      const orgAdminId = (await prisma.account.findUniqueOrThrow({ where: { email: 'orgadmin@example.com' } })).id;
+      const own = await prisma.organization.create({
+        data: { applicantId: orgAdminId, name: 'Own Org', type: 'NGO', verificationStatus: 'VERIFIED' },
+      });
+      await prisma.organizationMembership.create({ data: { organizationId: own.id, accountId: orgAdminId, role: 'ORG_ADMIN' } });
+
+      for (const session of [member, orgAdmin]) {
+        await approve(orgId, session).expect(403);
+        await reject(orgId, session).expect(403);
+        await request(app.getHttpServer()).get(`${API}/admin/organizations`).set('Cookie', session.cookie).expect(403);
+      }
+      await expect(prisma.organization.findUniqueOrThrow({ where: { id: orgId } })).resolves.toMatchObject({ verificationStatus: 'PENDING' });
     });
   });
 
