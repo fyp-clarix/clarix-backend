@@ -11,13 +11,16 @@ export const recordActivityLogSchema = z.discriminatedUnion('action', [
   account.ACCOUNT_REGISTERED,
   account.ACCOUNT_SUSPENDED,
   account.ACCOUNT_REACTIVATED,
+
   org.ORGANIZATION_APPLIED,
   org.ORGANIZATION_APPROVED,
   org.ORGANIZATION_REJECTED,
   membership.MEMBERSHIP_ADDED,
+
   membership.MEMBERSHIP_ROLE_CHANGED,
   membership.MEMBERSHIP_DEACTIVATED,
   membership.MEMBERSHIP_VOLUNTEER_CHANGED,
+  
   inventory.INVENTORY_CREATED,
   inventory.INVENTORY_UPDATED,
 ]);
