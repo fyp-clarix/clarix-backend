@@ -1,10 +1,11 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InventoryRepository, type InventoryView } from './inventory.repository.js';
 import type { InventoryItemResponseDto } from './dto/inventory-item-response.dto.js';
 import type { ListInventoryQueryDto } from './dto/list-inventory/list-inventory.dto.js';
 import type { ListInventoryResponseDto } from './dto/list-inventory/list-inventory-response.dto.js';
 import type { ActiveMembership } from '../membership/membership.types.js';
 import type { CreateInventoryDto } from './dto/create-inventory/create-inventory.dto.js';
+import type { UpdateInventoryDto } from './dto/update-inventory/update-inventory.dto.js';
 import { Transactional } from '@nestjs-cls/transactional';
 import { LookupService } from '../../lookup/lookup.service.js';
 import { ItemType } from '../../../generated/prisma/enums.js';
@@ -72,5 +73,43 @@ export class InventoryService {
     });
 
     return toInventoryItemResponse(row);
+  }
+
+  // Quantity only: category, unit and location are fixed once a row is created.
+  @Transactional()
+  async updateInventory(
+    actor: ActiveMembership,
+    inventoryId: string,
+    { availableQuantity }: UpdateInventoryDto,
+  ): Promise<InventoryItemResponseDto> {
+    const row = await this.findRow(actor.organizationId, inventoryId);
+
+    // Compare as decimals, so "5" and "5.000" count as the same quantity.
+    const next = new Prisma.Decimal(availableQuantity);
+    if (row.availableQuantity.equals(next)) return toInventoryItemResponse(row);
+
+    // Optimistic: refuses if someone changed the quantity since it was read, instead of overwriting it.
+    const updated = await this.repository.updateQuantityIfUnchanged(row.id, actor.organizationId, row.availableQuantity, next.toString());
+    if (!updated) {
+      throw new ConflictException('This inventory row was changed by someone else; reload and try again');
+    }
+
+    await this.activityLogService.record({
+      action: 'INVENTORY_UPDATED',
+      actorId: actor.accountId,
+      subjectType: 'OrganizationInventory',
+      subjectId: row.id,
+      safeBefore: { availableQuantity: row.availableQuantity.toString() },
+      safeAfter: { availableQuantity: next.toString() },
+    });
+
+    return toInventoryItemResponse(await this.findRow(actor.organizationId, row.id));
+  }
+
+  // Scoped to the actor's organization: another organization's row id is a 404.
+  private async findRow(organizationId: string, inventoryId: string): Promise<InventoryView> {
+    const row = await this.repository.findInOrganization(inventoryId, organizationId);
+    if (!row) throw new NotFoundException('Inventory row not found');
+    return row;
   }
 }

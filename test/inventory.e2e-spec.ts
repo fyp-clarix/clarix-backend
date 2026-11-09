@@ -51,6 +51,17 @@ describe('Organization inventory (e2e)', () => {
       .set('X-CSRF-Token', csrfToken)
       .send(body);
 
+  const update = (orgId: string, inventoryId: string, { cookie, csrfToken }: Session, body: object) =>
+    request(app.getHttpServer())
+      .patch(`${API}/organizations/${orgId}/inventory/${inventoryId}`)
+      .set('Cookie', cookie)
+      .set('Origin', ORIGIN)
+      .set('X-CSRF-Token', csrfToken)
+      .send(body);
+
+  const updateLogs = (inventoryId: string) =>
+    prisma.activityLog.findMany({ where: { subjectId: inventoryId, action: 'INVENTORY_UPDATED' }, orderBy: { occurredAt: 'asc' } });
+
   const foodAtBukitJalil = { categoryId: seeded.food, locationId: seeded.bukitJalil, unit: 'kg', availableQuantity: '120.5' };
 
   describe('list', () => {
@@ -155,6 +166,80 @@ describe('Organization inventory (e2e)', () => {
       await create(org.id, admin, foodAtBukitJalil).expect(201);
       await create(org.id, admin, { ...foodAtBukitJalil, availableQuantity: '5' }).expect(409);
       await create(org.id, admin, { ...foodAtBukitJalil, unit: 'pack' }).expect(201);
+    });
+  });
+
+  describe('update', () => {
+    async function rowFor(who: Person, role: MembershipRole) {
+      const org = await organizationWith(who, role);
+      const row = await prisma.organizationInventory.create({
+        data: { organizationId: org.id, categoryId: seeded.food, locationId: seeded.bukitJalil, unit: 'kg', availableQuantity: '120.5' },
+      });
+      return { org, row };
+    }
+
+    it('changes the quantity, returns the row and logs before and after', async () => {
+      const lead = await person('lead');
+      const { org, row } = await rowFor(lead, 'LEAD_COORDINATOR');
+
+      const res = await update(org.id, row.id, lead, { availableQuantity: '200.250' }).expect(200);
+
+      expect(res.body).toMatchObject({ id: row.id, unit: 'kg', availableQuantity: '200.25' });
+      await expect(updateLogs(row.id)).resolves.toMatchObject([
+        { actorId: lead.accountId, safeBefore: { availableQuantity: '120.5' }, safeAfter: { availableQuantity: '200.25' } },
+      ]);
+    });
+
+    it('returns the row unchanged and logs nothing for the same quantity written differently', async () => {
+      const admin = await person('admin');
+      const { org, row } = await rowFor(admin, 'ORG_ADMIN');
+
+      await update(org.id, row.id, admin, { availableQuantity: '120.500' }).expect(200);
+      await expect(updateLogs(row.id)).resolves.toEqual([]);
+    });
+
+    // Checklist test 7.
+    it('denies STAFF editing inventory with 403', async () => {
+      const staff = await person('staff');
+      const { org, row } = await rowFor(staff, 'STAFF');
+
+      await update(org.id, row.id, staff, { availableQuantity: '0' }).expect(403);
+      expect((await prisma.organizationInventory.findUniqueOrThrow({ where: { id: row.id } })).availableQuantity.toString()).toBe('120.5');
+    });
+
+    it("is 404 for another organization's row, and 400 for any field other than the quantity", async () => {
+      const admin = await person('admin');
+      const other = await person('other');
+      const { org, row } = await rowFor(admin, 'ORG_ADMIN');
+      const { row: foreign } = await rowFor(other, 'ORG_ADMIN');
+
+      await update(org.id, foreign.id, admin, { availableQuantity: '1' }).expect(404);
+      await update(org.id, row.id, admin, { availableQuantity: '1', unit: 'pack' }).expect(400);
+      await update(org.id, row.id, admin, { availableQuantity: '-5' }).expect(400);
+    });
+
+    it('never loses an update when two edits race: a 409 or a consistent log trail', async () => {
+      const first = await person('first');
+      const second = await person('second');
+      const { org, row } = await rowFor(first, 'ORG_ADMIN');
+      await prisma.organizationMembership.create({ data: { organizationId: org.id, accountId: second.accountId, role: 'COORDINATOR' } });
+
+      const results = await Promise.all([
+        update(org.id, row.id, first, { availableQuantity: '300' }),
+        update(org.id, row.id, second, { availableQuantity: '400' }),
+      ]);
+      const statuses = results.map((r) => r.status);
+
+      expect(statuses.every((status) => status === 200 || status === 409)).toBe(true);
+      expect(statuses).toContain(200);
+
+      const logs = await updateLogs(row.id);
+      expect(logs).toHaveLength(statuses.filter((status) => status === 200).length);
+      expect(logs[0].safeBefore).toEqual({ availableQuantity: '120.5' });
+      if (logs.length === 2) expect(logs[1].safeBefore).toEqual(logs[0].safeAfter);
+
+      const final = await prisma.organizationInventory.findUniqueOrThrow({ where: { id: row.id } });
+      expect(logs.at(-1)?.safeAfter).toEqual({ availableQuantity: final.availableQuantity.toString() });
     });
   });
 });

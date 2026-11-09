@@ -1,4 +1,5 @@
-import { Body, Controller, Get, Header, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Header, Param, Patch, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -19,6 +20,7 @@ import {
 } from './dto/list-inventory/list-inventory-response.dto.js';
 import { type CreateInventoryDto, createInventorySchema } from './dto/create-inventory/create-inventory.dto.js';
 import { type InventoryItemResponseDto, inventoryItemResponseSchema } from './dto/inventory-item-response.dto.js';
+import { type UpdateInventoryDto, updateInventorySchema } from './dto/update-inventory/update-inventory.dto.js';
 
 // Every route uses @OrgRoles, so these three responses come from SessionGuard and OrgRolesGuard.
 // Put @OrgRoles on each method, not the class: on both it would attach the guard twice.
@@ -51,5 +53,19 @@ export class InventoryController {
     @Body({ schema: createInventorySchema }) dto: CreateInventoryDto,
   ): Promise<InventoryItemResponseDto> {
     return this.inventoryService.createInventory(actor, dto);
+  }
+
+  @Patch(':inventoryId')
+  @OrgRoles('COORDINATOR', 'LEAD_COORDINATOR', 'ORG_ADMIN')
+  @ApiOkResponse({ standardSchema: inventoryItemResponseSchema })
+  @ApiBadRequestResponse({ description: 'Invalid quantity, or a field other than availableQuantity' })
+  @ApiNotFoundResponse({ description: 'Organization, or an inventory row of it, not found' })
+  @ApiConflictResponse({ description: 'The quantity was changed by someone else since it was read' })
+  updateInventory(
+    @CurrentMembership() actor: ActiveMembership,
+    @Param('inventoryId', { schema: z.uuid() }) inventoryId: string,
+    @Body({ schema: updateInventorySchema }) dto: UpdateInventoryDto,
+  ): Promise<InventoryItemResponseDto> {
+    return this.inventoryService.updateInventory(actor, inventoryId, dto);
   }
 }
