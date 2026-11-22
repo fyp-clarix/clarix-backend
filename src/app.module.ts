@@ -14,6 +14,7 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
 import { OrganizationModule } from './features/organization/organization.module.js';
 import { LookupModule } from './features/lookup/lookup.module.js';
 import { EventModule } from './features/event/event.module.js';
+import { RequestModule } from './features/request/request.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
@@ -51,6 +52,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     OrganizationModule,
     LookupModule,
     EventModule,
+    RequestModule,
   ],
   controllers: [AppController],
   providers: [AppService],
