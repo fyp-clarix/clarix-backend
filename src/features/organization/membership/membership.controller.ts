@@ -6,6 +6,7 @@ import {
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiParam,
   ApiUnauthorizedResponse,
 } from "@nestjs/swagger";
 import { z } from "zod";
@@ -22,6 +23,8 @@ import { type UpdateMemberDto, updateMemberSchema } from "./dto/update-member/up
 // Every route uses @OrgRoles, so these three responses come from SessionGuard and OrgRolesGuard.
 // Put @OrgRoles on each method, not the class: on both it would attach the guard twice.
 @Controller('organizations/:orgId/members')
+// OrgRolesGuard reads :orgId, so no handler declares it; this puts it in the OpenAPI document.
+@ApiParam({ name: 'orgId', type: String, format: 'uuid', description: 'The organization' })
 @ApiUnauthorizedResponse({ description: 'No valid session' })
 @ApiForbiddenResponse({ description: 'Not an active member with the required role, organization not verified, or a bad Origin/CSRF token' })
 @ApiNotFoundResponse({ description: 'Organization not found' })
