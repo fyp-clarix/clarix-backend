@@ -44,10 +44,18 @@ export class EventService {
     return toEventResponse(event);
   }
 
-  // SYSTEM_ADMIN: every event, newest first.
+  // SYSTEM_ADMIN: every event, newest first, with any lead invitation still waiting.
   async listEvents(query: ListEventsQueryDto): Promise<ListEventsResponseDto> {
     const { items, total } = await this.repository.findManyEvents({ status: query.status }, query);
-    return { items: items.map(toEventResponse), total, limit: query.limit, offset: query.offset };
+    return {
+      items: items.map(({ participations, ...event }) => {
+        const lead = participations[0]?.organization;
+        return { ...toEventResponse(event), pendingLead: lead ? { organizationId: lead.id, organizationName: lead.name } : null };
+      }),
+      total,
+      limit: query.limit,
+      offset: query.offset,
+    };
   }
 
   // The system admin, and active members of an organization invited to or taking part in the event.

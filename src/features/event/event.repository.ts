@@ -57,7 +57,18 @@ const eventDetailView = {
   },
 } satisfies Prisma.EventSelect;
 
+// The admin list also shows the waiting lead invitation; there is at most one (EventParticipation_one_pending_lead).
+const eventListView = {
+  ...eventView,
+  participations: {
+    where: { role: ParticipationRole.LEAD, status: ParticipationStatus.PENDING },
+    take: 1,
+    select: { organization: { select: { id: true, name: true } } },
+  },
+} satisfies Prisma.EventSelect;
+
 export type EventView = Prisma.EventGetPayload<{ select: typeof eventView }>;
+export type EventListView = Prisma.EventGetPayload<{ select: typeof eventListView }>;
 export type ParticipationView = Prisma.EventParticipationGetPayload<{ select: typeof participationView }>;
 export type ContributionView = Prisma.EventStockContributionGetPayload<{ select: typeof contributionView }>;
 export type EventDetailView = Prisma.EventGetPayload<{ select: typeof eventDetailView }>;
@@ -76,14 +87,14 @@ export class EventRepository {
     return this.txHost.tx.event.create({ data, select: eventView });
   }
 
-  async findManyEvents(where: { status?: EventStatus }, page: Page): Promise<{ items: EventView[]; total: number }> {
+  async findManyEvents(where: { status?: EventStatus }, page: Page): Promise<{ items: EventListView[]; total: number }> {
     const [items, total] = await Promise.all([
       this.txHost.tx.event.findMany({
         where,
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: page.limit,
         skip: page.offset,
-        select: eventView,
+        select: eventListView,
       }),
       this.txHost.tx.event.count({ where }),
     ]);

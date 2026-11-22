@@ -107,9 +107,13 @@ describe('Events (e2e)', () => {
       const first = await inviteLead(event.id, orgA.id).expect(201);
       expect(first.body).toMatchObject({ role: 'LEAD', status: 'PENDING', organization: { id: orgA.id } });
       await inviteLead(event.id, orgB.id).expect(409);
+      await expect(send('get', '/admin/events', admin).expect(200)).resolves.toMatchObject({
+        body: { items: [{ id: event.id, pendingLead: { organizationId: orgA.id, organizationName: 'Org A' } }] },
+      });
 
       // Once declined, the admin may invite another organization.
       await decline(orgA.id, first.body.id, a).expect(200);
+      await expect(send('get', '/admin/events', admin).expect(200)).resolves.toMatchObject({ body: { items: [{ pendingLead: null }] } });
       await inviteLead(event.id, orgB.id).expect(201);
       await inviteLead('019a4b00-0000-7000-8000-00000000ffff', orgB.id).expect(404);
     });
