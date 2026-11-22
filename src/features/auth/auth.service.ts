@@ -17,6 +17,7 @@ import { ActivityLogService } from '../activity-log/activity-log.service.js';
 import type { RegisterDto } from './dto/register/register.dto.js';
 import type { RegisterResponseDto } from './dto/register/register-response.dto.js';
 import type { MeResponseDto } from './dto/me-response.dto.js';
+import { StorageService } from '../storage/storage.service.js';
 import { PasswordService } from './services/password.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import { Transactional } from '@nestjs-cls/transactional';
@@ -34,6 +35,7 @@ export class AuthService {
     private readonly activityLogService: ActivityLogService,
     private readonly sessionService: SessionService,
     private readonly membershipService: MembershipService,
+    private readonly storage: StorageService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
@@ -120,6 +122,7 @@ export class AuthService {
       id: account.id,
       email: account.email,
       displayName: account.displayName,
+      avatarUrl: this.storage.mediaUrl(account.avatarKey),
       phone: account.phone,
       platformRole: account.platformRole,
       walletAddress: wallet.address,

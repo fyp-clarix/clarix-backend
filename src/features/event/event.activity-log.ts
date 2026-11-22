@@ -68,4 +68,13 @@ export const eventActivityLogActions = {
       contributedQuantity: quantity,
     }),
   }),
+  // A new picture's SHA-256, or null once removed; never its URL or key.
+  EVENT_COVER_CHANGED: z.strictObject({
+    action: z.literal('EVENT_COVER_CHANGED'),
+    actorId: z.uuid(),
+    subjectType: z.literal('Event'),
+    subjectId: z.uuid(),
+    correlationId: z.uuid().optional(),
+    safeAfter: z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable() }),
+  }),
 } as const;

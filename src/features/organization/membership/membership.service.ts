@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException } from "@nestjs/common
 import { randomUUID } from "node:crypto";
 import { MembershipRepository, type MemberView } from "./membership.repository.js";
 import type { AccountMembership, ActiveMembership, OrganizationAccess } from "./membership.types.js";
+import { StorageService } from "../../storage/storage.service.js";
 import { AccountStatus, MembershipRole } from "../../../generated/prisma/enums.js";
 import type { ListMembersQueryDto } from "./dto/list-members/list-members.dto.js";
 import type { ListMembersResponseDto } from "./dto/list-members/list-members-response.dto.js";
@@ -18,11 +19,12 @@ const LAST_ORG_ADMIN = "An organization needs at least one active ORG_ADMIN";
 const NOT_ACTIVE = "Only an ACTIVE membership can be changed";
 
 // Flattens the account's name and email, and sends ISO strings instead of Dates.
-function toMemberResponse({ account, joinedAt, endedAt, ...membership }: MemberView): MemberResponseDto {
+function toMemberResponse({ account, joinedAt, endedAt, ...membership }: MemberView, media: (key: string | null) => string | null): MemberResponseDto {
   return {
     ...membership,
     displayName: account.displayName,
     email: account.email,
+    avatarUrl: media(account.avatarKey),
     joinedAt: joinedAt.toISOString(),
     endedAt: endedAt?.toISOString() ?? null,
   };
@@ -34,7 +36,10 @@ export class MembershipService {
     private readonly repository: MembershipRepository,
     private readonly accountService: AccountService,
     private readonly activityLogService: ActivityLogService,
+    private readonly storage: StorageService,
   ) {}
+
+  private readonly media = (key: string | null) => this.storage.mediaUrl(key);
 
   // null when the account has no ACTIVE membership.
   async findActiveByAccountId(accountId: string): Promise<AccountMembership | null> {
@@ -44,6 +49,7 @@ export class MembershipService {
     return {
       organizationId: membership.organization.id,
       organizationName: membership.organization.name,
+      organizationLogoUrl: this.storage.mediaUrl(membership.organization.logoKey),
       role: membership.role,
       volunteerEnabled: membership.volunteerEnabled,
     };
@@ -73,7 +79,7 @@ export class MembershipService {
   async listMembers(orgId: string, query: ListMembersQueryDto): Promise<ListMembersResponseDto> {
     const { items, total } = await this.repository.findManyByOrganization(orgId, query.status, query);
 
-    return { items: items.map(toMemberResponse), total, limit: query.limit, offset: query.offset };
+    return { items: items.map((member) => toMemberResponse(member, this.media)), total, limit: query.limit, offset: query.offset };
   }
 
   // Adds an existing ACTIVE account directly, without invitation. Every refusal (unknown email,
@@ -112,7 +118,7 @@ export class MembershipService {
       },
     });
 
-    return toMemberResponse(member);
+    return toMemberResponse(member, this.media);
   }
 
   // Changes role and/or volunteer capability. Unchanged fields are left alone and not logged;
@@ -130,7 +136,7 @@ export class MembershipService {
 
     const roleChanged = role !== undefined && role !== member.role;
     const volunteerChanged = volunteerEnabled !== undefined && volunteerEnabled !== member.volunteerEnabled;
-    if (!roleChanged && !volunteerChanged) return toMemberResponse(member);
+    if (!roleChanged && !volunteerChanged) return toMemberResponse(member, this.media);
 
     if (roleChanged && member.role === MembershipRole.ORG_ADMIN && isOnlyAdmin(activeAdmins, member.id)) {
       throw new ConflictException(LAST_ORG_ADMIN);
@@ -168,7 +174,7 @@ export class MembershipService {
       });
     }
 
-    return toMemberResponse(await this.findMember(actor.organizationId, member.id));
+    return toMemberResponse(await this.findMember(actor.organizationId, member.id), this.media);
   }
 
   // ACTIVE → INACTIVE, keeping the row as history. An ORG_ADMIN may deactivate themselves

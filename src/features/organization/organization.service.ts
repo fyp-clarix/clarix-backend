@@ -9,6 +9,7 @@ import { ActivityLogService } from "../activity-log/activity-log.service.js";
 import { Transactional } from "@nestjs-cls/transactional";
 import { Prisma, VerificationStatus } from "../../generated/prisma/client.js";
 import { MembershipService } from "./membership/membership.service.js";
+import { StorageService } from "../storage/storage.service.js";
 import type { OrgListApplicationsQueryDto } from "./dto/list-applications/list-applications.dto.js";
 import type { OrgListApplicationsResponseDto } from "./dto/list-applications/list-applications-response.dto.js";
 
@@ -27,6 +28,7 @@ export class OrganizationService {
     private readonly repository: OrganizationRepository,
     private readonly activityLogService: ActivityLogService,
     private readonly membershipService: MembershipService,
+    private readonly storage: StorageService,
   ) {}
 
   @Transactional()
@@ -77,7 +79,7 @@ export class OrganizationService {
   async listVerified(query: OrgListPublicQueryDto): Promise<OrgListPublicResponseDto> {
     const { items, total } = await this.repository.findManyVerified(query);
 
-    return { items, total, limit: query.limit, offset: query.offset };
+    return { items: items.map(({ logoKey, ...org }) => ({ ...org, logoUrl: this.storage.mediaUrl(logoKey) })), total, limit: query.limit, offset: query.offset };
   }
 
   async listForReview(query: OrgListApplicationsQueryDto): Promise<OrgListApplicationsResponseDto> {

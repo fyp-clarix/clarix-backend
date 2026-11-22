@@ -48,4 +48,13 @@ export const inventoryActivityLogActions = {
       },
       { message: 'An inventory update must change the quantity or the alert level', path: ['safeAfter'] },
     ),
+  // A new picture's SHA-256, or null once removed; never its URL or key.
+  INVENTORY_IMAGE_CHANGED: z.strictObject({
+    action: z.literal('INVENTORY_IMAGE_CHANGED'),
+    actorId: z.uuid(),
+    subjectType: z.literal('OrganizationInventory'),
+    subjectId: z.uuid(),
+    correlationId: z.uuid().optional(),
+    safeAfter: z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable() }),
+  }),
 } as const;

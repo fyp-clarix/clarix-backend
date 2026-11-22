@@ -18,6 +18,8 @@ import type { ListEventsResponseDto } from './dto/list-events/list-events-respon
 import type { ParticipationResponseDto } from './dto/participation-response.dto.js';
 import { toEventDetailResponse, toEventResponse, toParticipationResponse } from './event.mappers.js';
 import { EventRepository, type ParticipationView } from './event.repository.js';
+import { MediaService } from '../storage/media.service.js';
+import { StorageService } from '../storage/storage.service.js';
 
 // Event creation and both kinds of invitation. Accepting and declining are in EventParticipationService.
 @Injectable()
@@ -26,6 +28,8 @@ export class EventService {
     private readonly repository: EventRepository,
     private readonly membershipService: MembershipService,
     private readonly activityLogService: ActivityLogService,
+    private readonly mediaService: MediaService,
+    private readonly storage: StorageService,
   ) {}
 
   // SYSTEM_ADMIN. A new event waits for its lead organization.
@@ -41,7 +45,7 @@ export class EventService {
       safeAfter: { status: 'AWAITING_LEAD' },
     });
 
-    return toEventResponse(event);
+    return toEventResponse(event, this.storage.media);
   }
 
   // SYSTEM_ADMIN: every event, newest first, with any lead invitation still waiting.
@@ -50,7 +54,7 @@ export class EventService {
     return {
       items: items.map(({ participations, ...event }) => {
         const lead = participations[0]?.organization;
-        return { ...toEventResponse(event), pendingLead: lead ? { organizationId: lead.id, organizationName: lead.name } : null };
+        return { ...toEventResponse(event, this.storage.media), pendingLead: lead ? { organizationId: lead.id, organizationName: lead.name } : null };
       }),
       total,
       limit: query.limit,
@@ -70,7 +74,7 @@ export class EventService {
 
     const event = await this.repository.findEventDetail(eventId);
     if (!event) throw new NotFoundException('Event not found');
-    return toEventDetailResponse(event);
+    return toEventDetailResponse(event, this.storage.media);
   }
 
   // SYSTEM_ADMIN, while the event waits for its lead. One pending lead invitation at a time
@@ -91,7 +95,7 @@ export class EventService {
       { eventId, organizationId, invitedById: actorId, role: ParticipationRole.LEAD },
       'This event already has a pending lead invitation',
     );
-    return toParticipationResponse(participation);
+    return toParticipationResponse(participation, this.storage.media);
   }
 
   // The named lead only: the account that accepted leadership, while it is still an active
@@ -118,7 +122,20 @@ export class EventService {
       { eventId, organizationId, invitedById: actorId, role: ParticipationRole.PARTICIPANT },
       'This organization is already invited to or taking part in the event',
     );
-    return toParticipationResponse(participation);
+    return toParticipationResponse(participation, this.storage.media);
+  }
+
+  // SYSTEM_ADMIN. The event's cover picture; the change and its log row commit together.
+  setCover(actorId: string, eventId: string, upload: Buffer): Promise<{ url: string }> {
+    return this.mediaService.replace('cover', eventId, upload, 'Event not found', (sha256) => this.logCover(actorId, eventId, sha256));
+  }
+
+  removeCover(actorId: string, eventId: string): Promise<void> {
+    return this.mediaService.remove('cover', eventId, 'Event not found', (sha256) => this.logCover(actorId, eventId, sha256));
+  }
+
+  private async logCover(actorId: string, eventId: string, sha256: string | null): Promise<void> {
+    await this.activityLogService.record({ action: 'EVENT_COVER_CHANGED', actorId, subjectType: 'Event', subjectId: eventId, safeAfter: { sha256 } });
   }
 
   // A body reference, so an unknown or unverified organization is a 400 rather than a 404.

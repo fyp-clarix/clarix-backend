@@ -1,23 +1,30 @@
+import type { MediaUrl } from '../storage/storage.service.js';
 import type { EventDetailResponseDto } from './dto/event-detail-response.dto.js';
 import type { EventResponseDto } from './dto/event-response.dto.js';
 import type { ParticipationResponseDto } from './dto/participation-response.dto.js';
 import type { EventDetailView, EventView, ParticipationView } from './event.repository.js';
 
-// Prisma returns Dates and Decimals; the API sends ISO strings and exact decimal strings.
+// Prisma returns Dates, Decimals and media keys; the API sends ISO strings, exact decimal strings and URLs.
 
-export function toEventResponse({ createdAt, ...event }: EventView): EventResponseDto {
-  return { ...event, createdAt: createdAt.toISOString() };
+export function toEventResponse({ createdAt, coverKey, ...event }: EventView, media: MediaUrl): EventResponseDto {
+  return { ...event, coverUrl: media(coverKey), createdAt: createdAt.toISOString() };
 }
 
-export function toParticipationResponse({ invitedAt, acceptedAt, ...participation }: ParticipationView): ParticipationResponseDto {
-  return { ...participation, invitedAt: invitedAt.toISOString(), acceptedAt: acceptedAt?.toISOString() ?? null };
+export function toParticipationResponse({ invitedAt, acceptedAt, organization, ...participation }: ParticipationView, media: MediaUrl): ParticipationResponseDto {
+  const { logoKey, ...org } = organization;
+  return {
+    ...participation,
+    organization: { ...org, logoUrl: media(logoKey) },
+    invitedAt: invitedAt.toISOString(),
+    acceptedAt: acceptedAt?.toISOString() ?? null,
+  };
 }
 
-export function toEventDetailResponse({ participations, ...event }: EventDetailView): EventDetailResponseDto {
+export function toEventDetailResponse({ participations, ...event }: EventDetailView, media: MediaUrl): EventDetailResponseDto {
   const lead = participations.find((p) => p.role === 'LEAD' && p.status === 'ACTIVE' && p.acceptedLead);
 
   return {
-    event: toEventResponse(event),
+    event: toEventResponse(event, media),
     lead:
       lead?.acceptedLead
         ? {
@@ -25,12 +32,14 @@ export function toEventDetailResponse({ participations, ...event }: EventDetailV
             organizationName: lead.organization.name,
             accountId: lead.acceptedLead.id,
             displayName: lead.acceptedLead.displayName,
+            avatarUrl: media(lead.acceptedLead.avatarKey),
           }
         : null,
     participations: participations.map(({ acceptedLead: _lead, stockContributions, ...participation }) => ({
-      ...toParticipationResponse(participation),
-      contributions: stockContributions.map(({ contributedQuantity, remainingQuantity, createdAt, ...contribution }) => ({
+      ...toParticipationResponse(participation, media),
+      contributions: stockContributions.map(({ contributedQuantity, remainingQuantity, createdAt, inventory: { imageKey, ...inventory }, ...contribution }) => ({
         ...contribution,
+        inventory: { ...inventory, imageUrl: media(imageKey) },
         contributedQuantity: contributedQuantity.toString(),
         remainingQuantity: remainingQuantity.toString(),
         createdAt: createdAt.toISOString(),

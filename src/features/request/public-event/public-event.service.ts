@@ -6,20 +6,25 @@ import type {
 } from '../dto/public-event.dto.js';
 import { toRequestResponse } from '../request.mappers.js';
 import { RequestRepository } from '../request.repository.js';
+import { StorageService } from '../../storage/storage.service.js';
 
 // The signed-out transparency view (FR-07): events that have their lead, the organizations taking part,
 // and every request's needs and progress. Publication is not verification of the needs.
 @Injectable()
 export class PublicEventService {
-  constructor(private readonly repository: RequestRepository) {}
+  constructor(
+    private readonly repository: RequestRepository,
+    private readonly storage: StorageService,
+  ) {}
 
   async listEvents(query: ListPublicEventsQueryDto): Promise<ListPublicEventsResponseDto> {
     const { items, total } = await this.repository.findManyPublicEvents(query);
     return {
-      items: items.map(({ participations, _count, createdAt, ...event }) => ({
+      items: items.map(({ participations, _count, createdAt, coverKey, ...event }) => ({
         ...event,
+        coverUrl: this.storage.mediaUrl(coverKey),
         createdAt: createdAt.toISOString(),
-        leadOrganization: participations[0]?.organization ?? null,
+        leadOrganization: this.organization(participations[0]?.organization ?? null),
         requestCount: _count.requests,
       })),
       total,
@@ -42,11 +47,16 @@ export class PublicEventService {
         title: event.title,
         description: event.description,
         status: event.status,
+        coverUrl: this.storage.mediaUrl(event.coverKey),
         createdAt: event.createdAt.toISOString(),
-        leadOrganization: lead ? { id: lead.organization.id, name: lead.organization.name } : null,
+        leadOrganization: lead ? this.organization(lead.organization) : null,
       },
-      organizations: event.participations.map((p) => ({ ...p.organization, role: p.role })),
-      requests: event.requests.map((request) => toRequestResponse.publicRequest(request, progress)),
+      organizations: event.participations.map(({ role, organization: { logoKey, ...org } }) => ({ ...org, logoUrl: this.storage.mediaUrl(logoKey), role })),
+      requests: event.requests.map((request) => toRequestResponse.publicRequest(request, progress, this.storage.media)),
     };
+  }
+
+  private organization(org: { id: string; name: string; logoKey: string | null } | null) {
+    return org ? { id: org.id, name: org.name, logoUrl: this.storage.mediaUrl(org.logoKey) } : null;
   }
 }

@@ -109,7 +109,7 @@ describe('Aid requests and the public event view (e2e)', () => {
       const systemAdmin = await login(app, testAdmin);
 
       const res = await create(active.id, coordinator, { asOrganization: true }).expect(201);
-      expect(res.body.requester).toEqual({ type: 'ORGANIZATION', organization: { id: partnerOrg.id, name: 'Partner Org' } });
+      expect(res.body.requester).toEqual({ type: 'ORGANIZATION', organization: { id: partnerOrg.id, name: 'Partner Org', logoUrl: null } });
 
       await create(active.id, staff, { asOrganization: true }).expect(403);
       await create(active.id, outsider, { asOrganization: true }).expect(403);
@@ -257,8 +257,8 @@ describe('Aid requests and the public event view (e2e)', () => {
 
       const detail = await request(app.getHttpServer()).get(`${API}/public/events/${active.id}`).expect(200);
       expect(detail.body.organizations).toEqual([
-        { id: leadOrg.id, name: 'Lead Org', type: 'NGO', role: 'LEAD' },
-        { id: partnerOrg.id, name: 'Partner Org', type: 'NGO', role: 'PARTICIPANT' },
+        { id: leadOrg.id, name: 'Lead Org', type: 'NGO', logoUrl: null, role: 'LEAD' },
+        { id: partnerOrg.id, name: 'Partner Org', type: 'NGO', logoUrl: null, role: 'PARTICIPANT' },
       ]);
       expect(detail.body.requests).toHaveLength(2);
       expect(detail.body.requests.map((r: { requester: { type: string } }) => r.requester.type).sort()).toEqual(['MEMBER', 'ORGANIZATION']);
@@ -266,7 +266,7 @@ describe('Aid requests and the public event view (e2e)', () => {
 
       const json = JSON.stringify(detail.body);
       const wallet = await prisma.wallet.findUniqueOrThrow({ where: { accountId: member.accountId } });
-      for (const secret of [member.accountId, 'member@example.com', wallet.id, wallet.address, 'submittedBy', 'hasContribution']) {
+      for (const secret of [member.accountId, 'member@example.com', wallet.id, wallet.address, 'submittedBy', 'hasContribution', 'avatarUrl']) {
         expect(json).not.toContain(secret);
       }
 

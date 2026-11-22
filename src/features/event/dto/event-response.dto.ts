@@ -6,6 +6,8 @@ export const eventResponseSchema = z.strictObject({
   title: z.string(),
   description: z.string().nullable(),
   status: z.enum(EventStatus),
+  // The event's cover picture; null shows the shared illustration.
+  coverUrl: z.string().nullable(),
   createdAt: z.iso.datetime(),
 });
 

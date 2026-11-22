@@ -14,7 +14,7 @@ export const memberView = {
   volunteerEnabled: true,
   joinedAt: true,
   endedAt: true,
-  account: { select: { displayName: true, email: true } },
+  account: { select: { displayName: true, email: true, avatarKey: true } },
 } satisfies Prisma.OrganizationMembershipSelect;
 
 export type MemberView = Prisma.OrganizationMembershipGetPayload<{ select: typeof memberView }>;
@@ -42,7 +42,7 @@ export class MembershipRepository {
       select: {
         role: true,
         volunteerEnabled: true,
-        organization: { select: { id: true, name: true } },
+        organization: { select: { id: true, name: true, logoKey: true } },
       },
     });
   }

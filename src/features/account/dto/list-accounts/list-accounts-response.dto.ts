@@ -6,6 +6,8 @@ export const adminAccountSchema = z.strictObject({
   id: z.uuid(),
   email: z.email(),
   displayName: z.string(),
+  // The profile picture; null shows the placeholder.
+  avatarUrl: z.string().nullable(),
   platformRole: z.enum(PlatformRole),
   status: z.enum(AccountStatus),
   createdAt: z.iso.datetime(),

@@ -10,6 +10,8 @@ export const contributionResponseSchema = z.strictObject({
     id: z.uuid(),
     name: z.string(),
     unit: z.string(),
+    // The item's picture; null shows the category icon.
+    imageUrl: z.string().nullable(),
     category: z.strictObject({ id: z.uuid(), code: z.string(), name: z.string() }),
     location: z.strictObject({ id: z.uuid(), name: z.string() }),
   }),
@@ -28,6 +30,7 @@ export const eventDetailResponseSchema = z.strictObject({
       organizationName: z.string(),
       accountId: z.uuid(),
       displayName: z.string(),
+      avatarUrl: z.string().nullable(),
     })
     .nullable(),
   participations: z.array(

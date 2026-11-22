@@ -235,7 +235,7 @@ describe('Admin (e2e)', () => {
         'admin@example.com',
       ]);
       for (const item of res.body.items) {
-        expect(Object.keys(item).sort()).toEqual(['createdAt', 'displayName', 'email', 'id', 'platformRole', 'status']);
+        expect(Object.keys(item).sort()).toEqual(['avatarUrl', 'createdAt', 'displayName', 'email', 'id', 'platformRole', 'status']);
       }
     });
 

@@ -12,6 +12,7 @@ import { ActivityLogService } from "../activity-log/activity-log.service.js";
 import { SessionService } from "../auth/session/session.service.js";
 import type { AccountCountsResponseDto } from "./dto/account-counts/account-counts-response.dto.js";
 import type { ListAccountsResponseDto } from "./dto/list-accounts/list-accounts-response.dto.js";
+import { StorageService } from "../storage/storage.service.js";
 
 @Injectable()
 export class AccountService {
@@ -19,6 +20,7 @@ export class AccountService {
     private readonly repository: AccountRepository,
     private readonly sessionService: SessionService,
     private readonly activityLogService: ActivityLogService,
+    private readonly storage: StorageService,
   ) {}
 
   findCredentialsByEmail(email: string) {
@@ -51,7 +53,7 @@ export class AccountService {
     );
 
     return {
-      items: items.map((account) => ({ ...account, createdAt: account.createdAt.toISOString() })),
+      items: items.map(({ avatarKey, ...account }) => ({ ...account, avatarUrl: this.storage.mediaUrl(avatarKey), createdAt: account.createdAt.toISOString() })),
       total,
       limit,
       offset,

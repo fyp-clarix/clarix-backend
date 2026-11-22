@@ -14,6 +14,7 @@ export type ActiveMembership = {
 export type AccountMembership = {
   organizationId: string;
   organizationName: string;
+  organizationLogoUrl: string | null;
   role: MembershipRole;
   volunteerEnabled: boolean;
 }

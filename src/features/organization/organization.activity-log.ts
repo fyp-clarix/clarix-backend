@@ -38,4 +38,13 @@ export const organizationActivityLogActions = {
     safeBefore: z.strictObject({ verificationStatus: z.literal('PENDING') }),
     safeAfter: z.strictObject({ verificationStatus: z.literal('REJECTED') }),
   }),
+  // A new picture's SHA-256, or null once removed; never its URL or key.
+  ORGANIZATION_LOGO_CHANGED: z.strictObject({
+    action: z.literal('ORGANIZATION_LOGO_CHANGED'),
+    actorId: z.uuid(),
+    subjectType: z.literal('Organization'),
+    subjectId: z.uuid(),
+    correlationId: z.uuid().optional(),
+    safeAfter: z.strictObject({ sha256: z.string().regex(/^[0-9a-f]{64}$/).nullable() }),
+  }),
 } as const;

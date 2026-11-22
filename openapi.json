@@ -261,6 +261,10 @@
                     "displayName": {
                       "type": "string"
                     },
+                    "avatarUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "phone": {
                       "nullable": true,
                       "type": "string"
@@ -288,6 +292,10 @@
                         "organizationName": {
                           "type": "string"
                         },
+                        "organizationLogoUrl": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "role": {
                           "type": "string",
                           "enum": [
@@ -304,6 +312,7 @@
                       "required": [
                         "organizationId",
                         "organizationName",
+                        "organizationLogoUrl",
                         "role",
                         "volunteerEnabled"
                       ],
@@ -318,6 +327,7 @@
                     "id",
                     "email",
                     "displayName",
+                    "avatarUrl",
                     "phone",
                     "platformRole",
                     "walletAddress",
@@ -414,6 +424,10 @@
                     "displayName": {
                       "type": "string"
                     },
+                    "avatarUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "phone": {
                       "nullable": true,
                       "type": "string"
@@ -441,6 +455,10 @@
                         "organizationName": {
                           "type": "string"
                         },
+                        "organizationLogoUrl": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "role": {
                           "type": "string",
                           "enum": [
@@ -457,6 +475,7 @@
                       "required": [
                         "organizationId",
                         "organizationName",
+                        "organizationLogoUrl",
                         "role",
                         "volunteerEnabled"
                       ],
@@ -467,6 +486,7 @@
                     "id",
                     "email",
                     "displayName",
+                    "avatarUrl",
                     "phone",
                     "platformRole",
                     "walletAddress",
@@ -476,6 +496,81 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        },
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/me/avatar": {
+      "put": {
+        "operationId": "AuthController_uploadAvatar_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "JPEG, PNG or WebP, at most 5 MB"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "example": "/api/v1/media/019a4c00-0000-7000-8000-000000000001.webp"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, or not a JPEG, PNG or WebP image"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "413": {
+            "description": "Larger than 5 MB"
+          }
+        },
+        "tags": [
+          "Auth"
+        ]
+      },
+      "delete": {
+        "operationId": "AuthController_removeAvatar_v1",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Profile picture removed; the placeholder shows"
           },
           "401": {
             "description": "No valid session"
@@ -564,6 +659,10 @@
                           "displayName": {
                             "type": "string"
                           },
+                          "avatarUrl": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "platformRole": {
                             "type": "string",
                             "enum": [
@@ -589,6 +688,7 @@
                           "id",
                           "email",
                           "displayName",
+                          "avatarUrl",
                           "platformRole",
                           "status",
                           "createdAt"
@@ -847,6 +947,10 @@
                             "format": "email",
                             "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                           },
+                          "avatarUrl": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "role": {
                             "type": "string",
                             "enum": [
@@ -883,6 +987,7 @@
                           "accountId",
                           "displayName",
                           "email",
+                          "avatarUrl",
                           "role",
                           "status",
                           "volunteerEnabled",
@@ -1005,6 +1110,10 @@
                       "format": "email",
                       "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                     },
+                    "avatarUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "role": {
                       "type": "string",
                       "enum": [
@@ -1041,6 +1150,7 @@
                     "accountId",
                     "displayName",
                     "email",
+                    "avatarUrl",
                     "role",
                     "status",
                     "volunteerEnabled",
@@ -1147,6 +1257,10 @@
                       "format": "email",
                       "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                     },
+                    "avatarUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "role": {
                       "type": "string",
                       "enum": [
@@ -1183,6 +1297,7 @@
                     "accountId",
                     "displayName",
                     "email",
+                    "avatarUrl",
                     "role",
                     "status",
                     "volunteerEnabled",
@@ -1313,12 +1428,17 @@
                               "NGO",
                               "GOVERNMENT_AGENCY"
                             ]
+                          },
+                          "logoUrl": {
+                            "nullable": true,
+                            "type": "string"
                           }
                         },
                         "required": [
                           "id",
                           "name",
-                          "type"
+                          "type",
+                          "logoUrl"
                         ],
                         "additionalProperties": false
                       }
@@ -1850,6 +1970,115 @@
         ]
       }
     },
+    "/api/v1/organizations/{orgId}/logo": {
+      "put": {
+        "operationId": "OrganizationLogoController_uploadLogo_v1",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "description": "The organization",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "JPEG, PNG or WebP, at most 5 MB"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "example": "/api/v1/media/019a4c00-0000-7000-8000-000000000001.webp"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, or not a JPEG, PNG or WebP image"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not an active ORG_ADMIN, organization not verified, or a bad Origin/CSRF token"
+          },
+          "404": {
+            "description": "Organization not found"
+          },
+          "413": {
+            "description": "Larger than 5 MB"
+          }
+        },
+        "tags": [
+          "OrganizationLogo"
+        ]
+      },
+      "delete": {
+        "operationId": "OrganizationLogoController_removeLogo_v1",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "description": "The organization",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Logo removed; the placeholder shows"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not an active ORG_ADMIN, organization not verified, or a bad Origin/CSRF token"
+          },
+          "404": {
+            "description": "Organization not found"
+          }
+        },
+        "tags": [
+          "OrganizationLogo"
+        ]
+      }
+    },
     "/api/v1/organizations/{orgId}/inventory": {
       "get": {
         "operationId": "InventoryController_listInventory_v1",
@@ -1943,6 +2172,10 @@
                           "unit": {
                             "type": "string"
                           },
+                          "imageUrl": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "availableQuantity": {
                             "type": "string",
                             "pattern": "^\\d{1,11}(\\.\\d{1,3})?$",
@@ -1966,6 +2199,7 @@
                           "category",
                           "location",
                           "unit",
+                          "imageUrl",
                           "availableQuantity",
                           "lowStockThreshold",
                           "updatedAt"
@@ -2126,6 +2360,10 @@
                     "unit": {
                       "type": "string"
                     },
+                    "imageUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "availableQuantity": {
                       "type": "string",
                       "pattern": "^\\d{1,11}(\\.\\d{1,3})?$",
@@ -2149,6 +2387,7 @@
                     "category",
                     "location",
                     "unit",
+                    "imageUrl",
                     "availableQuantity",
                     "lowStockThreshold",
                     "updatedAt"
@@ -2291,6 +2530,10 @@
                     "unit": {
                       "type": "string"
                     },
+                    "imageUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "availableQuantity": {
                       "type": "string",
                       "pattern": "^\\d{1,11}(\\.\\d{1,3})?$",
@@ -2314,6 +2557,7 @@
                     "category",
                     "location",
                     "unit",
+                    "imageUrl",
                     "availableQuantity",
                     "lowStockThreshold",
                     "updatedAt"
@@ -2337,6 +2581,135 @@
           },
           "409": {
             "description": "The row was changed by someone else since it was read"
+          }
+        },
+        "tags": [
+          "Inventory"
+        ]
+      }
+    },
+    "/api/v1/organizations/{orgId}/inventory/{inventoryId}/image": {
+      "put": {
+        "operationId": "InventoryController_uploadImage_v1",
+        "parameters": [
+          {
+            "name": "inventoryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "description": "The organization",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "JPEG, PNG or WebP, at most 5 MB"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "example": "/api/v1/media/019a4c00-0000-7000-8000-000000000001.webp"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, or not a JPEG, PNG or WebP image"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not an active member with the required role, organization not verified, or a bad Origin/CSRF token"
+          },
+          "404": {
+            "description": "Organization, or an inventory row of it, not found"
+          },
+          "413": {
+            "description": "Larger than 5 MB"
+          }
+        },
+        "tags": [
+          "Inventory"
+        ]
+      },
+      "delete": {
+        "operationId": "InventoryController_removeImage_v1",
+        "parameters": [
+          {
+            "name": "inventoryId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "description": "The organization",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Picture removed; the category icon shows"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not an active member with the required role, organization not verified, or a bad Origin/CSRF token"
+          },
+          "404": {
+            "description": "Organization, or an inventory row of it, not found"
           }
         },
         "tags": [
@@ -2541,6 +2914,10 @@
                         "CLOSED"
                       ]
                     },
+                    "coverUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -2552,6 +2929,7 @@
                     "title",
                     "description",
                     "status",
+                    "coverUrl",
                     "createdAt"
                   ],
                   "additionalProperties": false
@@ -2649,6 +3027,10 @@
                               "CLOSED"
                             ]
                           },
+                          "coverUrl": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -2679,6 +3061,7 @@
                           "title",
                           "description",
                           "status",
+                          "coverUrl",
                           "createdAt",
                           "pendingLead"
                         ],
@@ -2795,12 +3178,17 @@
                             "NGO",
                             "GOVERNMENT_AGENCY"
                           ]
+                        },
+                        "logoUrl": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "type"
+                        "type",
+                        "logoUrl"
                       ],
                       "additionalProperties": false
                     },
@@ -2867,6 +3255,115 @@
         ]
       }
     },
+    "/api/v1/admin/events/{eventId}/cover": {
+      "put": {
+        "operationId": "AdminEventController_uploadCover_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "JPEG, PNG or WebP, at most 5 MB"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "example": "/api/v1/media/019a4c00-0000-7000-8000-000000000001.webp"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, or not a JPEG, PNG or WebP image"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not a SYSTEM_ADMIN, or a bad Origin/CSRF token"
+          },
+          "404": {
+            "description": "Event not found"
+          },
+          "413": {
+            "description": "Larger than 5 MB"
+          }
+        },
+        "tags": [
+          "AdminEvent"
+        ]
+      },
+      "delete": {
+        "operationId": "AdminEventController_removeCover_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Cover removed; the shared illustration shows"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not a SYSTEM_ADMIN, or a bad Origin/CSRF token"
+          },
+          "404": {
+            "description": "Event not found"
+          }
+        },
+        "tags": [
+          "AdminEvent"
+        ]
+      }
+    },
     "/api/v1/events/{eventId}": {
       "get": {
         "operationId": "EventController_getEvent_v1",
@@ -2915,6 +3412,10 @@
                             "CLOSED"
                           ]
                         },
+                        "coverUrl": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time",
@@ -2926,6 +3427,7 @@
                         "title",
                         "description",
                         "status",
+                        "coverUrl",
                         "createdAt"
                       ],
                       "additionalProperties": false
@@ -2949,13 +3451,18 @@
                         },
                         "displayName": {
                           "type": "string"
+                        },
+                        "avatarUrl": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "organizationId",
                         "organizationName",
                         "accountId",
-                        "displayName"
+                        "displayName",
+                        "avatarUrl"
                       ],
                       "additionalProperties": false
                     },
@@ -2991,12 +3498,17 @@
                                   "NGO",
                                   "GOVERNMENT_AGENCY"
                                 ]
+                              },
+                              "logoUrl": {
+                                "nullable": true,
+                                "type": "string"
                               }
                             },
                             "required": [
                               "id",
                               "name",
-                              "type"
+                              "type",
+                              "logoUrl"
                             ],
                             "additionalProperties": false
                           },
@@ -3051,6 +3563,10 @@
                                     "unit": {
                                       "type": "string"
                                     },
+                                    "imageUrl": {
+                                      "nullable": true,
+                                      "type": "string"
+                                    },
                                     "category": {
                                       "type": "object",
                                       "properties": {
@@ -3096,6 +3612,7 @@
                                     "id",
                                     "name",
                                     "unit",
+                                    "imageUrl",
                                     "category",
                                     "location"
                                   ],
@@ -3235,12 +3752,17 @@
                             "NGO",
                             "GOVERNMENT_AGENCY"
                           ]
+                        },
+                        "logoUrl": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "type"
+                        "type",
+                        "logoUrl"
                       ],
                       "additionalProperties": false
                     },
@@ -3395,12 +3917,17 @@
                                   "NGO",
                                   "GOVERNMENT_AGENCY"
                                 ]
+                              },
+                              "logoUrl": {
+                                "nullable": true,
+                                "type": "string"
                               }
                             },
                             "required": [
                               "id",
                               "name",
-                              "type"
+                              "type",
+                              "logoUrl"
                             ],
                             "additionalProperties": false
                           },
@@ -3451,12 +3978,17 @@
                                   "RECOVERY",
                                   "CLOSED"
                                 ]
+                              },
+                              "coverUrl": {
+                                "nullable": true,
+                                "type": "string"
                               }
                             },
                             "required": [
                               "id",
                               "title",
-                              "status"
+                              "status",
+                              "coverUrl"
                             ],
                             "additionalProperties": false
                           }
@@ -3614,12 +4146,17 @@
                             "NGO",
                             "GOVERNMENT_AGENCY"
                           ]
+                        },
+                        "logoUrl": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "type"
+                        "type",
+                        "logoUrl"
                       ],
                       "additionalProperties": false
                     },
@@ -3746,12 +4283,17 @@
                             "NGO",
                             "GOVERNMENT_AGENCY"
                           ]
+                        },
+                        "logoUrl": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "id",
                         "name",
-                        "type"
+                        "type",
+                        "logoUrl"
                       ],
                       "additionalProperties": false
                     },
@@ -4014,11 +4556,16 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "logoUrl": {
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "id",
-                            "name"
+                            "name",
+                            "logoUrl"
                           ],
                           "additionalProperties": false
                         }
@@ -4039,11 +4586,16 @@
                         },
                         "displayName": {
                           "type": "string"
+                        },
+                        "avatarUrl": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "id",
-                        "displayName"
+                        "displayName",
+                        "avatarUrl"
                       ],
                       "additionalProperties": false
                     },
@@ -4344,11 +4896,16 @@
                                   },
                                   "name": {
                                     "type": "string"
+                                  },
+                                  "logoUrl": {
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "id",
-                                  "name"
+                                  "name",
+                                  "logoUrl"
                                 ],
                                 "additionalProperties": false
                               }
@@ -4369,11 +4926,16 @@
                               },
                               "displayName": {
                                 "type": "string"
+                              },
+                              "avatarUrl": {
+                                "nullable": true,
+                                "type": "string"
                               }
                             },
                             "required": [
                               "id",
-                              "displayName"
+                              "displayName",
+                              "avatarUrl"
                             ],
                             "additionalProperties": false
                           },
@@ -4660,11 +5222,16 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "logoUrl": {
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "id",
-                            "name"
+                            "name",
+                            "logoUrl"
                           ],
                           "additionalProperties": false
                         }
@@ -4685,11 +5252,16 @@
                         },
                         "displayName": {
                           "type": "string"
+                        },
+                        "avatarUrl": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "id",
-                        "displayName"
+                        "displayName",
+                        "avatarUrl"
                       ],
                       "additionalProperties": false
                     },
@@ -4980,11 +5552,16 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "logoUrl": {
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "id",
-                            "name"
+                            "name",
+                            "logoUrl"
                           ],
                           "additionalProperties": false
                         }
@@ -5005,11 +5582,16 @@
                         },
                         "displayName": {
                           "type": "string"
+                        },
+                        "avatarUrl": {
+                          "nullable": true,
+                          "type": "string"
                         }
                       },
                       "required": [
                         "id",
-                        "displayName"
+                        "displayName",
+                        "avatarUrl"
                       ],
                       "additionalProperties": false
                     },
@@ -5684,11 +6266,16 @@
                                   },
                                   "name": {
                                     "type": "string"
+                                  },
+                                  "logoUrl": {
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "id",
-                                  "name"
+                                  "name",
+                                  "logoUrl"
                                 ],
                                 "additionalProperties": false
                               }
@@ -5709,11 +6296,16 @@
                               },
                               "displayName": {
                                 "type": "string"
+                              },
+                              "avatarUrl": {
+                                "nullable": true,
+                                "type": "string"
                               }
                             },
                             "required": [
                               "id",
-                              "displayName"
+                              "displayName",
+                              "avatarUrl"
                             ],
                             "additionalProperties": false
                           },
@@ -5947,6 +6539,10 @@
                               "CLOSED"
                             ]
                           },
+                          "coverUrl": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -5963,11 +6559,16 @@
                               },
                               "name": {
                                 "type": "string"
+                              },
+                              "logoUrl": {
+                                "nullable": true,
+                                "type": "string"
                               }
                             },
                             "required": [
                               "id",
-                              "name"
+                              "name",
+                              "logoUrl"
                             ],
                             "additionalProperties": false
                           },
@@ -5982,6 +6583,7 @@
                           "title",
                           "description",
                           "status",
+                          "coverUrl",
                           "createdAt",
                           "leadOrganization",
                           "requestCount"
@@ -6070,6 +6672,10 @@
                             "CLOSED"
                           ]
                         },
+                        "coverUrl": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time",
@@ -6086,11 +6692,16 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "logoUrl": {
+                              "nullable": true,
+                              "type": "string"
                             }
                           },
                           "required": [
                             "id",
-                            "name"
+                            "name",
+                            "logoUrl"
                           ],
                           "additionalProperties": false
                         }
@@ -6100,6 +6711,7 @@
                         "title",
                         "description",
                         "status",
+                        "coverUrl",
                         "createdAt",
                         "leadOrganization"
                       ],
@@ -6125,6 +6737,10 @@
                               "GOVERNMENT_AGENCY"
                             ]
                           },
+                          "logoUrl": {
+                            "nullable": true,
+                            "type": "string"
+                          },
                           "role": {
                             "type": "string",
                             "enum": [
@@ -6137,6 +6753,7 @@
                           "id",
                           "name",
                           "type",
+                          "logoUrl",
                           "role"
                         ],
                         "additionalProperties": false
@@ -6216,11 +6833,16 @@
                                   },
                                   "name": {
                                     "type": "string"
+                                  },
+                                  "logoUrl": {
+                                    "nullable": true,
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
                                   "id",
-                                  "name"
+                                  "name",
+                                  "logoUrl"
                                 ],
                                 "additionalProperties": false
                               }
@@ -6362,6 +6984,33 @@
         },
         "tags": [
           "PublicEvent"
+        ]
+      }
+    },
+    "/api/v1/media/{key}": {
+      "get": {
+        "operationId": "MediaController_getMedia_v1",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f-]{36}\\.webp$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image"
+          },
+          "404": {
+            "description": "No such image"
+          }
+        },
+        "tags": [
+          "Media"
         ]
       }
     }

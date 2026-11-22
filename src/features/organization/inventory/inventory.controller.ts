@@ -1,10 +1,11 @@
-import { Body, Controller, Get, Header, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post, Put, Query, UploadedFile } from '@nestjs/common';
 import { z } from 'zod';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiParam,
@@ -14,6 +15,8 @@ import { OrgRoles } from '../membership/decorators/org-roles.decorator.js';
 import { CurrentMembership } from '../membership/decorators/current-membership.decorator.js';
 import type { ActiveMembership } from '../membership/membership.types.js';
 import { InventoryService } from './inventory.service.js';
+import { type ImageUrlResponseDto, imageUrlResponseSchema } from '../../storage/dto/image-url-response.dto.js';
+import { ImageUpload, type UploadedImage, uploadedBytes } from '../../storage/image-upload.decorator.js';
 import { type ListInventoryQueryDto, listInventoryQuerySchema } from './dto/list-inventory/list-inventory.dto.js';
 import {
   type ListInventoryResponseDto,
@@ -70,5 +73,28 @@ export class InventoryController {
     @Body({ schema: updateInventorySchema }) dto: UpdateInventoryDto,
   ): Promise<InventoryItemResponseDto> {
     return this.inventoryService.updateInventory(actor, inventoryId, dto);
+  }
+
+  // An approximate photo is enough: it helps people recognise the item.
+  @Put(':inventoryId/image')
+  @OrgRoles('COORDINATOR', 'LEAD_COORDINATOR', 'ORG_ADMIN')
+  @ImageUpload()
+  @ApiOkResponse({ standardSchema: imageUrlResponseSchema })
+  @ApiNotFoundResponse({ description: 'Organization, or an inventory row of it, not found' })
+  uploadImage(
+    @CurrentMembership() actor: ActiveMembership,
+    @Param('inventoryId', { schema: z.uuid() }) inventoryId: string,
+    @UploadedFile() file: UploadedImage,
+  ): Promise<ImageUrlResponseDto> {
+    return this.inventoryService.setImage(actor, inventoryId, uploadedBytes(file));
+  }
+
+  @Delete(':inventoryId/image')
+  @OrgRoles('COORDINATOR', 'LEAD_COORDINATOR', 'ORG_ADMIN')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Picture removed; the category icon shows' })
+  @ApiNotFoundResponse({ description: 'Organization, or an inventory row of it, not found' })
+  async removeImage(@CurrentMembership() actor: ActiveMembership, @Param('inventoryId', { schema: z.uuid() }) inventoryId: string): Promise<void> {
+    await this.inventoryService.removeImage(actor, inventoryId);
   }
 }

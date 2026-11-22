@@ -7,6 +7,8 @@ export const orgPublicSchema = z.strictObject({
   id: z.uuid(),
   name: z.string(),
   type: z.enum(OrganizationType),
+  // The organization's logo; null shows the placeholder.
+  logoUrl: z.string().nullable(),
 });
 
 export const orgListPublicResponseSchema = z.strictObject({

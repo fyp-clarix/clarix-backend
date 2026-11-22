@@ -4,7 +4,7 @@ import { participationResponseSchema } from '../participation-response.dto.js';
 
 // The organization's own invitations and participations, each with the event it belongs to.
 export const organizationParticipationSchema = participationResponseSchema.extend({
-  event: z.strictObject({ id: z.uuid(), title: z.string(), status: z.enum(EventStatus) }),
+  event: z.strictObject({ id: z.uuid(), title: z.string(), status: z.enum(EventStatus), coverUrl: z.string().nullable() }),
 });
 
 export const listParticipationsResponseSchema = z.strictObject({

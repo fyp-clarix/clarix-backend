@@ -17,6 +17,7 @@ export const recordActivityLogSchema = z.discriminatedUnion('action', [
   org.ORGANIZATION_APPLIED,
   org.ORGANIZATION_APPROVED,
   org.ORGANIZATION_REJECTED,
+  org.ORGANIZATION_LOGO_CHANGED,
   membership.MEMBERSHIP_ADDED,
 
   membership.MEMBERSHIP_ROLE_CHANGED,
@@ -25,6 +26,7 @@ export const recordActivityLogSchema = z.discriminatedUnion('action', [
   
   inventory.INVENTORY_CREATED,
   inventory.INVENTORY_UPDATED,
+  inventory.INVENTORY_IMAGE_CHANGED,
 
   event.EVENT_CREATED,
   event.EVENT_ACTIVATED,
@@ -32,6 +34,7 @@ export const recordActivityLogSchema = z.discriminatedUnion('action', [
   event.EVENT_INVITATION_ACCEPTED,
   event.EVENT_INVITATION_DECLINED,
   event.EVENT_STOCK_CONTRIBUTED,
+  event.EVENT_COVER_CHANGED,
 
   request.AID_REQUEST_CREATED,
   request.AID_REQUEST_UPDATED,

@@ -10,8 +10,9 @@ export const publicEventSummarySchema = z.strictObject({
   title: z.string(),
   description: z.string().nullable(),
   status: z.enum(EventStatus),
+  coverUrl: z.string().nullable(),
   createdAt: z.iso.datetime(),
-  leadOrganization: z.strictObject({ id: z.uuid(), name: z.string() }).nullable(),
+  leadOrganization: z.strictObject({ id: z.uuid(), name: z.string(), logoUrl: z.string().nullable() }).nullable(),
   requestCount: z.number().int(),
 });
 
@@ -41,7 +42,7 @@ export const publicRequestSchema = z.strictObject({
 
 export const publicEventDetailSchema = z.strictObject({
   event: publicEventSummarySchema.omit({ requestCount: true }),
-  organizations: z.array(z.strictObject({ id: z.uuid(), name: z.string(), type: z.enum(OrganizationType), role: z.enum(['LEAD', 'PARTICIPANT']) })),
+  organizations: z.array(z.strictObject({ id: z.uuid(), name: z.string(), type: z.enum(OrganizationType), logoUrl: z.string().nullable(), role: z.enum(['LEAD', 'PARTICIPANT']) })),
   requests: z.array(publicRequestSchema),
 });
 

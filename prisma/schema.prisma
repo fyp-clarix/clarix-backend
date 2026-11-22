@@ -217,6 +217,7 @@ model Account {
   email        String        @unique @db.VarChar(254)
   passwordHash String        @db.VarChar(255)
   displayName  String        @db.VarChar(100)
+  avatarKey    String?       @db.VarChar(200)
   phone        String?       @db.VarChar(16)
   platformRole PlatformRole  @default(MEMBER)
   status       AccountStatus @default(ACTIVE)
@@ -279,10 +280,10 @@ model Wallet {
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   controller   Account?      @relation("OrgWalletController", fields: [controllerAccountId], references: [id], onDelete: Restrict)
 
-  fundedItems        RequestItem[]
-  providerOrders     ProviderOrder[]
-  sentTransfers      TokenTransfer[] @relation("TransferSender")
-  receivedTransfers  TokenTransfer[] @relation("TransferRecipient")
+  fundedItems       RequestItem[]
+  providerOrders    ProviderOrder[]
+  sentTransfers     TokenTransfer[] @relation("TransferSender")
+  receivedTransfers TokenTransfer[] @relation("TransferRecipient")
 
   @@index([controllerAccountId])
 }
@@ -292,6 +293,7 @@ model Organization {
   id                      String             @id @default(uuid(7)) @db.Uuid
   applicantId             String             @db.Uuid
   name                    String             @db.VarChar(200)
+  logoKey                 String?            @db.VarChar(200)
   type                    OrganizationType
   verificationStatus      VerificationStatus @default(PENDING)
   verificationEvidenceRef String?            @db.VarChar(500)
@@ -302,12 +304,12 @@ model Organization {
 
   applicant Account @relation("OrganizationApplicant", fields: [applicantId], references: [id], onDelete: Restrict)
 
-  wallet             Wallet?
-  memberships        OrganizationMembership[]
-  requests           AidRequest[]
-  commitments        Commitment[]
-  participations     EventParticipation[]
-  inventory          OrganizationInventory[]
+  wallet         Wallet?
+  memberships    OrganizationMembership[]
+  requests       AidRequest[]
+  commitments    Commitment[]
+  participations EventParticipation[]
+  inventory      OrganizationInventory[]
 
   @@index([applicantId])
   @@index([verificationStatus])
@@ -369,6 +371,7 @@ model Event {
   createdById String      @db.Uuid
   title       String      @db.VarChar(200)
   description String?
+  coverKey    String?     @db.VarChar(200)
   status      EventStatus @default(AWAITING_LEAD)
   createdAt   DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
@@ -419,6 +422,7 @@ model OrganizationInventory {
   unit              String   @db.VarChar(30)
   availableQuantity Decimal  @default(0) @db.Decimal(14, 3)
   lowStockThreshold Decimal? @db.Decimal(14, 3)
+  imageKey          String?  @db.VarChar(200)
   updatedAt         DateTime @updatedAt @db.Timestamptz(3)
 
   organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)

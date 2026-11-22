@@ -15,6 +15,7 @@ export const eventView = {
   title: true,
   description: true,
   status: true,
+  coverKey: true,
   createdAt: true,
 } satisfies Prisma.EventSelect;
 
@@ -25,7 +26,7 @@ export const participationView = {
   status: true,
   invitedAt: true,
   acceptedAt: true,
-  organization: { select: { id: true, name: true, type: true } },
+  organization: { select: { id: true, name: true, type: true, logoKey: true } },
 } satisfies Prisma.EventParticipationSelect;
 
 const contributionView = {
@@ -38,6 +39,7 @@ const contributionView = {
       id: true,
       name: true,
       unit: true,
+      imageKey: true,
       category: { select: { id: true, code: true, name: true } },
       location: { select: { id: true, name: true } },
     },
@@ -51,7 +53,7 @@ const eventDetailView = {
     orderBy: [{ role: 'asc' }, { invitedAt: 'asc' }, { id: 'asc' }],
     select: {
       ...participationView,
-      acceptedLead: { select: { id: true, displayName: true } },
+      acceptedLead: { select: { id: true, displayName: true, avatarKey: true } },
       stockContributions: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: contributionView },
     },
   },
@@ -160,7 +162,7 @@ export class EventRepository {
     organizationId: string,
     statuses: ParticipationStatus[],
     page: Page,
-  ): Promise<{ items: (ParticipationView & { event: { id: string; title: string; status: EventStatus } })[]; total: number }> {
+  ): Promise<{ items: (ParticipationView & { event: { id: string; title: string; status: EventStatus; coverKey: string | null } })[]; total: number }> {
     const where = { organizationId, status: { in: statuses } } satisfies Prisma.EventParticipationWhereInput;
     const [items, total] = await Promise.all([
       this.txHost.tx.eventParticipation.findMany({
@@ -168,7 +170,7 @@ export class EventRepository {
         orderBy: [{ invitedAt: 'desc' }, { id: 'desc' }],
         take: page.limit,
         skip: page.offset,
-        select: { ...participationView, event: { select: { id: true, title: true, status: true } } },
+        select: { ...participationView, event: { select: { id: true, title: true, status: true, coverKey: true } } },
       }),
       this.txHost.tx.eventParticipation.count({ where }),
     ]);

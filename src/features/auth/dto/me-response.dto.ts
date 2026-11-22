@@ -6,6 +6,8 @@ export const meResponseSchema = z.strictObject({
   id: z.uuid(),
   email: z.email(),
   displayName: z.string(),
+  // The profile picture; null shows the placeholder.
+  avatarUrl: z.string().nullable(),
   phone: z.string().nullable(),
   platformRole: z.enum(PlatformRole),
   walletAddress: z.string().meta({
@@ -16,6 +18,7 @@ export const meResponseSchema = z.strictObject({
     .strictObject({
       organizationId: z.uuid(),
       organizationName: z.string(),
+      organizationLogoUrl: z.string().nullable(),
       role: z.enum(MembershipRole),
       volunteerEnabled: z.boolean(),
     })

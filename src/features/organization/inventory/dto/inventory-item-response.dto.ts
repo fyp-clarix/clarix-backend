@@ -9,6 +9,8 @@ export const inventoryItemResponseSchema = z.strictObject({
   category: z.strictObject({ id: z.uuid(), code: z.string(), name: z.string() }),
   location: z.strictObject({ id: z.uuid(), name: z.string(), publicAddress: z.string() }),
   unit: z.string(),
+  // The item's picture; null shows the category icon.
+  imageUrl: z.string().nullable(),
   availableQuantity: quantitySchema,
   // At or below this the row is running low; null means no alert level.
   lowStockThreshold: quantitySchema.nullable(),

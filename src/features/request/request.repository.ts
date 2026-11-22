@@ -36,8 +36,8 @@ export const requestView = {
   requestingOrganizationId: true,
   event: { select: { id: true, title: true, status: true } },
   location: { select: locationView },
-  requestingOrganization: { select: { id: true, name: true } },
-  submittedBy: { select: { id: true, displayName: true } },
+  requestingOrganization: { select: { id: true, name: true, logoKey: true } },
+  submittedBy: { select: { id: true, displayName: true, avatarKey: true } },
   items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: itemView },
 } satisfies Prisma.AidRequestSelect;
 
@@ -49,7 +49,7 @@ const publicRequestView = {
   status: true,
   createdAt: true,
   location: { select: locationView },
-  requestingOrganization: { select: { id: true, name: true } },
+  requestingOrganization: { select: { id: true, name: true, logoKey: true } },
   items: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { ...itemView, fundsRecipientWalletId: false } },
 } satisfies Prisma.AidRequestSelect;
 
@@ -210,10 +210,11 @@ export class RequestRepository {
           title: true,
           description: true,
           status: true,
+          coverKey: true,
           createdAt: true,
           participations: {
             where: { role: ParticipationRole.LEAD, status: ParticipationStatus.ACTIVE },
-            select: { organization: { select: { id: true, name: true } } },
+            select: { organization: { select: { id: true, name: true, logoKey: true } } },
           },
           _count: { select: { requests: true } },
         },
@@ -231,12 +232,13 @@ export class RequestRepository {
         title: true,
         description: true,
         status: true,
+          coverKey: true,
         createdAt: true,
         // Only organizations taking part; invitations and declines are not public.
         participations: {
           where: { status: ParticipationStatus.ACTIVE },
           orderBy: [{ role: 'asc' }, { acceptedAt: 'asc' }, { id: 'asc' }],
-          select: { role: true, organization: { select: { id: true, name: true, type: true } } },
+          select: { role: true, organization: { select: { id: true, name: true, type: true, logoKey: true } } },
         },
         requests: { orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: publicRequestView },
       },

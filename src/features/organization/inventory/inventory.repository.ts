@@ -8,6 +8,7 @@ export const inventoryView = {
   id: true,
   name: true,
   unit: true,
+  imageKey: true,
   availableQuantity: true,
   lowStockThreshold: true,
   updatedAt: true,

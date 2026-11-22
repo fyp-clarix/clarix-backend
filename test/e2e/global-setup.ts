@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -89,6 +89,9 @@ export default async function setup(project: TestProject) {
     ADMIN_BOOTSTRAP_TOKEN: randomBytes(32).toString('base64url'),
     OBSERVE_APP_KEY: 'e2e',
     OBSERVE_APP_SECRET: 'e2e',
+    // Uploads go to a throwaway folder, never to Supabase.
+    STORAGE_DRIVER: 'local',
+    STORAGE_LOCAL_DIR: mkdtempSync(join(tmpdir(), 'clarix-e2e-storage-')),
   });
 
   return teardown;

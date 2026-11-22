@@ -5,6 +5,7 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { EventStatus, MembershipRole, ParticipationRole, ParticipationStatus } from '../../generated/prisma/enums.js';
 import { ActivityLogService } from '../activity-log/activity-log.service.js';
 import { InventoryService } from '../organization/inventory/inventory.service.js';
+import { StorageService } from '../storage/storage.service.js';
 import type { ActiveMembership } from '../organization/membership/membership.types.js';
 import type { AcceptInvitationDto } from './dto/accept-invitation/accept-invitation.dto.js';
 import type { ListParticipationsQueryDto } from './dto/list-participations/list-participations.dto.js';
@@ -21,6 +22,7 @@ export class EventParticipationService {
     private readonly repository: EventRepository,
     private readonly inventoryService: InventoryService,
     private readonly activityLogService: ActivityLogService,
+    private readonly storage: StorageService,
   ) {}
 
   // Any member. Without a status, the open ones: PENDING invitations and ACTIVE participations.
@@ -29,7 +31,10 @@ export class EventParticipationService {
     const { items, total } = await this.repository.findManyForOrganization(organizationId, statuses, query);
 
     return {
-      items: items.map(({ event, ...participation }) => ({ ...toParticipationResponse(participation), event })),
+      items: items.map(({ event: { coverKey, ...event }, ...participation }) => ({
+        ...toParticipationResponse(participation, this.storage.media),
+        event: { ...event, coverUrl: this.storage.mediaUrl(coverKey) },
+      })),
       total,
       limit: query.limit,
       offset: query.offset,
@@ -110,7 +115,7 @@ export class EventParticipationService {
       });
     }
 
-    return toParticipationResponse(await this.repository.findParticipation(invitation.id));
+    return toParticipationResponse(await this.repository.findParticipation(invitation.id), this.storage.media);
   }
 
   // PENDING → DECLINED. Declining the lead invitation leaves the event waiting; the system admin
@@ -129,7 +134,7 @@ export class EventParticipationService {
       safeAfter: { status: 'DECLINED', role: invitation.role },
     });
 
-    return toParticipationResponse(await this.repository.findParticipation(invitation.id));
+    return toParticipationResponse(await this.repository.findParticipation(invitation.id), this.storage.media);
   }
 
   // Scoped to the actor's organization: another organization's invitation is a 404.

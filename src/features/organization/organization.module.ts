@@ -6,10 +6,11 @@ import { ActivityLogModule } from "../activity-log/activity-log.module.js";
 import { OrganizationController } from "./organization.controller.js";
 import { AdminOrganizationController } from "./admin-organization.controller.js";
 import { InventoryModule } from "./inventory/inventory.module.js";
+import { OrganizationLogoController } from "./organization-logo.controller.js";
 
 @Module({
   imports: [MembershipModule, ActivityLogModule, InventoryModule],
   providers: [OrganizationService, OrganizationRepository],
-  controllers: [OrganizationController, AdminOrganizationController],
+  controllers: [OrganizationController, AdminOrganizationController, OrganizationLogoController],
 })
 export class OrganizationModule {}

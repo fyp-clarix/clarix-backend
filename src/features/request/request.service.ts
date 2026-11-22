@@ -7,6 +7,7 @@ import { ActivityLogService } from '../activity-log/activity-log.service.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { LookupService } from '../lookup/lookup.service.js';
 import { MembershipService } from '../organization/membership/membership.service.js';
+import { StorageService } from '../storage/storage.service.js';
 import type { CreateRequestDto } from './dto/create-request.dto.js';
 import type { ListRequestsQueryDto } from './dto/list-requests.dto.js';
 import type { RequestItemInputDto } from './dto/request-item-input.dto.js';
@@ -29,6 +30,7 @@ export class RequestService {
     private readonly lookupService: LookupService,
     private readonly membershipService: MembershipService,
     private readonly activityLogService: ActivityLogService,
+    private readonly storage: StorageService,
   ) {}
 
   // A member's own request, or (asOrganization) a request for the caller's organization's shortfall.
@@ -220,7 +222,7 @@ export class RequestService {
   private async list(where: Prisma.AidRequestWhereInput, query: ListRequestsQueryDto): Promise<ListRequestsResponseDto> {
     const { items, total } = await this.repository.findManyRequests(where, query);
     const progress = await this.repository.findProgress(items.flatMap((request) => request.items.map((item) => item.id)));
-    return { items: items.map((request) => toRequestResponse.request(request, progress)), total, limit: query.limit, offset: query.offset };
+    return { items: items.map((request) => toRequestResponse.request(request, progress, this.storage.media)), total, limit: query.limit, offset: query.offset };
   }
 
   private async findRequest(requestId: string): Promise<RequestView> {
@@ -301,7 +303,7 @@ export class RequestService {
 
   private async withProgress(request: RequestView): Promise<RequestResponseDto> {
     const progress = await this.repository.findProgress(request.items.map((item) => item.id));
-    return toRequestResponse.request(request, progress);
+    return toRequestResponse.request(request, progress, this.storage.media);
   }
 }
 

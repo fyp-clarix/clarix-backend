@@ -37,7 +37,7 @@ export const requestItemResponseSchema = z.strictObject({
 // Who asks. A member request never names the member publicly; an organization request names the organization.
 export const requesterSchema = z.strictObject({
   type: z.enum(['MEMBER', 'ORGANIZATION']),
-  organization: z.strictObject({ id: z.uuid(), name: z.string() }).nullable(),
+  organization: z.strictObject({ id: z.uuid(), name: z.string(), logoUrl: z.string().nullable() }).nullable(),
 });
 
 // The managing view: for the submitter of a member request, members of the requesting organization,
@@ -50,7 +50,8 @@ export const requestResponseSchema = z.strictObject({
   status: z.enum(AidRequestStatus),
   location: requestLocationSchema,
   requester: requesterSchema,
-  submittedBy: z.strictObject({ id: z.uuid(), displayName: z.string() }),
+  // The managing view only; the public view never names or pictures the submitter.
+  submittedBy: z.strictObject({ id: z.uuid(), displayName: z.string(), avatarUrl: z.string().nullable() }),
   items: z.array(requestItemResponseSchema),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),

@@ -8,6 +8,8 @@ export const memberResponseSchema = z.strictObject({
   accountId: z.uuid(),
   displayName: z.string(),
   email: z.email(),
+  // The profile picture; null shows the placeholder.
+  avatarUrl: z.string().nullable(),
   role: z.enum(MembershipRole),
   status: z.enum(MembershipStatus),
   volunteerEnabled: z.boolean(),

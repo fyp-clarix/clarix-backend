@@ -32,6 +32,7 @@ export const publicView = {
   id: true,
   name: true,
   type: true,
+  logoKey: true,
 } satisfies Prisma.OrganizationSelect;
 
 export type PublicView = Prisma.OrganizationGetPayload<{ select: typeof publicView }>;

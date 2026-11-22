@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, Post, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Post, Put, Res, UploadedFile } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -26,11 +26,18 @@ import { type LoginDto, loginSchema } from './dto/login/login.dto.js';
 import { loginResponseSchema, type LoginResponseDto } from './dto/login/login-response.dto.js';
 import { clearSessionCookie, setSessionCookie } from './session/session.cookie.js';
 import type { Response } from 'express';
+import { type ImageUrlResponseDto, imageUrlResponseSchema } from '../storage/dto/image-url-response.dto.js';
+import { ImageUpload, type UploadedImage, uploadedBytes } from '../storage/image-upload.decorator.js';
+import { MediaService } from '../storage/media.service.js';
+
 import { csrfResponseSchema, type CsrfResponseDto } from './dto/csrf-response.dto.js';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly mediaService: MediaService,
+  ) {}
 
   @Post('register')
   @Public()
@@ -101,5 +108,22 @@ export class AuthController {
   @Header('Cache-Control', 'no-store')
   me(@CurrentSession() auth: AuthenticatedSession): Promise<MeResponseDto> {
     return this.authService.getCurrentAccount(auth.accountId);
+  }
+
+  // Optional, and only ever shown to signed-in viewers: never on the public pages.
+  @Put('me/avatar')
+  @ImageUpload()
+  @ApiOkResponse({ standardSchema: imageUrlResponseSchema })
+  @ApiUnauthorizedResponse({ description: 'No valid session' })
+  uploadAvatar(@CurrentSession() auth: AuthenticatedSession, @UploadedFile() file: UploadedImage): Promise<ImageUrlResponseDto> {
+    return this.mediaService.replace('avatar', auth.accountId, uploadedBytes(file), 'Account not found');
+  }
+
+  @Delete('me/avatar')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Profile picture removed; the placeholder shows' })
+  @ApiUnauthorizedResponse({ description: 'No valid session' })
+  async removeAvatar(@CurrentSession() auth: AuthenticatedSession): Promise<void> {
+    await this.mediaService.remove('avatar', auth.accountId, 'Account not found');
   }
 }

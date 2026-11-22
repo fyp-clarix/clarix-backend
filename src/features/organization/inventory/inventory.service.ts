@@ -11,11 +11,14 @@ import { LookupService } from '../../lookup/lookup.service.js';
 import { ItemType } from '../../../generated/prisma/enums.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { ActivityLogService } from '../../activity-log/activity-log.service.js';
+import { MediaService } from '../../storage/media.service.js';
+import { StorageService, type MediaUrl } from '../../storage/storage.service.js';
 
 // Prisma returns Decimal and Date; the API sends the exact quantity as a string and ISO dates.
-function toInventoryItemResponse({ availableQuantity, lowStockThreshold, updatedAt, ...row }: InventoryView): InventoryItemResponseDto {
+function toInventoryItemResponse({ availableQuantity, lowStockThreshold, updatedAt, imageKey, ...row }: InventoryView, media: MediaUrl): InventoryItemResponseDto {
   return {
     ...row,
+    imageUrl: media(imageKey),
     availableQuantity: availableQuantity.toString(),
     lowStockThreshold: lowStockThreshold?.toString() ?? null,
     updatedAt: updatedAt.toISOString(),
@@ -33,12 +36,14 @@ export class InventoryService {
     private readonly repository: InventoryRepository,
     private readonly lookupService: LookupService,
     private readonly activityLogService: ActivityLogService,
+    private readonly mediaService: MediaService,
+    private readonly storage: StorageService,
   ) {}
 
   async listInventory(organizationId: string, query: ListInventoryQueryDto): Promise<ListInventoryResponseDto> {
     const items = await this.repository.findManyByOrganization(organizationId, query);
 
-    return { items: items.map(toInventoryItemResponse) };
+    return { items: items.map((row) => toInventoryItemResponse(row, this.storage.media)) };
   }
 
   // Validates against the lookups before inserting; the unique index catches a duplicate row.
@@ -80,7 +85,7 @@ export class InventoryService {
       },
     });
 
-    return toInventoryItemResponse(row);
+    return toInventoryItemResponse(row, this.storage.media);
   }
 
   // Changes the quantity, the alert level or both; name, category, unit and location are fixed.
@@ -99,7 +104,7 @@ export class InventoryService {
       before.lowStockThreshold = row.lowStockThreshold?.toString() ?? null;
       after.lowStockThreshold = dto.lowStockThreshold === null ? null : new Prisma.Decimal(dto.lowStockThreshold).toString();
     }
-    if (Object.keys(after).length === 0) return toInventoryItemResponse(row);
+    if (Object.keys(after).length === 0) return toInventoryItemResponse(row, this.storage.media);
 
     // Optimistic: refuses if someone changed the row since it was read, instead of overwriting it.
     const updated = await this.repository.updateIfUnchanged(
@@ -121,7 +126,7 @@ export class InventoryService {
       safeAfter: after,
     });
 
-    return toInventoryItemResponse(await this.findRow(actor.organizationId, row.id));
+    return toInventoryItemResponse(await this.findRow(actor.organizationId, row.id), this.storage.media);
   }
 
   // Moves quantity out of the organization's free stock for an event contribution (S2). Runs in the
@@ -164,6 +169,27 @@ export class InventoryService {
     });
 
     return row;
+  }
+
+  // The row must be this organization's (404 otherwise); the change and its log row commit together.
+  async setImage(actor: ActiveMembership, inventoryId: string, upload: Buffer): Promise<{ url: string }> {
+    const row = await this.findRow(actor.organizationId, inventoryId);
+    return this.mediaService.replace('item', row.id, upload, 'Inventory row not found', (sha256) => this.logImage(actor, row.id, sha256));
+  }
+
+  async removeImage(actor: ActiveMembership, inventoryId: string): Promise<void> {
+    const row = await this.findRow(actor.organizationId, inventoryId);
+    await this.mediaService.remove('item', row.id, 'Inventory row not found', (sha256) => this.logImage(actor, row.id, sha256));
+  }
+
+  private async logImage(actor: ActiveMembership, inventoryId: string, sha256: string | null): Promise<void> {
+    await this.activityLogService.record({
+      action: 'INVENTORY_IMAGE_CHANGED',
+      actorId: actor.accountId,
+      subjectType: 'OrganizationInventory',
+      subjectId: inventoryId,
+      safeAfter: { sha256 },
+    });
   }
 
   // Scoped to the actor's organization: another organization's row id is a 404.

@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Header, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query, UploadedFile } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiUnauthorizedResponse,
@@ -19,6 +20,9 @@ import { type ListEventsQueryDto, listEventsQuerySchema } from './dto/list-event
 import { type ListEventsResponseDto, listEventsResponseSchema } from './dto/list-events/list-events-response.dto.js';
 import { type ParticipationResponseDto, participationResponseSchema } from './dto/participation-response.dto.js';
 import { EventService } from './event.service.js';
+import { type ImageUrlResponseDto, imageUrlResponseSchema } from '../storage/dto/image-url-response.dto.js';
+import { ImageUpload, type UploadedImage, uploadedBytes } from '../storage/image-upload.decorator.js';
+
 
 // Official events are admin-created; @Roles makes every route SYSTEM_ADMIN-only.
 @Controller('admin/events')
@@ -53,5 +57,25 @@ export class AdminEventController {
     @Body({ schema: inviteOrganizationSchema }) dto: InviteOrganizationDto,
   ): Promise<ParticipationResponseDto> {
     return this.eventService.inviteLead(auth.accountId, eventId, dto.organizationId);
+  }
+
+  @Put(':eventId/cover')
+  @ImageUpload()
+  @ApiOkResponse({ standardSchema: imageUrlResponseSchema })
+  @ApiNotFoundResponse({ description: 'Event not found' })
+  uploadCover(
+    @CurrentSession() auth: AuthenticatedSession,
+    @Param('eventId', { schema: z.uuid() }) eventId: string,
+    @UploadedFile() file: UploadedImage,
+  ): Promise<ImageUrlResponseDto> {
+    return this.eventService.setCover(auth.accountId, eventId, uploadedBytes(file));
+  }
+
+  @Delete(':eventId/cover')
+  @HttpCode(204)
+  @ApiNoContentResponse({ description: 'Cover removed; the shared illustration shows' })
+  @ApiNotFoundResponse({ description: 'Event not found' })
+  async removeCover(@CurrentSession() auth: AuthenticatedSession, @Param('eventId', { schema: z.uuid() }) eventId: string): Promise<void> {
+    await this.eventService.removeCover(auth.accountId, eventId);
   }
 }

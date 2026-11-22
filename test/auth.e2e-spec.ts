@@ -191,6 +191,7 @@ describe('Auth (e2e)', () => {
       const expected = {
         organizationId: organization.id,
         organizationName: 'Relief Org',
+        organizationLogoUrl: null,
         role: 'COORDINATOR',
         volunteerEnabled: true,
       };

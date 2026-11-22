@@ -278,7 +278,7 @@ describe('Organizations (e2e)', () => {
       expect(res.body.total).toBe(2);
       expect(res.body.items.map((o: { name: string }) => o.name)).toEqual(['Verified A', 'Verified B']);
       for (const item of res.body.items) {
-        expect(Object.keys(item).sort()).toEqual(['id', 'name', 'type']);
+        expect(Object.keys(item).sort()).toEqual(['id', 'logoUrl', 'name', 'type']);
       }
       expect(JSON.stringify(res.body)).not.toMatch(/private|applicant|evidence/);
     });
