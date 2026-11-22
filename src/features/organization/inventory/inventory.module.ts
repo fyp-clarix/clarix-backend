@@ -7,10 +7,12 @@ import { LookupModule } from '../../lookup/lookup.module.js';
 import { ActivityLogModule } from '../../activity-log/activity-log.module.js';
 
 // Organization inventory on organizations/:orgId/inventory. MembershipModule provides what
-// @OrgRoles needs; LookupModule validates categories, units and locations.
+// @OrgRoles needs; LookupModule validates categories, units and locations. Exports InventoryService
+// so events can take declared stock out of an organization's inventory.
 @Module({
   imports: [MembershipModule, LookupModule, ActivityLogModule],
   controllers: [InventoryController],
   providers: [InventoryService, InventoryRepository],
+  exports: [InventoryService],
 })
 export class InventoryModule {}

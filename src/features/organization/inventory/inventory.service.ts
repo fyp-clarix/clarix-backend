@@ -124,6 +124,48 @@ export class InventoryService {
     return toInventoryItemResponse(await this.findRow(actor.organizationId, row.id));
   }
 
+  // Moves quantity out of the organization's free stock for an event contribution (S2). Runs in the
+  // caller's transaction; the INVENTORY_UPDATED row shares the caller's correlation id.
+  // Throws 400 for a row that isn't this organization's, 409 for too little stock or a concurrent change.
+  async takeForContribution(
+    actor: { accountId: string; organizationId: string },
+    inventoryId: string,
+    quantity: string,
+    correlationId: string,
+  ): Promise<InventoryView> {
+    const row = await this.repository.findInOrganization(inventoryId, actor.organizationId);
+    if (!row) throw new BadRequestException('Unknown inventory row');
+
+    const taken = new Prisma.Decimal(quantity);
+    if (taken.greaterThan(row.availableQuantity)) {
+      throw new ConflictException(`Not enough ${row.name}: ${row.availableQuantity.toString()} ${row.unit} available`);
+    }
+    const remaining = row.availableQuantity.minus(taken).toString();
+
+    // Same optimistic check as an edit, so a concurrent edit or contribution can't oversell the row.
+    const updated = await this.repository.updateIfUnchanged(
+      row.id,
+      actor.organizationId,
+      { availableQuantity: row.availableQuantity, lowStockThreshold: row.lowStockThreshold },
+      { availableQuantity: remaining },
+    );
+    if (!updated) {
+      throw new ConflictException('This inventory row was changed by someone else; reload and try again');
+    }
+
+    await this.activityLogService.record({
+      action: 'INVENTORY_UPDATED',
+      actorId: actor.accountId,
+      subjectType: 'OrganizationInventory',
+      subjectId: row.id,
+      correlationId,
+      safeBefore: { availableQuantity: row.availableQuantity.toString() },
+      safeAfter: { availableQuantity: remaining },
+    });
+
+    return row;
+  }
+
   // Scoped to the actor's organization: another organization's row id is a 404.
   private async findRow(organizationId: string, inventoryId: string): Promise<InventoryView> {
     const row = await this.repository.findInOrganization(inventoryId, organizationId);

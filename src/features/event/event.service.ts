@@ -1,0 +1,148 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Transactional } from '@nestjs-cls/transactional';
+import { Prisma } from '../../generated/prisma/client.js';
+import {
+  EventStatus,
+  MembershipRole,
+  ParticipationRole,
+  VerificationStatus,
+} from '../../generated/prisma/enums.js';
+import { ActivityLogService } from '../activity-log/activity-log.service.js';
+import type { AuthenticatedSession } from '../auth/session/session.types.js';
+import { MembershipService } from '../organization/membership/membership.service.js';
+import type { CreateEventDto } from './dto/create-event/create-event.dto.js';
+import type { EventDetailResponseDto } from './dto/event-detail-response.dto.js';
+import type { EventResponseDto } from './dto/event-response.dto.js';
+import type { ListEventsQueryDto } from './dto/list-events/list-events.dto.js';
+import type { ListEventsResponseDto } from './dto/list-events/list-events-response.dto.js';
+import type { ParticipationResponseDto } from './dto/participation-response.dto.js';
+import { toEventDetailResponse, toEventResponse, toParticipationResponse } from './event.mappers.js';
+import { EventRepository, type ParticipationView } from './event.repository.js';
+
+// Event creation and both kinds of invitation. Accepting and declining are in EventParticipationService.
+@Injectable()
+export class EventService {
+  constructor(
+    private readonly repository: EventRepository,
+    private readonly membershipService: MembershipService,
+    private readonly activityLogService: ActivityLogService,
+  ) {}
+
+  // SYSTEM_ADMIN. A new event waits for its lead organization.
+  @Transactional()
+  async createEvent(actorId: string, { title, description }: CreateEventDto): Promise<EventResponseDto> {
+    const event = await this.repository.createEvent({ createdById: actorId, title, description: description || null });
+
+    await this.activityLogService.record({
+      action: 'EVENT_CREATED',
+      actorId,
+      subjectType: 'Event',
+      subjectId: event.id,
+      safeAfter: { status: 'AWAITING_LEAD' },
+    });
+
+    return toEventResponse(event);
+  }
+
+  // SYSTEM_ADMIN: every event, newest first.
+  async listEvents(query: ListEventsQueryDto): Promise<ListEventsResponseDto> {
+    const { items, total } = await this.repository.findManyEvents({ status: query.status }, query);
+    return { items: items.map(toEventResponse), total, limit: query.limit, offset: query.offset };
+  }
+
+  // The system admin, and active members of an organization invited to or taking part in the event.
+  // Anyone else gets 404, so the response doesn't reveal that the event exists.
+  async getEventDetail(auth: AuthenticatedSession, eventId: string): Promise<EventDetailResponseDto> {
+    if (auth.platformRole !== 'SYSTEM_ADMIN') {
+      const membership = await this.membershipService.findActiveByAccountId(auth.accountId);
+      if (!membership || !(await this.repository.hasOpenParticipation(eventId, membership.organizationId))) {
+        throw new NotFoundException('Event not found');
+      }
+    }
+
+    const event = await this.repository.findEventDetail(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    return toEventDetailResponse(event);
+  }
+
+  // SYSTEM_ADMIN, while the event waits for its lead. One pending lead invitation at a time
+  // (2026-11-22 decision): if it is declined, invite another organization.
+  @Transactional()
+  async inviteLead(actorId: string, eventId: string, organizationId: string): Promise<ParticipationResponseDto> {
+    const event = await this.repository.findEventById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    if (event.status !== EventStatus.AWAITING_LEAD) {
+      throw new ConflictException('Only an event awaiting its lead can get a lead invitation');
+    }
+    if (await this.repository.hasPendingLeadInvitation(eventId)) {
+      throw new ConflictException('This event already has a pending lead invitation');
+    }
+    await this.requireVerified(organizationId);
+
+    const participation = await this.invite(
+      { eventId, organizationId, invitedById: actorId, role: ParticipationRole.LEAD },
+      'This event already has a pending lead invitation',
+    );
+    return toParticipationResponse(participation);
+  }
+
+  // The named lead only: the account that accepted leadership, while it is still an active
+  // LEAD_COORDINATOR of the lead organization. Another LEAD_COORDINATOR of it has no lead powers.
+  @Transactional()
+  // Checked before the event itself, so a non-lead gets 403 whether or not the event exists.
+  async inviteParticipant(actorId: string, eventId: string, organizationId: string): Promise<ParticipationResponseDto> {
+    const lead = await this.repository.findActiveLead(eventId);
+    const membership = await this.membershipService.findActiveByAccountId(actorId);
+    const isNamedLead =
+      lead !== null &&
+      lead.acceptedLeadId === actorId &&
+      membership?.organizationId === lead.organizationId &&
+      membership.role === MembershipRole.LEAD_COORDINATOR;
+    if (!isNamedLead) throw new ForbiddenException("Only the event's lead can invite organizations");
+
+    // An active lead implies the event exists; it must still be ACTIVE (not paused or closed).
+    const event = await this.repository.findEventById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    if (event.status !== EventStatus.ACTIVE) throw new ConflictException('Only an active event can invite organizations');
+    await this.requireVerified(organizationId);
+
+    const participation = await this.invite(
+      { eventId, organizationId, invitedById: actorId, role: ParticipationRole.PARTICIPANT },
+      'This organization is already invited to or taking part in the event',
+    );
+    return toParticipationResponse(participation);
+  }
+
+  // A body reference, so an unknown or unverified organization is a 400 rather than a 404.
+  private async requireVerified(organizationId: string): Promise<void> {
+    const organization = await this.repository.findOrganizationStatus(organizationId);
+    if (!organization) throw new BadRequestException('Unknown organization');
+    if (organization.verificationStatus !== VerificationStatus.VERIFIED) {
+      throw new BadRequestException('Only a verified organization can be invited');
+    }
+  }
+
+  // Creates the invitation and its log row. The partial unique indexes turn a duplicate into P2002.
+  private async invite(
+    data: { eventId: string; organizationId: string; invitedById: string; role: ParticipationRole },
+    conflictMessage: string,
+  ): Promise<ParticipationView> {
+    let participation: ParticipationView;
+    try {
+      participation = await this.repository.createInvitation(data);
+    } catch (e) {
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') throw new ConflictException(conflictMessage);
+      throw e;
+    }
+
+    await this.activityLogService.record({
+      action: 'EVENT_INVITATION_SENT',
+      actorId: data.invitedById,
+      subjectType: 'EventParticipation',
+      subjectId: participation.id,
+      safeAfter: { eventId: data.eventId, organizationId: data.organizationId, role: data.role, status: 'PENDING' },
+    });
+
+    return participation;
+  }
+}
