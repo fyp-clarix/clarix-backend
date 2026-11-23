@@ -6,8 +6,8 @@ import type { EventDetailView, EventView, ParticipationView } from './event.repo
 
 // Prisma returns Dates, Decimals and media keys; the API sends ISO strings, exact decimal strings and URLs.
 
-export function toEventResponse({ createdAt, coverKey, ...event }: EventView, media: MediaUrl): EventResponseDto {
-  return { ...event, coverUrl: media(coverKey), createdAt: createdAt.toISOString() };
+export function toEventResponse({ createdAt, coverKey, featuredAt, ...event }: EventView, media: MediaUrl): EventResponseDto {
+  return { ...event, coverUrl: media(coverKey), featuredAt: featuredAt?.toISOString() ?? null, createdAt: createdAt.toISOString() };
 }
 
 export function toParticipationResponse({ invitedAt, acceptedAt, organization, ...participation }: ParticipationView, media: MediaUrl): ParticipationResponseDto {

@@ -77,6 +77,40 @@ describe('Events (e2e)', () => {
     return event;
   }
 
+  describe('featuring on the home page', () => {
+    const feature = (eventId: string, featured: boolean, who: Session = admin) =>
+      request(app.getHttpServer()).put(`${API}/admin/events/${eventId}/featured`).set('Cookie', who.cookie).set('Origin', ORIGIN).set('X-CSRF-Token', who.csrfToken).send({ featured });
+
+    it('lets the system admin feature and unfeature an event with its lead, logging each change once', async () => {
+      const lead = await person('lead');
+      const leadOrg = await organization('Lead Org', [[lead, 'LEAD_COORDINATOR']]);
+      const event = await activeEvent(lead, leadOrg.id);
+
+      const on = await feature(event.id, true).expect(200);
+      expect(on.body).toMatchObject({ id: event.id, status: 'ACTIVE', featuredAt: expect.any(String) });
+      await feature(event.id, true).expect(200); // already featured: nothing changes
+      expect((await feature(event.id, true).expect(200)).body.featuredAt).toBe(on.body.featuredAt);
+
+      await expect(feature(event.id, false).expect(200)).resolves.toMatchObject({ body: { featuredAt: null } });
+      const logs = await prisma.activityLog.findMany({ where: { action: 'EVENT_FEATURE_CHANGED' }, orderBy: { occurredAt: 'asc' } });
+      expect(logs.map((log) => log.safeAfter)).toEqual([{ featured: true }, { featured: false }]);
+    });
+
+    it('refuses an event awaiting its lead, a sixth featured event, a missing event and anyone but the admin', async () => {
+      const waiting = await createEvent('Still waiting');
+      await feature(waiting.id, true).expect(409);
+
+      const creator = await prisma.account.findFirstOrThrow({ where: { platformRole: 'SYSTEM_ADMIN' } });
+      for (let i = 0; i < 5; i++) await prisma.event.create({ data: { createdById: creator.id, title: `Featured ${i}`, status: 'ACTIVE', featuredAt: new Date() } });
+      const sixth = await prisma.event.create({ data: { createdById: creator.id, title: 'Sixth', status: 'ACTIVE' } });
+      await feature(sixth.id, true).expect(409);
+
+      await feature('019a4b00-0000-7000-8000-00000000ffff', true).expect(404);
+      const member = await person('member');
+      await feature(sixth.id, false, member).expect(403);
+    });
+  });
+
   describe('creating an event and inviting its lead', () => {
     it('lets the system admin create an event awaiting its lead, logged, and refuses anyone else with 403', async () => {
       const member = await person('member');

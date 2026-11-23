@@ -23,7 +23,7 @@ const itemView = {
   category: { select: { id: true, code: true, name: true } },
 } satisfies Prisma.RequestItemSelect;
 
-const locationView = { id: true, name: true, publicAddress: true, latitude: true, longitude: true } satisfies Prisma.LocationSelect;
+const locationView = { id: true, name: true, publicAddress: true, area: true, latitude: true, longitude: true } satisfies Prisma.LocationSelect;
 
 export const requestView = {
   id: true,
@@ -68,6 +68,50 @@ const ZERO = new Prisma.Decimal(0);
 
 // Events the public can see: any event that has its lead. One still awaiting its lead is not yet public.
 const PUBLIC_EVENT = { status: { not: EventStatus.AWAITING_LEAD } } satisfies Prisma.EventWhereInput;
+
+export type PublicEventFilter = { status?: EventStatus; categories?: string[]; q?: string };
+
+const MAX_MAP_REQUESTS = 2000;
+
+function publicEventWhere({ status, categories, q }: PublicEventFilter): Prisma.EventWhereInput {
+  const and: Prisma.EventWhereInput[] = [PUBLIC_EVENT];
+  if (status) and.push({ status });
+  if (categories?.length) and.push({ requests: { some: { items: { some: { status: 'OPEN', category: { code: { in: categories } } } } } } });
+  if (q) {
+    and.push({
+      OR: [
+        { title: { contains: q, mode: 'insensitive' } },
+        { participations: { some: { role: ParticipationRole.LEAD, status: ParticipationStatus.ACTIVE, organization: { name: { contains: q, mode: 'insensitive' } } } } },
+      ],
+    });
+  }
+  return { AND: and };
+}
+
+const publicEventSummaryView = {
+  id: true,
+  title: true,
+  description: true,
+  status: true,
+  coverKey: true,
+  featuredAt: true,
+  createdAt: true,
+  participations: {
+    where: { role: ParticipationRole.LEAD, status: ParticipationStatus.ACTIVE },
+    select: { organization: { select: { id: true, name: true, logoKey: true } } },
+  },
+  _count: { select: { requests: true } },
+} satisfies Prisma.EventSelect;
+
+const needsView = {
+  eventId: true,
+  status: true,
+  location: { select: { id: true, area: true } },
+  items: { select: { id: true, status: true, targetQuantity: true, category: { select: { code: true } } } },
+} satisfies Prisma.AidRequestSelect;
+
+export type PublicEventSummaryView = Prisma.EventGetPayload<{ select: typeof publicEventSummaryView }>;
+export type NeedsView = Prisma.AidRequestGetPayload<{ select: typeof needsView }>;
 
 @Injectable()
 export class RequestRepository {
@@ -198,30 +242,49 @@ export class RequestRepository {
 
   // ── Public view ──
 
-  async findManyPublicEvents(page: Page) {
+  async findManyPublicEvents(filter: PublicEventFilter, page: Page) {
+    const where = publicEventWhere(filter);
     const [items, total] = await Promise.all([
-      this.txHost.tx.event.findMany({
-        where: PUBLIC_EVENT,
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        take: page.limit,
-        skip: page.offset,
-        select: {
-          id: true,
-          title: true,
-          description: true,
-          status: true,
-          coverKey: true,
-          createdAt: true,
-          participations: {
-            where: { role: ParticipationRole.LEAD, status: ParticipationStatus.ACTIVE },
-            select: { organization: { select: { id: true, name: true, logoKey: true } } },
-          },
-          _count: { select: { requests: true } },
-        },
-      }),
-      this.txHost.tx.event.count({ where: PUBLIC_EVENT }),
+      this.txHost.tx.event.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: page.limit, skip: page.offset, select: publicEventSummaryView }),
+      this.txHost.tx.event.count({ where }),
     ]);
     return { items, total };
+  }
+
+  // The same filter without its status, grouped by status: the numbers on the status tabs.
+  async countPublicEventsByStatus(filter: PublicEventFilter): Promise<Map<EventStatus, number>> {
+    const rows = await this.txHost.tx.event.groupBy({ by: ['status'], where: publicEventWhere({ ...filter, status: undefined }), _count: { _all: true } });
+    return new Map(rows.map((row) => [row.status, row._count._all]));
+  }
+
+  // Featured events that are still public and not closed, the most recently featured first.
+  findFeaturedPublicEvents(limit: number) {
+    return this.txHost.tx.event.findMany({
+      where: { featuredAt: { not: null }, status: { notIn: [EventStatus.AWAITING_LEAD, EventStatus.CLOSED] } },
+      orderBy: [{ featuredAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+      select: publicEventSummaryView,
+    });
+  }
+
+  findNewestActiveEvents(limit: number) {
+    return this.txHost.tx.event.findMany({ where: { status: EventStatus.ACTIVE }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit, select: publicEventSummaryView });
+  }
+
+  // Every request of these events with its place and items: enough to summarise what each event still needs.
+  findEventNeeds(eventIds: string[]) {
+    if (eventIds.length === 0) return Promise.resolve([]);
+    return this.txHost.tx.aidRequest.findMany({ where: { eventId: { in: eventIds } }, select: needsView });
+  }
+
+  // Requests of active events with their places, for the home map. Capped: the map is a glance, not a list.
+  findActiveEventRequests() {
+    return this.txHost.tx.aidRequest.findMany({
+      where: { event: { status: EventStatus.ACTIVE } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: MAX_MAP_REQUESTS,
+      select: { ...needsView, event: { select: { id: true, title: true } }, location: { select: { id: true, name: true, area: true, latitude: true, longitude: true } } },
+    });
   }
 
   findPublicEvent(id: string) {

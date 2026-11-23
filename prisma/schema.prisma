@@ -344,6 +344,8 @@ model Location {
   publicAddress String   @db.VarChar(500)
   latitude      Decimal  @db.Decimal(9, 6)
   longitude     Decimal  @db.Decimal(9, 6)
+  /// The town or district shown on public cards and the home map, e.g. "Kota Bharu".
+  area          String?  @db.VarChar(100)
   sourceRef     String?  @db.VarChar(500)
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
 
@@ -373,6 +375,8 @@ model Event {
   description String?
   coverKey    String?     @db.VarChar(200)
   status      EventStatus @default(AWAITING_LEAD)
+  /// Set while the system admin features the event on the home page hero (at most five).
+  featuredAt  DateTime?   @db.Timestamptz(3)
   createdAt   DateTime    @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime    @updatedAt @db.Timestamptz(3)
 
@@ -383,6 +387,7 @@ model Event {
   recommendations AgentRecommendation[]
 
   @@index([status])
+  @@index([featuredAt])
 }
 
 /// Partial unique: one ACTIVE LEAD per event; one PENDING/ACTIVE row per event/organization.

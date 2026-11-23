@@ -8,6 +8,8 @@ export const requestLocationSchema = z.strictObject({
   id: z.uuid(),
   name: z.string(),
   publicAddress: z.string(),
+  // The town or district; null for a place added before areas existed.
+  area: z.string().nullable(),
   latitude: z.number(),
   longitude: z.number(),
 });

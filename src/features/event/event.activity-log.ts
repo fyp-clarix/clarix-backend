@@ -68,6 +68,13 @@ export const eventActivityLogActions = {
       contributedQuantity: quantity,
     }),
   }),
+  // The system admin features or unfeatures the event on the home page hero.
+  EVENT_FEATURE_CHANGED: z.strictObject({
+    ...base,
+    action: z.literal('EVENT_FEATURE_CHANGED'),
+    subjectType: z.literal('Event'),
+    safeAfter: z.strictObject({ featured: z.boolean() }),
+  }),
   // A new picture's SHA-256, or null once removed; never its URL or key.
   EVENT_COVER_CHANGED: z.strictObject({
     action: z.literal('EVENT_COVER_CHANGED'),

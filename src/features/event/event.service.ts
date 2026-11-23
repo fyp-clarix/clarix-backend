@@ -21,6 +21,9 @@ import { EventRepository, type ParticipationView } from './event.repository.js';
 import { MediaService } from '../storage/media.service.js';
 import { StorageService } from '../storage/storage.service.js';
 
+/** The most events the home page hero shows. */
+export const MAX_FEATURED = 5;
+
 // Event creation and both kinds of invitation. Accepting and declining are in EventParticipationService.
 @Injectable()
 export class EventService {
@@ -123,6 +126,29 @@ export class EventService {
       'This organization is already invited to or taking part in the event',
     );
     return toParticipationResponse(participation, this.storage.media);
+  }
+
+  // SYSTEM_ADMIN. Features or unfeatures the event on the home page hero. Only a public event that is not
+  // closed can be featured, and at most MAX_FEATURED at once. Repeating the current state changes nothing.
+  @Transactional()
+  async setFeatured(actorId: string, eventId: string, featured: boolean): Promise<EventResponseDto> {
+    await this.repository.lockFeatured();
+    const event = await this.repository.findEventById(eventId);
+    if (!event) throw new NotFoundException('Event not found');
+    if ((event.featuredAt !== null) === featured) return toEventResponse(event, this.storage.media);
+
+    if (featured) {
+      if (event.status === EventStatus.AWAITING_LEAD || event.status === EventStatus.CLOSED) {
+        throw new ConflictException('Only an event that has its lead and is not closed can be featured');
+      }
+      if ((await this.repository.countFeatured()) >= MAX_FEATURED) {
+        throw new ConflictException(`${MAX_FEATURED} events are already featured; unfeature one first`);
+      }
+    }
+
+    const updated = await this.repository.setFeaturedAt(eventId, featured ? new Date() : null);
+    await this.activityLogService.record({ action: 'EVENT_FEATURE_CHANGED', actorId, subjectType: 'Event', subjectId: eventId, safeAfter: { featured } });
+    return toEventResponse(updated, this.storage.media);
   }
 
   // SYSTEM_ADMIN. The event's cover picture; the change and its log row commit together.

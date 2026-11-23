@@ -16,6 +16,7 @@ export const eventView = {
   description: true,
   status: true,
   coverKey: true,
+  featuredAt: true,
   createdAt: true,
 } satisfies Prisma.EventSelect;
 
@@ -105,6 +106,19 @@ export class EventRepository {
 
   findEventById(id: string): Promise<EventView | null> {
     return this.txHost.tx.event.findUnique({ where: { id }, select: eventView });
+  }
+
+  // Serializes featuring within the transaction, so two admins can't both take the fifth slot.
+  async lockFeatured(): Promise<void> {
+    await this.txHost.tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('clarix:featured-events'))`;
+  }
+
+  countFeatured(): Promise<number> {
+    return this.txHost.tx.event.count({ where: { featuredAt: { not: null } } });
+  }
+
+  setFeaturedAt(id: string, featuredAt: Date | null): Promise<EventView> {
+    return this.txHost.tx.event.update({ where: { id }, data: { featuredAt }, select: eventView });
   }
 
   findEventDetail(id: string): Promise<EventDetailView | null> {

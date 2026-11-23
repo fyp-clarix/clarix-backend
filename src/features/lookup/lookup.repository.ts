@@ -18,6 +18,7 @@ export const locationView = {
   id: true,
   name: true,
   publicAddress: true,
+  area: true,
   latitude: true,
   longitude: true,
 } satisfies Prisma.LocationSelect;

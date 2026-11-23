@@ -3,6 +3,10 @@ import { ApiNotFoundResponse, ApiOkResponse } from '@nestjs/swagger';
 import { z } from 'zod';
 import { Public } from '../../auth/decorators/public.decorator.js';
 import {
+  type FeaturedEventsResponseDto,
+  featuredEventsResponseSchema,
+  type ListPublicPlacesResponseDto,
+  listPublicPlacesResponseSchema,
   type ListPublicEventsQueryDto,
   listPublicEventsQuerySchema,
   type ListPublicEventsResponseDto,
@@ -22,6 +26,19 @@ export class PublicEventController {
   @ApiOkResponse({ standardSchema: listPublicEventsResponseSchema })
   listEvents(@Query({ schema: listPublicEventsQuerySchema }) query: ListPublicEventsQueryDto): Promise<ListPublicEventsResponseDto> {
     return this.publicEventService.listEvents(query);
+  }
+
+  // Declared before :eventId so these paths are not read as an event id.
+  @Get('featured')
+  @ApiOkResponse({ standardSchema: featuredEventsResponseSchema })
+  featuredEvents(): Promise<FeaturedEventsResponseDto> {
+    return this.publicEventService.featuredEvents();
+  }
+
+  @Get('places')
+  @ApiOkResponse({ standardSchema: listPublicPlacesResponseSchema })
+  places(): Promise<ListPublicPlacesResponseDto> {
+    return this.publicEventService.places();
   }
 
   @Get(':eventId')

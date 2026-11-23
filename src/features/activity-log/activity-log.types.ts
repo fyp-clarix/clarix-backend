@@ -35,6 +35,7 @@ export const recordActivityLogSchema = z.discriminatedUnion('action', [
   event.EVENT_INVITATION_DECLINED,
   event.EVENT_STOCK_CONTRIBUTED,
   event.EVENT_COVER_CHANGED,
+  event.EVENT_FEATURE_CHANGED,
 
   request.AID_REQUEST_CREATED,
   request.AID_REQUEST_UPDATED,

@@ -5,6 +5,7 @@ export const locationSchema = z.strictObject({
   id: z.uuid(),
   name: z.string().meta({ example: 'Darul Makmur Stadium' }),
   publicAddress: z.string().meta({ example: 'Jalan Stadium, Kuantan, Pahang' }),
+  area: z.string().nullable().meta({ example: 'Kuantan' }),
   latitude: z.number(),
   longitude: z.number(),
 });

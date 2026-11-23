@@ -19,6 +19,7 @@ import { type InviteOrganizationDto, inviteOrganizationSchema } from './dto/invi
 import { type ListEventsQueryDto, listEventsQuerySchema } from './dto/list-events/list-events.dto.js';
 import { type ListEventsResponseDto, listEventsResponseSchema } from './dto/list-events/list-events-response.dto.js';
 import { type ParticipationResponseDto, participationResponseSchema } from './dto/participation-response.dto.js';
+import { type SetFeaturedDto, setFeaturedSchema } from './dto/set-featured.dto.js';
 import { EventService } from './event.service.js';
 import { type ImageUrlResponseDto, imageUrlResponseSchema } from '../storage/dto/image-url-response.dto.js';
 import { ImageUpload, type UploadedImage, uploadedBytes } from '../storage/image-upload.decorator.js';
@@ -57,6 +58,19 @@ export class AdminEventController {
     @Body({ schema: inviteOrganizationSchema }) dto: InviteOrganizationDto,
   ): Promise<ParticipationResponseDto> {
     return this.eventService.inviteLead(auth.accountId, eventId, dto.organizationId);
+  }
+
+  @Put(':eventId/featured')
+  @ApiOkResponse({ standardSchema: eventResponseSchema })
+  @ApiBadRequestResponse({ description: 'Invalid body' })
+  @ApiNotFoundResponse({ description: 'Event not found' })
+  @ApiConflictResponse({ description: 'The event is awaiting its lead or closed, or five events are already featured' })
+  setFeatured(
+    @CurrentSession() auth: AuthenticatedSession,
+    @Param('eventId', { schema: z.uuid() }) eventId: string,
+    @Body({ schema: setFeaturedSchema }) dto: SetFeaturedDto,
+  ): Promise<EventResponseDto> {
+    return this.eventService.setFeatured(auth.accountId, eventId, dto.featured);
   }
 
   @Put(':eventId/cover')

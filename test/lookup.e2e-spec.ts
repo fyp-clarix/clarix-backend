@@ -56,6 +56,7 @@ describe('Lookups (e2e)', () => {
       id: seeded.bukitJalil,
       name: 'Bukit Jalil National Stadium',
       publicAddress: 'Jalan Barat, Bukit Jalil, 57000 Kuala Lumpur',
+      area: 'Bukit Jalil',
       latitude: 3.054722,
       longitude: 101.691389,
     });

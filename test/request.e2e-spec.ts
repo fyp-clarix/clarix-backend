@@ -272,5 +272,75 @@ describe('Aid requests and the public event view (e2e)', () => {
 
       await request(app.getHttpServer()).get(`${API}/public/events/${waiting.id}`).expect(404);
     });
+
+    it('summarises each event: towns, places, what is still needed and item counts, with filters and tab counts', async () => {
+      const { admin, member, coordinator, active, partnerOrg } = await world();
+      const recovery = await event(admin, [partnerOrg], 'ACTIVE', 'Recovering town');
+      await create(active.id, member, { items: [food('100'), { ...food('50'), categoryId: seeded.water, description: 'Bottled water', unit: 'bottle' }] }).expect(201);
+      const there = await create(active.id, coordinator, { asOrganization: true, locationId: seeded.darulMakmur }).expect(201);
+      await create(recovery.id, member).expect(201);
+      await prisma.event.update({ where: { id: recovery.id }, data: { status: 'RECOVERY' } });
+
+      // Partner Org commits all 100 packs at Darul Makmur, so food there no longer needs help but is underway.
+      await prisma.commitment.create({ data: { itemId: there.body.items[0].id, contributorOrganizationId: partnerOrg.id, acceptedQuantity: '100' } });
+
+      const all = await request(app.getHttpServer()).get(`${API}/public/events`).expect(200);
+      expect(all.body.statusCounts).toEqual({ ACTIVE: 1, PAUSED_AWAITING_LEAD: 0, RECOVERY: 1, CLOSED: 0 });
+      const summary = all.body.items.find((e: { id: string }) => e.id === active.id);
+      expect(summary).toMatchObject({ featured: false, placeCount: 2, itemCounts: { met: 0, underway: 1, open: 2 } });
+      expect(summary.areas.sort()).toEqual(['Bukit Jalil', 'Kuantan']);
+      expect(summary.neededCategories).toEqual(['FOOD', 'WATER']);
+
+      const activeOnly = await request(app.getHttpServer()).get(`${API}/public/events?status=ACTIVE`).expect(200);
+      expect(activeOnly.body.items.map((e: { id: string }) => e.id)).toEqual([active.id]);
+
+      const water = await request(app.getHttpServer()).get(`${API}/public/events?categories=water`).expect(200);
+      expect(water.body).toMatchObject({ total: 1, items: [{ id: active.id }], statusCounts: { ACTIVE: 1, RECOVERY: 0 } });
+
+      const byLead = await request(app.getHttpServer()).get(`${API}/public/events?q=partner`).expect(200);
+      expect(byLead.body.items.map((e: { id: string }) => e.id)).toEqual([recovery.id]);
+
+      await request(app.getHttpServer()).get(`${API}/public/events?status=AWAITING_LEAD`).expect(400);
+    });
+
+    it('serves the hero: featured events, or the newest active ones when none are featured', async () => {
+      const { admin, partnerOrg, leadOrg, active } = await world();
+      const newer = await event(admin, [partnerOrg], 'ACTIVE', 'Newer event');
+      await event(admin, [leadOrg], 'CLOSED', 'Closed event');
+
+      const fallback = await request(app.getHttpServer()).get(`${API}/public/events/featured`).expect(200);
+      expect(fallback.body.source).toBe('NEWEST');
+      expect(fallback.body.items.map((e: { id: string }) => e.id)).toEqual([newer.id, active.id]);
+
+      await prisma.event.update({ where: { id: active.id }, data: { featuredAt: new Date() } });
+      const featured = await request(app.getHttpServer()).get(`${API}/public/events/featured`).expect(200);
+      expect(featured.body).toMatchObject({ source: 'FEATURED', items: [{ id: active.id, featured: true }] });
+      expect(featured.body.items).toHaveLength(1);
+    });
+
+    it('lists the places of active events for the map, and whether each still needs help', async () => {
+      const { admin, member, coordinator, active, partnerOrg } = await world();
+      const closed = await event(admin, [partnerOrg], 'ACTIVE', 'Closed event');
+      await create(active.id, member).expect(201);
+      await create(active.id, member, { title: 'Second request here' }).expect(201);
+      const there = await create(active.id, coordinator, { asOrganization: true, locationId: seeded.darulMakmur }).expect(201);
+      await create(closed.id, member).expect(201);
+      await prisma.event.update({ where: { id: closed.id }, data: { status: 'CLOSED' } });
+      await prisma.commitment.create({ data: { itemId: there.body.items[0].id, contributorOrganizationId: partnerOrg.id, acceptedQuantity: '100' } });
+
+      const places = await request(app.getHttpServer()).get(`${API}/public/events/places`).expect(200);
+      const byPlace = Object.fromEntries(places.body.items.map((p: { location: { id: string } }) => [p.location.id, p]));
+      expect(places.body.items).toHaveLength(2);
+      expect(byPlace[seeded.bukitJalil]).toMatchObject({
+        location: { name: 'Bukit Jalil National Stadium', area: 'Bukit Jalil', latitude: 3.054722 },
+        event: { id: active.id, title: 'Simulated flood relief' },
+        requestCount: 2,
+        openRequestCount: 2,
+        needsHelp: true,
+        neededCategories: ['FOOD'],
+      });
+      expect(byPlace[seeded.darulMakmur]).toMatchObject({ requestCount: 1, needsHelp: false, neededCategories: [] });
+      expect(JSON.stringify(places.body)).not.toContain('publicAddress');
+    });
   });
 });

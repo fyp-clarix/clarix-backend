@@ -2821,6 +2821,11 @@
                             "type": "string",
                             "example": "Jalan Stadium, Kuantan, Pahang"
                           },
+                          "area": {
+                            "nullable": true,
+                            "example": "Kuantan",
+                            "type": "string"
+                          },
                           "latitude": {
                             "type": "number"
                           },
@@ -2832,6 +2837,7 @@
                           "id",
                           "name",
                           "publicAddress",
+                          "area",
                           "latitude",
                           "longitude"
                         ],
@@ -2918,6 +2924,12 @@
                       "nullable": true,
                       "type": "string"
                     },
+                    "featuredAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -2930,6 +2942,7 @@
                     "description",
                     "status",
                     "coverUrl",
+                    "featuredAt",
                     "createdAt"
                   ],
                   "additionalProperties": false
@@ -3031,6 +3044,12 @@
                             "nullable": true,
                             "type": "string"
                           },
+                          "featuredAt": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -3062,6 +3081,7 @@
                           "description",
                           "status",
                           "coverUrl",
+                          "featuredAt",
                           "createdAt",
                           "pendingLead"
                         ],
@@ -3255,6 +3275,122 @@
         ]
       }
     },
+    "/api/v1/admin/events/{eventId}/featured": {
+      "put": {
+        "operationId": "AdminEventController_setFeatured_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "featured": {
+                    "type": "boolean",
+                    "example": true
+                  }
+                },
+                "required": [
+                  "featured"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "AWAITING_LEAD",
+                        "ACTIVE",
+                        "PAUSED_AWAITING_LEAD",
+                        "RECOVERY",
+                        "CLOSED"
+                      ]
+                    },
+                    "coverUrl": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "featuredAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "title",
+                    "description",
+                    "status",
+                    "coverUrl",
+                    "featuredAt",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not a SYSTEM_ADMIN, or a bad Origin/CSRF token"
+          },
+          "404": {
+            "description": "Event not found"
+          },
+          "409": {
+            "description": "The event is awaiting its lead or closed, or five events are already featured"
+          }
+        },
+        "tags": [
+          "AdminEvent"
+        ]
+      }
+    },
     "/api/v1/admin/events/{eventId}/cover": {
       "put": {
         "operationId": "AdminEventController_uploadCover_v1",
@@ -3416,6 +3552,12 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "featuredAt": {
+                          "nullable": true,
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time",
@@ -3428,6 +3570,7 @@
                         "description",
                         "status",
                         "coverUrl",
+                        "featuredAt",
                         "createdAt"
                       ],
                       "additionalProperties": false
@@ -4519,6 +4662,10 @@
                         "publicAddress": {
                           "type": "string"
                         },
+                        "area": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "latitude": {
                           "type": "number"
                         },
@@ -4530,6 +4677,7 @@
                         "id",
                         "name",
                         "publicAddress",
+                        "area",
                         "latitude",
                         "longitude"
                       ],
@@ -4859,6 +5007,10 @@
                               "publicAddress": {
                                 "type": "string"
                               },
+                              "area": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "latitude": {
                                 "type": "number"
                               },
@@ -4870,6 +5022,7 @@
                               "id",
                               "name",
                               "publicAddress",
+                              "area",
                               "latitude",
                               "longitude"
                             ],
@@ -5185,6 +5338,10 @@
                         "publicAddress": {
                           "type": "string"
                         },
+                        "area": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "latitude": {
                           "type": "number"
                         },
@@ -5196,6 +5353,7 @@
                         "id",
                         "name",
                         "publicAddress",
+                        "area",
                         "latitude",
                         "longitude"
                       ],
@@ -5515,6 +5673,10 @@
                         "publicAddress": {
                           "type": "string"
                         },
+                        "area": {
+                          "nullable": true,
+                          "type": "string"
+                        },
                         "latitude": {
                           "type": "number"
                         },
@@ -5526,6 +5688,7 @@
                         "id",
                         "name",
                         "publicAddress",
+                        "area",
                         "latitude",
                         "longitude"
                       ],
@@ -6229,6 +6392,10 @@
                               "publicAddress": {
                                 "type": "string"
                               },
+                              "area": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "latitude": {
                                 "type": "number"
                               },
@@ -6240,6 +6407,7 @@
                               "id",
                               "name",
                               "publicAddress",
+                              "area",
                               "latitude",
                               "longitude"
                             ],
@@ -6502,6 +6670,38 @@
               "minimum": 0,
               "maximum": 9007199254740991
             }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "PAUSED_AWAITING_LEAD",
+                "RECOVERY",
+                "CLOSED"
+              ]
+            }
+          },
+          {
+            "name": "categories",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "FOOD,WATER",
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
           }
         ],
         "responses": {
@@ -6576,6 +6776,55 @@
                             "type": "integer",
                             "minimum": -9007199254740991,
                             "maximum": 9007199254740991
+                          },
+                          "featured": {
+                            "type": "boolean"
+                          },
+                          "areas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "placeCount": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "neededCategories": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "itemCounts": {
+                            "type": "object",
+                            "properties": {
+                              "met": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Items whose target is met"
+                              },
+                              "underway": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Open items with something committed or completed"
+                              },
+                              "open": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Open items with nothing committed yet"
+                              }
+                            },
+                            "required": [
+                              "met",
+                              "underway",
+                              "open"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -6586,7 +6835,12 @@
                           "coverUrl",
                           "createdAt",
                           "leadOrganization",
-                          "requestCount"
+                          "requestCount",
+                          "featured",
+                          "areas",
+                          "placeCount",
+                          "neededCategories",
+                          "itemCounts"
                         ],
                         "additionalProperties": false
                       }
@@ -6605,13 +6859,326 @@
                       "type": "integer",
                       "minimum": -9007199254740991,
                       "maximum": 9007199254740991
+                    },
+                    "statusCounts": {
+                      "type": "object",
+                      "properties": {
+                        "ACTIVE": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "PAUSED_AWAITING_LEAD": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "RECOVERY": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "CLOSED": {
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        }
+                      },
+                      "required": [
+                        "ACTIVE",
+                        "PAUSED_AWAITING_LEAD",
+                        "RECOVERY",
+                        "CLOSED"
+                      ],
+                      "additionalProperties": false
                     }
                   },
                   "required": [
                     "items",
                     "total",
                     "limit",
-                    "offset"
+                    "offset",
+                    "statusCounts"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PublicEvent"
+        ]
+      }
+    },
+    "/api/v1/public/events/featured": {
+      "get": {
+        "operationId": "PublicEventController_featuredEvents_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "source": {
+                      "type": "string",
+                      "enum": [
+                        "FEATURED",
+                        "NEWEST"
+                      ]
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "AWAITING_LEAD",
+                              "ACTIVE",
+                              "PAUSED_AWAITING_LEAD",
+                              "RECOVERY",
+                              "CLOSED"
+                            ]
+                          },
+                          "coverUrl": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "createdAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          },
+                          "leadOrganization": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "logoUrl": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "logoUrl"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "requestCount": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "featured": {
+                            "type": "boolean"
+                          },
+                          "areas": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "placeCount": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "neededCategories": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "itemCounts": {
+                            "type": "object",
+                            "properties": {
+                              "met": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Items whose target is met"
+                              },
+                              "underway": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Open items with something committed or completed"
+                              },
+                              "open": {
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991,
+                                "description": "Open items with nothing committed yet"
+                              }
+                            },
+                            "required": [
+                              "met",
+                              "underway",
+                              "open"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "title",
+                          "description",
+                          "status",
+                          "coverUrl",
+                          "createdAt",
+                          "leadOrganization",
+                          "requestCount",
+                          "featured",
+                          "areas",
+                          "placeCount",
+                          "neededCategories",
+                          "itemCounts"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "PublicEvent"
+        ]
+      }
+    },
+    "/api/v1/public/events/places": {
+      "get": {
+        "operationId": "PublicEventController_places_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "location": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "area": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "latitude": {
+                                "type": "number"
+                              },
+                              "longitude": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "area",
+                              "latitude",
+                              "longitude"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "event": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "title"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "requestCount": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "openRequestCount": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991
+                          },
+                          "needsHelp": {
+                            "type": "boolean"
+                          },
+                          "neededCategories": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "required": [
+                          "location",
+                          "event",
+                          "requestCount",
+                          "openRequestCount",
+                          "needsHelp",
+                          "neededCategories"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
                   ],
                   "additionalProperties": false
                 }
@@ -6796,6 +7363,10 @@
                               "publicAddress": {
                                 "type": "string"
                               },
+                              "area": {
+                                "nullable": true,
+                                "type": "string"
+                              },
                               "latitude": {
                                 "type": "number"
                               },
@@ -6807,6 +7378,7 @@
                               "id",
                               "name",
                               "publicAddress",
+                              "area",
                               "latitude",
                               "longitude"
                             ],
