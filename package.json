@@ -18,6 +18,7 @@
     "db:seed": "prisma db execute --file prisma/seed.sql --config prisma7.config.ts",
     "db:seed:lookup": "prisma db execute --file prisma/seed-lookup.sql --config prisma7.config.ts",
     "db:seed:demo": "nest build && node dist/seed/seed-demo.js",
+    "db:seed:media": "nest build && node dist/seed/seed-media.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",
