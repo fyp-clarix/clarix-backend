@@ -11,10 +11,10 @@ INSERT INTO "ResourceCategory" ("id", "code", "name", "supportedType", "allowedU
   ('019a4b00-0000-7000-8000-000000000004', 'SHELTER_SUPPLIES',    'Shelter supplies',              'GOODS',   ARRAY['piece', 'set'], true),
   ('019a4b00-0000-7000-8000-000000000005', 'CLOTHING',            'Clothing',                      'GOODS',   ARRAY['piece', 'set'], true),
   ('019a4b00-0000-7000-8000-000000000006', 'HYGIENE',             'Hygiene items',                 'GOODS',   ARRAY['pack', 'kit'], true),
-  ('019a4b00-0000-7000-8000-000000000007', 'CLEANUP',             'Cleanup',                       'SERVICE', ARRAY['person-hour'], true),
-  ('019a4b00-0000-7000-8000-000000000008', 'TRANSPORT',           'Transport',                     'SERVICE', ARRAY['trip'], true),
-  ('019a4b00-0000-7000-8000-000000000009', 'PHYSICAL_ASSISTANCE', 'Physical assistance',           'SERVICE', ARRAY['person-hour'], true),
-  ('019a4b00-0000-7000-8000-000000000010', 'MEDICAL_ASSISTANCE',  'Medical assistance',            'SERVICE', ARRAY['person-hour'], true),
+  ('019a4b00-0000-7000-8000-000000000007', 'CLEANUP',             'Cleanup',                       'SERVICE', ARRAY['person'], true),
+  ('019a4b00-0000-7000-8000-000000000008', 'TRANSPORT',           'Transport',                     'SERVICE', ARRAY['truck', 'van', 'boat'], true),
+  ('019a4b00-0000-7000-8000-000000000009', 'PHYSICAL_ASSISTANCE', 'Physical assistance',           'SERVICE', ARRAY['person'], true),
+  ('019a4b00-0000-7000-8000-000000000010', 'MEDICAL_ASSISTANCE',  'Medical assistance',            'SERVICE', ARRAY['person'], true),
   ('019a4b00-0000-7000-8000-000000000011', 'MONETARY',            'Monetary donation',             'FUNDS',   ARRAY['TRNSK'], true)
 ON CONFLICT ("code") DO UPDATE SET
   "name"          = EXCLUDED."name",

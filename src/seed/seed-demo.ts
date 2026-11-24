@@ -59,13 +59,14 @@ const STOCK = [
   ['lead', 'Tarpaulin sheet', 'SHELTER_SUPPLIES', 'piece', PLACE.kualaNerus, '150', null],
   ['lead', 'Adult T-shirt', 'CLOTHING', 'piece', PLACE.bukitJalil, '500', null],
   ['lead', 'Sanitary pads', 'HYGIENE', 'pack', PLACE.kuantan, '320', null],
-  ['lead', 'Flood cleanup crew', 'CLEANUP', 'person-hour', PLACE.kotaBharu, '30', '30'],
+  ['lead', 'Flood cleanup crew', 'CLEANUP', 'person', PLACE.kotaBharu, '4', '3'],
+  ['lead', 'Aluminium flood boat', 'TRANSPORT', 'boat', PLACE.kualaNerus, '2', null],
   ['partner', 'Family food pack', 'FOOD', 'pack', PLACE.kualaNerus, '80', null],
   ['partner', 'Instant noodles', 'FOOD', 'pack', PLACE.kualaNerus, '1200', '300'],
   ['partner', 'Bottled water 1.5 L', 'WATER', 'bottle', PLACE.kualaNerus, '100', '150'],
   ['partner', 'Family tent', 'SHELTER_SUPPLIES', 'set', PLACE.kualaNerus, '40', '10'],
   ['partner', 'Family hygiene kit', 'HYGIENE', 'kit', PLACE.kuantan, '90', null],
-  ['partner', '4WD supply truck', 'TRANSPORT', 'trip', PLACE.kotaBharu, '25', '30'],
+  ['partner', '4WD supply truck', 'TRANSPORT', 'truck', PLACE.kotaBharu, '3', '1'],
 ] as const;
 
 const daysAgo = (days: number) => new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -273,7 +274,7 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
     partnerFood: await contribute('partner', 'Family food pack', '120', '60'),
     leadWater: await contribute('lead', 'Bottled water 1.5 L', '400', '400'), // its 200-bottle portion was cancelled and released
     partnerWater: await contribute('partner', 'Bottled water 1.5 L', '300', '300'),
-    leadCleanup: await contribute('lead', 'Flood cleanup crew', '120', '90'),
+    leadCleanup: await contribute('lead', 'Flood cleanup crew', '12', '9'),
   };
 
   // ── Requests: a member's, the partner organization's shortfall, the lead organization's ──
@@ -288,7 +289,7 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
   const memberFunds = await item(memberRequest.id, { categoryId: category('MONETARY'), type: 'FUNDS', description: 'Funds for cooking fuel', targetQuantity: '150', unit: 'TRNSK', fundsRecipientWalletId: wallet.requester, status: 'TARGET_MET', createdAt: daysAgo(11) });
   const waterItem = await item(partnerRequest.id, { categoryId: category('WATER'), type: 'GOODS', description: 'Bottled drinking water', targetQuantity: '500', unit: 'bottle', createdAt: daysAgo(10) });
   const partnerFunds = await item(partnerRequest.id, { categoryId: category('MONETARY'), type: 'FUNDS', description: 'Funds for water transport', targetQuantity: '2000', unit: 'TRNSK', fundsRecipientWalletId: partner.wallet!.id, createdAt: daysAgo(10) });
-  const cleanupItem = await item(leadRequest.id, { categoryId: category('CLEANUP'), type: 'SERVICE', description: 'Mud clearing at a public site', targetQuantity: '80', unit: 'person-hour', createdAt: daysAgo(9) });
+  const cleanupItem = await item(leadRequest.id, { categoryId: category('CLEANUP'), type: 'SERVICE', description: 'Mud clearing at a public site (8 people for two days)', targetQuantity: '8', unit: 'person', createdAt: daysAgo(9) });
   const medicineItem = await item(leadRequest.id, { categoryId: category('MEDICAL_SUPPLIES'), type: 'GOODS', description: 'Paracetamol 500 mg', targetQuantity: '20', unit: 'box', createdAt: daysAgo(9) });
 
   // ── Allocations: the 40/60 food split, a cancelled portion, one awaiting the owner, one refused ──
@@ -306,13 +307,13 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
     return { commitmentId: commitment.id, missionId: mission.id, assignmentId: assignment.id };
   };
 
-  const foodLead = await allocate({ stockContributionId: stock.leadFood, itemId: foodItem, contributor: lead.id, quantity: '40', decider: 'leadAdmin', day: 8, mission: 'COMPLETED', commitment: { status: 'COMPLETED', completedAt: daysAgo(4) } });
-  const foodPartner = await allocate({ stockContributionId: stock.partnerFood, itemId: foodItem, contributor: partner.id, quantity: '60', decider: 'partnerAdmin', day: 7, mission: 'IN_PROGRESS' });
+  const foodLead = await allocate({ stockContributionId: stock.leadFood, itemId: foodItem, contributor: lead.id, quantity: '40', decider: 'leadCoordinator', day: 8, mission: 'COMPLETED', commitment: { status: 'COMPLETED', completedAt: daysAgo(4) } });
+  const foodPartner = await allocate({ stockContributionId: stock.partnerFood, itemId: foodItem, contributor: partner.id, quantity: '60', decider: 'partnerCoordinator', day: 7, mission: 'IN_PROGRESS' });
   const waterCancelled = await allocate({
-    stockContributionId: stock.leadWater, itemId: waterItem, contributor: lead.id, quantity: '200', decider: 'leadAdmin', day: 7, mission: 'CANCELLED',
+    stockContributionId: stock.leadWater, itemId: waterItem, contributor: lead.id, quantity: '200', decider: 'leadCoordinator', day: 7, mission: 'CANCELLED',
     commitment: { status: 'CANCELLED', cancelledQuantity: '200', cancelledById: id.leadAdmin, cancelledAt: daysAgo(5), cancellationReason: 'The transport booked for this portion became unavailable.' },
   });
-  const cleanup = await allocate({ stockContributionId: stock.leadCleanup, itemId: cleanupItem, contributor: lead.id, quantity: '30', decider: 'leadAdmin', day: 3, mission: 'CREATED' });
+  const cleanup = await allocate({ stockContributionId: stock.leadCleanup, itemId: cleanupItem, contributor: lead.id, quantity: '3', decider: 'leadCoordinator', day: 3, mission: 'CREATED' });
 
   await tx.eventAssignment.create({ data: { stockContributionId: stock.partnerWater, itemId: waterItem, proposedById: id.leadCoordinator, quantity: '150', createdAt: daysAgo(2) } });
   await tx.eventAssignment.create({ data: { stockContributionId: stock.partnerFood, itemId: foodItem, proposedById: id.leadCoordinator, ownerDecidedById: id.partnerAdmin, quantity: '20', status: 'OWNER_REJECTED', createdAt: daysAgo(9), ownerDecidedAt: daysAgo(8) } });

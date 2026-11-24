@@ -180,6 +180,22 @@ export class MissionRepository {
     return count === 1;
   }
 
+  /**
+   * How many volunteers the mission may take. A people-based service portion (unit "person") is capped
+   * at its head count; every other portion is uncapped (2026-11-25). Read with the commitment locked,
+   * so two acceptances at once can't overfill it.
+   */
+  async findVolunteerCapacity(missionId: string): Promise<{ commitmentId: string; cap: number | null; accepted: number } | null> {
+    const mission = await this.txHost.tx.mission.findUnique({
+      where: { id: missionId },
+      select: { commitment: { select: { id: true, acceptedQuantity: true, item: { select: { unit: true } } } } },
+    });
+    if (!mission) return null;
+    const accepted = await this.txHost.tx.volunteerAssignment.count({ where: { missionId, status: VolunteerAssignmentStatus.ACCEPTED } });
+    const { commitment } = mission;
+    return { commitmentId: commitment.id, cap: commitment.item.unit === 'person' ? commitment.acceptedQuantity.toNumber() : null, accepted };
+  }
+
   /** Is this account an accepted volunteer of the mission? Only they declare completion. */
   async isAcceptedVolunteer(missionId: string, accountId: string): Promise<boolean> {
     const row = await this.txHost.tx.volunteerAssignment.findFirst({

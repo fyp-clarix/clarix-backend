@@ -48,6 +48,7 @@ const ITEMS: Record<string, string> = {
   'Family tent': 'family-tent',
   'Family hygiene kit': 'hygiene-kit',
   '4WD supply truck': '4wd-truck',
+  'Aluminium flood boat': 'flood-boat',
 };
 
 const COVERS: Record<string, string> = {
