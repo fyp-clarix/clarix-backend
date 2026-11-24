@@ -101,19 +101,15 @@ export class EventService {
     return toParticipationResponse(participation, this.storage.media);
   }
 
-  // The named lead only: the account that accepted leadership, while it is still an active
-  // LEAD_COORDINATOR of the lead organization. Another LEAD_COORDINATOR of it has no lead powers.
+  // The lead organization acts through its role holders (2026-11-25 decision): any active
+  // LEAD_COORDINATOR of it may invite, not only the account that accepted leadership.
   @Transactional()
   // Checked before the event itself, so a non-lead gets 403 whether or not the event exists.
   async inviteParticipant(actorId: string, eventId: string, organizationId: string): Promise<ParticipationResponseDto> {
     const lead = await this.repository.findActiveLead(eventId);
     const membership = await this.membershipService.findActiveByAccountId(actorId);
-    const isNamedLead =
-      lead !== null &&
-      lead.acceptedLeadId === actorId &&
-      membership?.organizationId === lead.organizationId &&
-      membership.role === MembershipRole.LEAD_COORDINATOR;
-    if (!isNamedLead) throw new ForbiddenException("Only the event's lead can invite organizations");
+    const leadsEvent = lead !== null && membership?.organizationId === lead.organizationId && membership.role === MembershipRole.LEAD_COORDINATOR;
+    if (!leadsEvent) throw new ForbiddenException("Only the event's lead can invite organizations");
 
     // An active lead implies the event exists; it must still be ACTIVE (not paused or closed).
     const event = await this.repository.findEventById(eventId);

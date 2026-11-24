@@ -224,27 +224,29 @@ describe('Events (e2e)', () => {
 
   describe('inviting participants', () => {
     // Checklist test 4.
-    it('lets only the named lead invite: not another LEAD_COORDINATOR of the lead organization, nor the system admin', async () => {
+    it('lets any LEAD_COORDINATOR of the lead organization invite, but not a COORDINATOR of it, another organization or the system admin', async () => {
       const lead = await person('lead');
       const otherLead = await person('otherlead');
       const partner = await person('partner');
-      const leadOrg = await organization('Lead Org', [[lead, 'LEAD_COORDINATOR'], [otherLead, 'LEAD_COORDINATOR']]);
+      const coordinator = await person('coordinator');
+      const leadOrg = await organization('Lead Org', [[lead, 'LEAD_COORDINATOR'], [otherLead, 'LEAD_COORDINATOR'], [coordinator, 'COORDINATOR']]);
       const partnerOrg = await organization('Partner Org', [[partner, 'ORG_ADMIN']]);
       const event = await activeEvent(lead, leadOrg.id);
 
-      await invite(event.id, partnerOrg.id, otherLead).expect(403);
+      await invite(event.id, partnerOrg.id, coordinator).expect(403);
       await invite(event.id, partnerOrg.id, admin).expect(403);
       await invite(event.id, partnerOrg.id, partner).expect(403);
 
-      const res = await invite(event.id, partnerOrg.id, lead).expect(201);
+      // Not the account that accepted leadership, but a LEAD_COORDINATOR of the lead organization.
+      const res = await invite(event.id, partnerOrg.id, otherLead).expect(201);
       expect(res.body).toMatchObject({ role: 'PARTICIPANT', status: 'PENDING', organization: { id: partnerOrg.id } });
       await expect(prisma.activityLog.findFirstOrThrow({ where: { subjectId: res.body.id } })).resolves.toMatchObject({
         action: 'EVENT_INVITATION_SENT',
-        actorId: lead.accountId,
+        actorId: otherLead.accountId,
       });
     });
 
-    it('takes lead powers away once the named lead is no longer an active LEAD_COORDINATOR', async () => {
+    it('takes lead powers away once the member is no longer an active LEAD_COORDINATOR', async () => {
       const lead = await person('lead');
       const partner = await person('partner');
       const leadOrg = await organization('Lead Org', [[lead, 'LEAD_COORDINATOR']]);

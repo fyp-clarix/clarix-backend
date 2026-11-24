@@ -34,7 +34,7 @@ export class EventController {
   @Post(':eventId/participants')
   @ApiCreatedResponse({ standardSchema: participationResponseSchema })
   @ApiBadRequestResponse({ description: 'Unknown or unverified organization' })
-  @ApiForbiddenResponse({ description: "Not the event's named lead, or a bad Origin/CSRF token" })
+  @ApiForbiddenResponse({ description: "Not an active LEAD_COORDINATOR of the event's lead organization, or a bad Origin/CSRF token" })
   @ApiConflictResponse({ description: 'The event is not active, or the organization is already invited or taking part' })
   inviteParticipant(
     @CurrentSession() auth: AuthenticatedSession,
