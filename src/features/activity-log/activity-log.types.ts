@@ -5,6 +5,7 @@ import { membershipActivityLogActions as membership } from '../organization/memb
 import { inventoryActivityLogActions as inventory } from '../organization/inventory/inventory.activity-log.js';
 import { eventActivityLogActions as event } from '../event/event.activity-log.js';
 import { requestActivityLogActions as request } from '../request/request.activity-log.js';
+import { missionActivityLogActions as mission } from '../mission/mission.activity-log.js';
 
 // Each feature defines its own actions, with an explicit allowlist of safe fields, in a
 // <feature>.activity-log.ts file. This union is the registry of every allowed action:
@@ -41,6 +42,16 @@ export const recordActivityLogSchema = z.discriminatedUnion('action', [
   request.AID_REQUEST_UPDATED,
   request.REQUEST_ITEM_ADDED,
   request.REQUEST_ITEM_UPDATED,
+
+  mission.ASSIGNMENT_PROPOSED,
+  mission.ASSIGNMENT_WITHDRAWN,
+  mission.ASSIGNMENT_REJECTED,
+  mission.ASSIGNMENT_ACCEPTED,
+  mission.VOLUNTEER_OFFERED,
+  mission.VOLUNTEER_ACCEPTED,
+  mission.VOLUNTEER_DECLINED,
+  mission.MISSION_COMPLETED,
+  mission.COMMITMENT_CANCELLED,
 ]);
 
 export const activityLogPageSchema = z.strictObject({

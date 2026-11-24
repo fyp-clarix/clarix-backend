@@ -16,6 +16,7 @@ import { LookupModule } from './features/lookup/lookup.module.js';
 import { EventModule } from './features/event/event.module.js';
 import { RequestModule } from './features/request/request.module.js';
 import { StorageModule } from './features/storage/storage.module.js';
+import { MissionModule } from './features/mission/mission.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
@@ -55,6 +56,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     EventModule,
     RequestModule,
     StorageModule,
+    MissionModule,
   ],
   controllers: [AppController],
   providers: [AppService],

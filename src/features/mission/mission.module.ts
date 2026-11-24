@@ -1,0 +1,15 @@
+import { Module } from '@nestjs/common';
+import { ActivityLogModule } from '../activity-log/activity-log.module.js';
+import { MembershipModule } from '../organization/membership/membership.module.js';
+import { AssignmentRepository } from './assignment/assignment.repository.js';
+import { MissionRepository } from './mission.repository.js';
+
+// S4 manual allocation and missions: proposed portions of event stock, the owner's decision, the
+// commitment and mission it creates, volunteers, completion with proof, and cancellation.
+// MembershipModule provides @OrgRoles; StorageModule (global) provides ProofStorageService.
+// TODO: add AssignmentService, MissionService and their controllers to providers and controllers.
+@Module({
+  imports: [MembershipModule, ActivityLogModule],
+  providers: [AssignmentRepository, MissionRepository],
+})
+export class MissionModule {}
