@@ -1,8 +1,8 @@
 import { Controller, Get, Header, NotFoundException, Param, StreamableFile } from '@nestjs/common';
 import { ApiNotFoundResponse, ApiOkResponse, ApiProduces } from '@nestjs/swagger';
 import { z } from 'zod';
-import { Public } from '../auth/decorators/public.decorator.js';
-import { StorageService } from './storage.service.js';
+import { Public } from '../../auth/decorators/public.decorator.js';
+import { StorageService } from './../storage.service.js';
 
 // Serves the public media bucket when STORAGE_DRIVER=local (development and tests). With the S3 driver
 // the URLs point at Supabase Storage directly and this route finds nothing.

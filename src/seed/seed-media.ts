@@ -10,7 +10,7 @@ import { readFile } from 'node:fs/promises';
 import { NestFactory } from '@nestjs/core';
 import sharp from 'sharp';
 import { AppModule } from '../app.module.js';
-import { MediaService } from '../features/storage/media.service.js';
+import { MediaService } from '../features/storage/media/media.service.js';
 import type { MediaTarget } from '../features/storage/media.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 

@@ -18,7 +18,7 @@ import type { ListEventsResponseDto } from './dto/list-events/list-events-respon
 import type { ParticipationResponseDto } from './dto/participation-response.dto.js';
 import { toEventDetailResponse, toEventResponse, toParticipationResponse } from './event.mappers.js';
 import { EventRepository, type ParticipationView } from './event.repository.js';
-import { MediaService } from '../storage/media.service.js';
+import { MediaService } from '../storage/media/media.service.js';
 import { StorageService } from '../storage/storage.service.js';
 
 /** The most events the home page hero shows. */

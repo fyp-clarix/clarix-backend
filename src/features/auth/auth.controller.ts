@@ -28,7 +28,7 @@ import { clearSessionCookie, setSessionCookie } from './session/session.cookie.j
 import type { Response } from 'express';
 import { type ImageUrlResponseDto, imageUrlResponseSchema } from '../storage/dto/image-url-response.dto.js';
 import { ImageUpload, type UploadedImage, uploadedBytes } from '../storage/image-upload.decorator.js';
-import { MediaService } from '../storage/media.service.js';
+import { MediaService } from '../storage/media/media.service.js';
 
 import { csrfResponseSchema, type CsrfResponseDto } from './dto/csrf-response.dto.js';
 

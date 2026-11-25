@@ -2,10 +2,10 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { randomUUID } from 'node:crypto';
-import { PrismaService } from '../../prisma/prisma.service.js';
-import { ImageService, type ImageProfile } from './image.service.js';
+import { PrismaService } from '../../../prisma/prisma.service.js';
+import { ImageService, type ImageProfile } from '../image.service.js';
 import { MediaRepository, type MediaTarget } from './media.repository.js';
-import { StorageService } from './storage.service.js';
+import { StorageService } from '../storage.service.js';
 
 // What a caller records once the row has its new image: the stored file's hash, or null when removed.
 // Runs in the same transaction as the row change, so a failed log undoes the change.

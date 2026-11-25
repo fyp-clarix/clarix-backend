@@ -22,7 +22,7 @@ import { type ParticipationResponseDto, participationResponseSchema } from './dt
 import { type SetFeaturedDto, setFeaturedSchema } from './dto/set-featured.dto.js';
 import { EventService } from './event.service.js';
 import { type ImageUrlResponseDto, imageUrlResponseSchema } from '../storage/dto/image-url-response.dto.js';
-import { ImageUpload, type UploadedImage, uploadedBytes } from '../storage/image-upload.decorator.js';
+import { ImageUpload, type UploadedImage, uploadedBytes } from '../storage/decorators/image-upload.decorator.js';
 
 
 // Official events are admin-created; @Roles makes every route SYSTEM_ADMIN-only.

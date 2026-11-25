@@ -2,8 +2,8 @@ import { Controller, Delete, HttpCode, Put, UploadedFile } from '@nestjs/common'
 import { ApiForbiddenResponse, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiUnauthorizedResponse } from '@nestjs/swagger';
 import { ActivityLogService } from '../activity-log/activity-log.service.js';
 import { type ImageUrlResponseDto, imageUrlResponseSchema } from '../storage/dto/image-url-response.dto.js';
-import { ImageUpload, type UploadedImage, uploadedBytes } from '../storage/image-upload.decorator.js';
-import { MediaService } from '../storage/media.service.js';
+import { ImageUpload, type UploadedImage, uploadedBytes } from '../storage/decorators/image-upload.decorator.js';
+import { MediaService } from '../storage/media/media.service.js';
 import { CurrentMembership } from './membership/decorators/current-membership.decorator.js';
 import { OrgRoles } from './membership/decorators/org-roles.decorator.js';
 import type { ActiveMembership } from './membership/membership.types.js';

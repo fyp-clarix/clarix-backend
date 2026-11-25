@@ -11,7 +11,7 @@ import { LookupService } from '../../lookup/lookup.service.js';
 import { ItemType } from '../../../generated/prisma/enums.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { ActivityLogService } from '../../activity-log/activity-log.service.js';
-import { MediaService } from '../../storage/media.service.js';
+import { MediaService } from '../../storage/media/media.service.js';
 import { StorageService, type MediaUrl } from '../../storage/storage.service.js';
 
 // Prisma returns Decimal and Date; the API sends the exact quantity as a string and ISO dates.
