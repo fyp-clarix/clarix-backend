@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { MissionStatus, VolunteerAssignmentStatus } from '../../../generated/prisma/enums.js';
-import { quantitySchema } from '../../../common/schemas.js';
+import { MissionStatus, VolunteerAssignmentStatus } from '../../../../generated/prisma/enums.js';
+import { quantitySchema } from '../../../../common/schemas.js';
 
 // A volunteer's own offers and accepted missions, with enough of the mission to decide.
 export const myVolunteerAssignmentSchema = z.strictObject({

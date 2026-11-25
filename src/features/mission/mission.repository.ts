@@ -7,6 +7,8 @@ import {
   CommitmentStatus,
   MembershipStatus,
   MissionStatus,
+  ParticipationRole,
+  ParticipationStatus,
   RequestItemStatus,
   VolunteerAssignmentStatus,
 } from '../../generated/prisma/enums.js';
@@ -122,6 +124,15 @@ export class MissionRepository {
     return { items, total };
   }
 
+  /** The event's active lead organization: its members see the event's missions, and its lead coordinators may cancel one. */
+  async findEventLeadOrganizationId(eventId: string): Promise<string | null> {
+    const lead = await this.txHost.tx.eventParticipation.findFirst({
+      where: { eventId, role: ParticipationRole.LEAD, status: ParticipationStatus.ACTIVE },
+      select: { organizationId: true },
+    });
+    return lead?.organizationId ?? null;
+  }
+
   /** Every mission of one request item, for the request's progress. */
   findManyForItem(itemId: string): Promise<MissionView[]> {
     return this.txHost.tx.mission.findMany({ where: { commitment: { itemId } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: missionView });
@@ -211,6 +222,10 @@ export class MissionRepository {
       where: { missionId, status: VolunteerAssignmentStatus.OFFERED },
       data: { status: VolunteerAssignmentStatus.DECLINED, endedAt: new Date() },
     });
+  }
+
+  findMyAssignment(id: string): Promise<MyVolunteerAssignmentView | null> {
+    return this.txHost.tx.volunteerAssignment.findUnique({ where: { id }, select: myAssignmentView });
   }
 
   async findManyForVolunteer(accountId: string, statuses: VolunteerAssignmentStatus[], page: Page): Promise<{ items: MyVolunteerAssignmentView[]; total: number }> {

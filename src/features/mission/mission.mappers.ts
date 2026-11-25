@@ -1,6 +1,6 @@
-import { MediaUrl } from "../storage/storage.service.js";
-import { MissionResponseDto } from "./dto/mission-response.dto.js";
-import { MissionView } from "./mission.repository.js";
+import type { MediaUrl } from '../storage/storage.service.js';
+import type { MissionResponseDto } from './dto/mission-response.dto.js';
+import type { MissionView } from './mission.repository.js';
 
 const proofUrl = (missionId: string, proofId: string) => `/api/v1/missions/${missionId}/proofs/${proofId}`;
 

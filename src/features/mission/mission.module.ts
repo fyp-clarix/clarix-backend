@@ -5,15 +5,22 @@ import { EventAssignmentController } from './event-assignment/event-assignment.c
 import { EventAssignmentRepository } from './event-assignment/event-assignment.repository.js';
 import { EventAssignmentService } from './event-assignment/event-assignment.service.js';
 import { OwnerEventAssignmentController } from './event-assignment/owner-event-assignment.controller.js';
+import { MissionController } from './mission.controller.js';
 import { MissionRepository } from './mission.repository.js';
+import { MissionService } from './mission.service.js';
+import { OrganizationMissionController } from './organization-mission.controller.js';
+import { VolunteerAssignmentController } from './volunteer-assignment/volunteer-assignment.controller.js';
+import { VolunteerAssignmentService } from './volunteer-assignment/volunteer-assignment.service.js';
 
-// S4 manual allocation and missions: proposed portions of event stock, the owner's decision, the
-// commitment and mission it creates, volunteers, completion with proof, and cancellation.
-// MembershipModule provides @OrgRoles; StorageModule (global) provides StorageService and ProofStorageService.
-// TODO: add MissionService and its controllers.
 @Module({
   imports: [MembershipModule, ActivityLogModule],
-  controllers: [EventAssignmentController, OwnerEventAssignmentController],
-  providers: [EventAssignmentService, EventAssignmentRepository, MissionRepository],
+  controllers: [
+    EventAssignmentController,
+    OwnerEventAssignmentController,
+    MissionController,
+    OrganizationMissionController,
+    VolunteerAssignmentController,
+  ],
+  providers: [EventAssignmentService, EventAssignmentRepository, MissionService, VolunteerAssignmentService, MissionRepository],
 })
 export class MissionModule {}

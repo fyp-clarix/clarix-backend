@@ -22,6 +22,8 @@ type Tx = Prisma.TransactionClient;
 
 const RULE_VERSION = 'seed-demo-v1';
 const MARKER_EMAIL = 'demo.admin@example.com';
+// A placeholder: npm run db:seed:media stores the proof photo and replaces every "seed/" reference.
+const SEED_PROOF_REF = 'seed/proofs/food-handover.jpg';
 
 // The ids prisma/seed-lookup.sql gives its places.
 const PLACE = {
@@ -311,21 +313,21 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
   const foodPartner = await allocate({ stockContributionId: stock.partnerFood, itemId: foodItem, contributor: partner.id, quantity: '60', decider: 'partnerCoordinator', day: 7, mission: 'IN_PROGRESS' });
   const waterCancelled = await allocate({
     stockContributionId: stock.leadWater, itemId: waterItem, contributor: lead.id, quantity: '200', decider: 'leadCoordinator', day: 7, mission: 'CANCELLED',
-    commitment: { status: 'CANCELLED', cancelledQuantity: '200', cancelledById: id.leadAdmin, cancelledAt: daysAgo(5), cancellationReason: 'The transport booked for this portion became unavailable.' },
+    commitment: { status: 'CANCELLED', cancelledQuantity: '200', cancelledById: id.leadCoordinator, cancelledAt: daysAgo(5), cancellationReason: 'The transport booked for this portion became unavailable.' },
   });
   const cleanup = await allocate({ stockContributionId: stock.leadCleanup, itemId: cleanupItem, contributor: lead.id, quantity: '3', decider: 'leadCoordinator', day: 3, mission: 'CREATED' });
 
   await tx.eventAssignment.create({ data: { stockContributionId: stock.partnerWater, itemId: waterItem, proposedById: id.leadCoordinator, quantity: '150', createdAt: daysAgo(2) } });
-  await tx.eventAssignment.create({ data: { stockContributionId: stock.partnerFood, itemId: foodItem, proposedById: id.leadCoordinator, ownerDecidedById: id.partnerAdmin, quantity: '20', status: 'OWNER_REJECTED', createdAt: daysAgo(9), ownerDecidedAt: daysAgo(8) } });
+  await tx.eventAssignment.create({ data: { stockContributionId: stock.partnerFood, itemId: foodItem, proposedById: id.leadCoordinator, ownerDecidedById: id.partnerCoordinator, quantity: '20', status: 'OWNER_REJECTED', createdAt: daysAgo(9), ownerDecidedAt: daysAgo(8) } });
 
   const declaration = await tx.completionDeclaration.create({ data: { commitmentId: foodLead.commitmentId, submittedById: id.leadVolunteer, claimedQuantity: '40', submittedAt: daysAgo(4) }, select: { id: true } });
-  await tx.proofArtifact.create({ data: { declarationId: declaration.id, privateObjectRef: 'seed/proofs/food-handover.jpg', contentType: 'image/jpeg', byteSize: 204800, sha256: fakeHash('proof').slice(2), uploadedAt: daysAgo(4) } });
+  await tx.proofArtifact.create({ data: { declarationId: declaration.id, privateObjectRef: SEED_PROOF_REF, contentType: 'image/jpeg', byteSize: 204800, sha256: fakeHash('proof').slice(2), uploadedAt: daysAgo(4) } });
 
   await tx.volunteerAssignment.createMany({
     data: [
       { missionId: foodLead.missionId, membershipId: leadVolunteerMembership, status: 'ACCEPTED', offeredAt: daysAgo(8), acceptedAt: daysAgo(7) },
       { missionId: foodPartner.missionId, membershipId: partnerVolunteerMembership, status: 'ACCEPTED', offeredAt: daysAgo(7), acceptedAt: daysAgo(6) },
-      { missionId: waterCancelled.missionId, membershipId: leadVolunteerMembership, status: 'RELEASED', offeredAt: daysAgo(7), acceptedAt: daysAgo(6), endedAt: daysAgo(5) },
+      { missionId: waterCancelled.missionId, membershipId: leadVolunteerMembership, status: 'ACCEPTED', offeredAt: daysAgo(7), acceptedAt: daysAgo(6) },
       { missionId: cleanup.missionId, membershipId: leadVolunteerMembership, offeredAt: daysAgo(1) },
     ],
   });
@@ -379,7 +381,7 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
 
   // ── Outbox, audit and notifications ──
   const allocationApproved = await logPlanned('ALLOCATION_APPROVED', id.leadCoordinator, 'EventAssignment', foodLead.assignmentId, daysAgo(8));
-  const missionCompleted = await logPlanned('MISSION_COMPLETED', id.leadVolunteer, 'Mission', foodLead.missionId, daysAgo(4));
+  const missionCompleted = await logPlanned('MISSION_COMPLETED', id.leadVolunteer, 'Commitment', foodLead.commitmentId, daysAgo(4));
   const donationRecorded = await logPlanned('DONATION_RECORDED', id.donor, 'Donation', personalDonation, daysAgo(6));
 
   await tx.auditSubmission.createMany({

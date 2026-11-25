@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900">
+  <rect width="1200" height="900" fill="#e6e2d8"/>
+  <rect y="600" width="1200" height="300" fill="#c9c2b2"/>
+  <path d="M0 600 H1200" stroke="#1f2a33" stroke-width="8"/>
+  <!-- Relief point tent -->
+  <path d="M120 600 L300 300 L480 600 Z" fill="#4f667b" stroke="#1f2a33" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M300 300 L300 600" stroke="#1f2a33" stroke-width="8"/>
+  <path d="M250 600 L300 470 L350 600 Z" fill="#1f2a33" opacity="0.55"/>
+  <!-- Delivery van -->
+  <rect x="640" y="430" width="300" height="160" rx="14" fill="#4a6a5c" stroke="#1f2a33" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M940 470 H1030 L1080 530 V590 H940 Z" fill="#7f9a8e" stroke="#1f2a33" stroke-width="10" stroke-linejoin="round"/>
+  <rect x="960" y="485" width="60" height="45" rx="6" fill="#e6e2d8" stroke="#1f2a33" stroke-width="8"/>
+  <circle cx="720" cy="600" r="42" fill="#1f2a33"/>
+  <circle cx="720" cy="600" r="16" fill="#c9c2b2"/>
+  <circle cx="1000" cy="600" r="42" fill="#1f2a33"/>
+  <circle cx="1000" cy="600" r="16" fill="#c9c2b2"/>
+  <!-- Food packs stacked at the handover point -->
+  <g stroke="#1f2a33" stroke-width="8" stroke-linejoin="round">
+    <rect x="500" y="500" width="110" height="90" rx="8" fill="#b58a6b"/>
+    <rect x="500" y="410" width="110" height="90" rx="8" fill="#b58a6b"/>
+    <rect x="390" y="500" width="110" height="90" rx="8" fill="#8a5e3f"/>
+    <rect x="525" y="440" width="60" height="30" rx="4" fill="#e6e2d8"/>
+    <rect x="525" y="530" width="60" height="30" rx="4" fill="#e6e2d8"/>
+    <rect x="415" y="530" width="60" height="30" rx="4" fill="#e6e2d8"/>
+  </g>
+  <!-- Completed tick -->
+  <circle cx="1040" cy="190" r="90" fill="#4a6a5c" stroke="#1f2a33" stroke-width="10"/>
+  <path d="M995 192 L1030 228 L1092 158" fill="none" stroke="#e6e2d8" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

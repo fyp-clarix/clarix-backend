@@ -1,5 +1,6 @@
 // Gives the demo rows from seed-demo.ts their pictures: profile pictures, the two verified organizations'
-// logos, the event covers and the inventory item pictures. Usage: npm run db:seed:media (after db:seed:demo).
+// logos, the event covers, the inventory item pictures and the completed mission's proof photo.
+// Usage: npm run db:seed:media (after db:seed:demo).
 //
 // Goes through MediaService, so every file is checked, stripped of metadata, resized and stored by the
 // configured driver (local disk, or Supabase Storage with STORAGE_DRIVER=s3). Fills only empty picture
@@ -11,6 +12,7 @@ import { NestFactory } from '@nestjs/core';
 import sharp from 'sharp';
 import { AppModule } from '../app.module.js';
 import { MediaService } from '../features/storage/media/media.service.js';
+import { ProofStorageService } from '../features/storage/proof-storage.service.js';
 import type { MediaTarget } from '../features/storage/media/media.repository.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -51,6 +53,12 @@ const ITEMS: Record<string, string> = {
   'Aluminium flood boat': 'flood-boat',
 };
 
+// Placeholder proof references written by seed-demo.ts → illustration. The photo goes to the private
+// proofs bucket through ProofStorageService, exactly as a volunteer's upload would.
+const PROOFS: Record<string, string> = {
+  'seed/proofs/food-handover.jpg': 'proof-food-handover',
+};
+
 const COVERS: Record<string, string> = {
   'Simulated flood relief: Kota Bharu': 'cover-kota-bharu',
   'Simulated flood relief: Kuantan': 'cover-kuantan',
@@ -83,6 +91,7 @@ async function main() {
   try {
     const prisma = app.get(PrismaService, { strict: false });
     const media = app.get(MediaService, { strict: false });
+    const proofStorage = app.get(ProofStorageService, { strict: false });
     console.log(`Target database host: ${new URL(process.env.DATABASE_URL ?? '').hostname}; storage: ${process.env.STORAGE_DRIVER ?? 'local'}`);
 
     if (!(await prisma.account.findUnique({ where: { email: MARKER_EMAIL }, select: { id: true } }))) {
@@ -113,6 +122,14 @@ async function main() {
       select: { id: true, name: true, imageKey: true },
     })) {
       await attach('item', row.id, row.imageKey, () => illustration(ITEMS[row.name]), row.name);
+    }
+
+    // A placeholder reference has no file yet; once stored, the row points at the real file and is skipped.
+    for (const proof of await prisma.proofArtifact.findMany({ where: { privateObjectRef: { in: Object.keys(PROOFS) } }, select: { id: true, privateObjectRef: true } })) {
+      const stored = await proofStorage.store(await illustration(PROOFS[proof.privateObjectRef]));
+      await prisma.proofArtifact.update({ where: { id: proof.id }, data: stored });
+      added += 1;
+      console.log(`  proof  ${proof.privateObjectRef}`);
     }
 
     console.log(added ? `Added ${added} demo pictures.` : 'Every demo row already has its picture; nothing changed.');
