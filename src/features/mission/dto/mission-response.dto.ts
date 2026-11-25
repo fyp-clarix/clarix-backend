@@ -40,6 +40,7 @@ export const missionResponseSchema = z.strictObject({
   id: z.uuid(),
   status: z.enum(MissionStatus),
   eventId: z.uuid(),
+  event: z.strictObject({ id: z.uuid(), title: z.string() }),
   contributor: z.strictObject({ id: z.uuid(), name: z.string(), logoUrl: z.string().nullable() }),
   commitment: z.strictObject({
     id: z.uuid(),
@@ -47,6 +48,9 @@ export const missionResponseSchema = z.strictObject({
     acceptedQuantity: quantitySchema,
     cancelledAt: z.iso.datetime().nullable(),
     cancellationReason: z.string().nullable(),
+  }),
+  volunteerCap: z.number().nullable().meta({
+    description: 'Most volunteers who may accept: the head count of a "person" service portion; null means no limit',
   }),
   item: z.strictObject({
     id: z.uuid(),

@@ -30,6 +30,7 @@ export const eventAssignmentView = {
   stockContribution: {
     select: {
       id: true,
+      remainingQuantity: true,
       participation: { select: { organization: { select: { id: true, name: true, logoKey: true } } } },
       inventory: { select: { id: true, name: true, unit: true, imageKey: true } },
     },

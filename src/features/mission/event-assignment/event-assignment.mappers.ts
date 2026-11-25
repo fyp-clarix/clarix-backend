@@ -24,6 +24,7 @@ export function toEventAssignmentResponse(view: EventAssignmentView, media: Medi
     },
     stock: {
       contributionId: stockContribution.id,
+      remainingQuantity: stockContribution.remainingQuantity.toString(),
       owner: { id: owner.id, name: owner.name, logoUrl: media(owner.logoKey) },
       inventory: { id: inventory.id, name: inventory.name, unit: inventory.unit, imageUrl: media(inventory.imageKey) },
     },

@@ -21,6 +21,8 @@ export const eventAssignmentResponseSchema = z.strictObject({
   }),
   stock: z.strictObject({
     contributionId: z.uuid(),
+    // What the contribution has left now, in the event; an accepted proposal has already been taken from it.
+    remainingQuantity: quantitySchema,
     owner: organization,
     inventory: z.strictObject({ id: z.uuid(), name: z.string(), unit: z.string(), imageUrl: z.string().nullable() }),
   }),

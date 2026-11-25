@@ -14,6 +14,13 @@ import {
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
+/**
+ * How many volunteers a portion may take. A people-based service portion (unit "person") is capped at its
+ * head count; every other portion is uncapped (2026-11-25).
+ */
+export const volunteerCapOf = (unit: string, acceptedQuantity: Prisma.Decimal): number | null =>
+  unit === 'person' ? acceptedQuantity.toNumber() : null;
+
 export const missionView = {
   id: true,
   status: true,
@@ -38,6 +45,7 @@ export const missionView = {
               id: true,
               title: true,
               eventId: true,
+              event: { select: { id: true, title: true } },
               submittedById: true,
               requestingOrganizationId: true,
               location: { select: { id: true, name: true, publicAddress: true } },
@@ -205,9 +213,8 @@ export class MissionRepository {
   }
 
   /**
-   * How many volunteers the mission may take. A people-based service portion (unit "person") is capped
-   * at its head count; every other portion is uncapped (2026-11-25). Read with the commitment locked,
-   * so two acceptances at once can't overfill it.
+   * How many volunteers the mission may take (see volunteerCapOf). Read with the commitment locked, so two
+   * acceptances at once can't overfill it.
    */
   async findVolunteerCapacity(missionId: string): Promise<{ commitmentId: string; cap: number | null; accepted: number } | null> {
     const mission = await this.txHost.tx.mission.findUnique({
@@ -217,7 +224,7 @@ export class MissionRepository {
     if (!mission) return null;
     const accepted = await this.txHost.tx.volunteerAssignment.count({ where: { missionId, status: VolunteerAssignmentStatus.ACCEPTED } });
     const { commitment } = mission;
-    return { commitmentId: commitment.id, cap: commitment.item.unit === 'person' ? commitment.acceptedQuantity.toNumber() : null, accepted };
+    return { commitmentId: commitment.id, cap: volunteerCapOf(commitment.item.unit, commitment.acceptedQuantity), accepted };
   }
 
   /** Is this account an accepted volunteer of the mission? Only they declare completion. */

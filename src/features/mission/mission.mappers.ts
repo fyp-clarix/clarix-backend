@@ -1,6 +1,6 @@
 import type { MediaUrl } from '../storage/storage.service.js';
 import type { MissionResponseDto, MissionViewerDto } from './dto/mission-response.dto.js';
-import type { MissionView } from './mission.repository.js';
+import { volunteerCapOf, type MissionView } from './mission.repository.js';
 
 const proofUrl = (missionId: string, proofId: string) => `/api/v1/missions/${missionId}/proofs/${proofId}`;
 
@@ -13,6 +13,7 @@ export function toMissionResponse(view: MissionView, media: MediaUrl, viewer: Mi
     id: view.id,
     status: view.status,
     eventId: request.eventId,
+    event: request.event,
     contributor: {
       id: org.id,
       name: org.name,
@@ -25,17 +26,18 @@ export function toMissionResponse(view: MissionView, media: MediaUrl, viewer: Mi
       cancelledAt: commitment.cancelledAt?.toISOString() ?? null,
       cancellationReason: commitment.cancellationReason,
     },
+    volunteerCap: volunteerCapOf(item.unit, commitment.acceptedQuantity),
     item: { id: item.id, description: item.description, unit: item.unit, category: item.category },
-      // Only what the DTO declares: the submitter and requesting organization ids stay internal.
-      request: { id: request.id, title: request.title, location: request.location },
-      volunteers: view.volunteerAssignments.map((v) => ({
-        id: v.id,
-        membershipId: v.membershipId,
-        displayName: v.membership.account.displayName,
-        avatarUrl: media(v.membership.account.avatarKey),
-        status: v.status,
-        offeredAt: v.offeredAt.toISOString(),
-        acceptedAt: v.acceptedAt?.toISOString() ?? null,
+    // Only what the DTO declares: the submitter and requesting organization ids stay internal.
+    request: { id: request.id, title: request.title, location: request.location },
+    volunteers: view.volunteerAssignments.map((v) => ({
+      id: v.id,
+      membershipId: v.membershipId,
+      displayName: v.membership.account.displayName,
+      avatarUrl: media(v.membership.account.avatarKey),
+      status: v.status,
+      offeredAt: v.offeredAt.toISOString(),
+      acceptedAt: v.acceptedAt?.toISOString() ?? null,
     })),
     completion: declaration
       ? {
