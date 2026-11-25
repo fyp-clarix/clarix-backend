@@ -27,7 +27,7 @@ import { loginResponseSchema, type LoginResponseDto } from './dto/login/login-re
 import { clearSessionCookie, setSessionCookie } from './session/session.cookie.js';
 import type { Response } from 'express';
 import { type ImageUrlResponseDto, imageUrlResponseSchema } from '../storage/dto/image-url-response.dto.js';
-import { ImageUpload, type UploadedImage, uploadedBytes } from '../storage/image-upload.decorator.js';
+import { ImageUpload, type UploadedImage, uploadedBytes } from '../storage/decorators/image-upload.decorator.js';
 import { MediaService } from '../storage/media/media.service.js';
 
 import { csrfResponseSchema, type CsrfResponseDto } from './dto/csrf-response.dto.js';

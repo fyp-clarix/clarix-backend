@@ -16,7 +16,7 @@ import { CurrentMembership } from '../membership/decorators/current-membership.d
 import type { ActiveMembership } from '../membership/membership.types.js';
 import { InventoryService } from './inventory.service.js';
 import { type ImageUrlResponseDto, imageUrlResponseSchema } from '../../storage/dto/image-url-response.dto.js';
-import { ImageUpload, type UploadedImage, uploadedBytes } from '../../storage/image-upload.decorator.js';
+import { ImageUpload, type UploadedImage, uploadedBytes } from '../../storage/decorators/image-upload.decorator.js';
 import { type ListInventoryQueryDto, listInventoryQuerySchema } from './dto/list-inventory/list-inventory.dto.js';
 import {
   type ListInventoryResponseDto,

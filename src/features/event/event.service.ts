@@ -32,7 +32,7 @@ export class EventService {
     private readonly membershipService: MembershipService,
     private readonly activityLogService: ActivityLogService,
     private readonly mediaService: MediaService,
-    private readonly storage: StorageService,
+    private readonly storageService: StorageService,
   ) {}
 
   // SYSTEM_ADMIN. A new event waits for its lead organization.
@@ -48,7 +48,7 @@ export class EventService {
       safeAfter: { status: 'AWAITING_LEAD' },
     });
 
-    return toEventResponse(event, this.storage.media);
+    return toEventResponse(event, this.storageService.media);
   }
 
   // SYSTEM_ADMIN: every event, newest first, with any lead invitation still waiting.
@@ -57,7 +57,7 @@ export class EventService {
     return {
       items: items.map(({ participations, ...event }) => {
         const lead = participations[0]?.organization;
-        return { ...toEventResponse(event, this.storage.media), pendingLead: lead ? { organizationId: lead.id, organizationName: lead.name } : null };
+        return { ...toEventResponse(event, this.storageService.media), pendingLead: lead ? { organizationId: lead.id, organizationName: lead.name } : null };
       }),
       total,
       limit: query.limit,
@@ -77,7 +77,7 @@ export class EventService {
 
     const event = await this.repository.findEventDetail(eventId);
     if (!event) throw new NotFoundException('Event not found');
-    return toEventDetailResponse(event, this.storage.media);
+    return toEventDetailResponse(event, this.storageService.media);
   }
 
   // SYSTEM_ADMIN, while the event waits for its lead. One pending lead invitation at a time
@@ -98,7 +98,7 @@ export class EventService {
       { eventId, organizationId, invitedById: actorId, role: ParticipationRole.LEAD },
       'This event already has a pending lead invitation',
     );
-    return toParticipationResponse(participation, this.storage.media);
+    return toParticipationResponse(participation, this.storageService.media);
   }
 
   // The lead organization acts through its role holders (2026-11-25 decision): any active
@@ -121,7 +121,7 @@ export class EventService {
       { eventId, organizationId, invitedById: actorId, role: ParticipationRole.PARTICIPANT },
       'This organization is already invited to or taking part in the event',
     );
-    return toParticipationResponse(participation, this.storage.media);
+    return toParticipationResponse(participation, this.storageService.media);
   }
 
   // SYSTEM_ADMIN. Features or unfeatures the event on the home page hero. Only a public event that is not
@@ -131,7 +131,7 @@ export class EventService {
     await this.repository.lockFeatured();
     const event = await this.repository.findEventById(eventId);
     if (!event) throw new NotFoundException('Event not found');
-    if ((event.featuredAt !== null) === featured) return toEventResponse(event, this.storage.media);
+    if ((event.featuredAt !== null) === featured) return toEventResponse(event, this.storageService.media);
 
     if (featured) {
       if (event.status === EventStatus.AWAITING_LEAD || event.status === EventStatus.CLOSED) {
@@ -144,7 +144,7 @@ export class EventService {
 
     const updated = await this.repository.setFeaturedAt(eventId, featured ? new Date() : null);
     await this.activityLogService.record({ action: 'EVENT_FEATURE_CHANGED', actorId, subjectType: 'Event', subjectId: eventId, safeAfter: { featured } });
-    return toEventResponse(updated, this.storage.media);
+    return toEventResponse(updated, this.storageService.media);
   }
 
   // SYSTEM_ADMIN. The event's cover picture; the change and its log row commit together.
