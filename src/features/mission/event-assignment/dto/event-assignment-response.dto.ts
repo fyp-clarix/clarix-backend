@@ -10,7 +10,8 @@ export const eventAssignmentResponseSchema = z.strictObject({
   id: z.uuid(),
   status: z.enum(EventAssignmentStatus),
   quantity: quantitySchema,
-  eventId: z.uuid(),
+  // The stock owner's list spans events, so each proposal names its event.
+  event: z.strictObject({ id: z.uuid(), title: z.string() }),
   item: z.strictObject({
     id: z.uuid(),
     description: z.string(),

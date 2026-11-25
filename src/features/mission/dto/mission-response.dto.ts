@@ -24,6 +24,17 @@ export const completionResponseSchema = z.strictObject({
   label: z.literal('contributor-submitted'),
 });
 
+// What the signed-in account may do with this mission, so the frontend shows only the controls that will
+// work. Convenience only: every route checks again.
+export const missionViewerSchema = z.strictObject({
+  canSeePhotos: z.boolean(),
+  canCancel: z.boolean(),
+  canOffer: z.boolean().meta({ description: 'May offer the mission to its own volunteers' }),
+  canComplete: z.boolean().meta({ description: 'An accepted volunteer of a mission in progress' }),
+  // The account's own open offer on this mission, to accept or decline it here.
+  myOffer: z.strictObject({ id: z.uuid(), status: z.enum(VolunteerAssignmentStatus) }).nullable(),
+});
+
 // One accepted portion: its commitment, mission, volunteers and outcome.
 export const missionResponseSchema = z.strictObject({
   id: z.uuid(),
@@ -52,6 +63,7 @@ export const missionResponseSchema = z.strictObject({
   completion: completionResponseSchema.nullable(),
   createdAt: z.iso.datetime(),
   completedAt: z.iso.datetime().nullable(),
+  viewer: missionViewerSchema,
 });
 
 export const listMissionsQuerySchema = z.strictObject({
@@ -68,8 +80,15 @@ export const listMissionsResponseSchema = z.strictObject({
   offset: z.number().int(),
 });
 
+// Every portion of one request, in any state, for its requester; not paginated (a request has few).
+export const requestMissionsResponseSchema = z.strictObject({
+  items: z.array(missionResponseSchema),
+});
+
 export type VolunteerResponseDto = z.output<typeof volunteerResponseSchema>;
 export type CompletionResponseDto = z.output<typeof completionResponseSchema>;
 export type MissionResponseDto = z.output<typeof missionResponseSchema>;
 export type ListMissionsQueryDto = z.output<typeof listMissionsQuerySchema>;
 export type ListMissionsResponseDto = z.output<typeof listMissionsResponseSchema>;
+export type MissionViewerDto = z.output<typeof missionViewerSchema>;
+export type RequestMissionsResponseDto = z.output<typeof requestMissionsResponseSchema>;

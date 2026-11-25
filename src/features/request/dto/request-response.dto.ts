@@ -22,6 +22,14 @@ export const itemProgressSchema = z.strictObject({
   availableQuantity: amount,
 });
 
+// Completed portions and their photos, as counts only: the photos themselves go to the requester, the
+// contributor and its volunteers through /missions. Labelled contributor-submitted, never independently verified.
+export const itemProofSchema = z.strictObject({
+  completedPortions: z.number().int(),
+  photoCount: z.number().int(),
+  label: z.literal('contributor-submitted'),
+});
+
 export const requestItemResponseSchema = z.strictObject({
   id: z.uuid(),
   type: z.enum(ItemType),
@@ -34,6 +42,7 @@ export const requestItemResponseSchema = z.strictObject({
   // and the target may only go up.
   hasContribution: z.boolean(),
   progress: itemProgressSchema,
+  proof: itemProofSchema,
 });
 
 // Who asks. A member request never names the member publicly; an organization request names the organization.

@@ -5,10 +5,12 @@ import { EventAssignmentController } from './event-assignment/event-assignment.c
 import { EventAssignmentRepository } from './event-assignment/event-assignment.repository.js';
 import { EventAssignmentService } from './event-assignment/event-assignment.service.js';
 import { OwnerEventAssignmentController } from './event-assignment/owner-event-assignment.controller.js';
+import { EventMissionController } from './event-mission.controller.js';
 import { MissionController } from './mission.controller.js';
 import { MissionRepository } from './mission.repository.js';
 import { MissionService } from './mission.service.js';
 import { OrganizationMissionController } from './organization-mission.controller.js';
+import { RequestMissionController } from './request-mission.controller.js';
 import { VolunteerAssignmentController } from './volunteer-assignment/volunteer-assignment.controller.js';
 import { VolunteerAssignmentService } from './volunteer-assignment/volunteer-assignment.service.js';
 
@@ -19,6 +21,8 @@ import { VolunteerAssignmentService } from './volunteer-assignment/volunteer-ass
     OwnerEventAssignmentController,
     MissionController,
     OrganizationMissionController,
+    EventMissionController,
+    RequestMissionController,
     VolunteerAssignmentController,
   ],
   providers: [EventAssignmentService, EventAssignmentRepository, MissionService, VolunteerAssignmentService, MissionRepository],

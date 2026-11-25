@@ -61,6 +61,9 @@ export type ItemProgress = {
   completed: Prisma.Decimal;
   committed: Prisma.Decimal;
   hasContribution: boolean;
+  // Completed portions with their proof photos.
+  completedPortions: number;
+  photoCount: number;
 };
 
 type Page = { limit: number; offset: number };
@@ -209,10 +212,12 @@ export class RequestRepository {
    * donation counts as a contribution, which locks the item's terms.
    */
   async findProgress(itemIds: string[]): Promise<Map<string, ItemProgress>> {
-    const progress = new Map<string, ItemProgress>(itemIds.map((id) => [id, { completed: ZERO, committed: ZERO, hasContribution: false }]));
+    const progress = new Map<string, ItemProgress>(
+      itemIds.map((id) => [id, { completed: ZERO, committed: ZERO, hasContribution: false, completedPortions: 0, photoCount: 0 }]),
+    );
     if (itemIds.length === 0) return progress;
 
-    const [commitments, donations] = await Promise.all([
+    const [commitments, donations, declarations] = await Promise.all([
       this.txHost.tx.commitment.groupBy({
         by: ['itemId', 'status'],
         where: { itemId: { in: itemIds } },
@@ -223,6 +228,10 @@ export class RequestRepository {
         where: { itemId: { in: itemIds }, status: { in: [SettlementStatus.PENDING, SettlementStatus.CONFIRMED] } },
         _sum: { tokenAmount: true },
       }),
+      this.txHost.tx.completionDeclaration.findMany({
+        where: { commitment: { itemId: { in: itemIds }, status: CommitmentStatus.COMPLETED } },
+        select: { commitment: { select: { itemId: true } }, _count: { select: { proofs: true } } },
+      }),
     ]);
 
     for (const row of commitments) {
@@ -231,6 +240,11 @@ export class RequestRepository {
       const accepted = row._sum.acceptedQuantity ?? ZERO;
       if (row.status === CommitmentStatus.COMPLETED) item.completed = item.completed.plus(accepted);
       if (row.status === CommitmentStatus.ACTIVE) item.committed = item.committed.plus(accepted.minus(row._sum.cancelledQuantity ?? ZERO));
+    }
+    for (const row of declarations) {
+      const item = progress.get(row.commitment.itemId)!;
+      item.completedPortions += 1;
+      item.photoCount += row._count.proofs;
     }
     for (const row of donations) {
       const item = progress.get(row.itemId)!;

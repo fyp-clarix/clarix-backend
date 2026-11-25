@@ -47,7 +47,7 @@ export class OrganizationMissionController {
     @CurrentMembership() actor: ActiveMembership,
     @Query({ schema: listMissionsQuerySchema }) query: ListMissionsQueryDto,
   ): Promise<ListMissionsResponseDto> {
-    return this.missionService.listForOrganization(actor.organizationId, query);
+    return this.missionService.listForOrganization(actor, query);
   }
 
   @Post(':missionId/volunteers')

@@ -5,10 +5,9 @@ import { MembershipStatus, MissionStatus, VolunteerAssignmentStatus } from '../.
 import { ActivityLogService } from '../../activity-log/activity-log.service.js';
 import type { AuthenticatedSession } from '../../auth/session/session.types.js';
 import type { ActiveMembership } from '../../organization/membership/membership.types.js';
-import { StorageService } from '../../storage/storage.service.js';
 import type { MissionResponseDto } from '../dto/mission-response.dto.js';
-import { toMissionResponse } from '../mission.mappers.js';
 import { MissionRepository } from '../mission.repository.js';
+import { MissionService } from '../mission.service.js';
 import type {
   ListMyVolunteerAssignmentsQueryDto,
   ListMyVolunteerAssignmentsResponseDto,
@@ -25,7 +24,7 @@ const FULL = 'This mission already has all the volunteers it needs';
 export class VolunteerAssignmentService {
   constructor(
     private readonly repository: MissionRepository,
-    private readonly storageService: StorageService,
+    private readonly missionService: MissionService,
     private readonly activityLogService: ActivityLogService,
   ) {}
 
@@ -64,9 +63,7 @@ export class VolunteerAssignmentService {
       safeAfter: { missionId, membershipId: dto.membershipId, status: 'OFFERED' },
     });
 
-    const updated = await this.repository.findMission(missionId);
-    if (!updated) throw new NotFoundException('Mission not found');
-    return toMissionResponse(updated, this.storageService.media, true);
+    return this.missionService.getMissionAs(MissionService.viewerOf(actor), missionId);
   }
 
   /** The signed-in volunteer's own offers and missions; without a status, the open ones. */

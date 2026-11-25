@@ -115,27 +115,40 @@ export class MissionRepository {
     return this.txHost.tx.mission.findUnique({ where: { id }, select: missionView });
   }
 
-  async findManyForOrganization(organizationId: string, statuses: MissionStatus[], page: Page): Promise<{ items: MissionView[]; total: number }> {
-    const where = { status: { in: statuses }, commitment: { contributorOrganizationId: organizationId } } satisfies Prisma.MissionWhereInput;
-    const [items, total] = await Promise.all([
-      this.txHost.tx.mission.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: page.limit, skip: page.offset, select: missionView }),
-      this.txHost.tx.mission.count({ where }),
-    ]);
-    return { items, total };
+  /** The contributing organization's missions, newest first. */
+  findManyForOrganization(organizationId: string, statuses: MissionStatus[], page: Page): Promise<{ items: MissionView[]; total: number }> {
+    return this.findMany({ status: { in: statuses }, commitment: { contributorOrganizationId: organizationId } }, page);
   }
 
-  /** The event's active lead organization: its members see the event's missions, and its lead coordinators may cancel one. */
-  async findEventLeadOrganizationId(eventId: string): Promise<string | null> {
-    const lead = await this.txHost.tx.eventParticipation.findFirst({
-      where: { eventId, role: ParticipationRole.LEAD, status: ParticipationStatus.ACTIVE },
-      select: { organizationId: true },
+  /** Every portion in one event, for its lead organization, newest first. */
+  findManyForEvent(eventId: string, statuses: MissionStatus[], page: Page): Promise<{ items: MissionView[]; total: number }> {
+    return this.findMany({ status: { in: statuses }, commitment: { item: { request: { eventId } } } }, page);
+  }
+
+  /** Every portion of one request, in any state, oldest first, for its requester to follow. */
+  findManyForRequest(requestId: string): Promise<MissionView[]> {
+    return this.txHost.tx.mission.findMany({
+      where: { commitment: { item: { requestId } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      select: missionView,
     });
-    return lead?.organizationId ?? null;
   }
 
-  /** Every mission of one request item, for the request's progress. */
-  findManyForItem(itemId: string): Promise<MissionView[]> {
-    return this.txHost.tx.mission.findMany({ where: { commitment: { itemId } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: missionView });
+  /** Who asked: what the request's viewer check needs. */
+  findRequestOwner(requestId: string): Promise<{ submittedById: string; requestingOrganizationId: string | null } | null> {
+    return this.txHost.tx.aidRequest.findUnique({ where: { id: requestId }, select: { submittedById: true, requestingOrganizationId: true } });
+  }
+
+  /**
+   * The event and its active lead organization (null while it has none): the lead's members see the event's
+   * missions, and its lead coordinators may cancel one. Null when the event doesn't exist.
+   */
+  async findEventLead(eventId: string): Promise<{ leadOrganizationId: string | null } | null> {
+    const event = await this.txHost.tx.event.findUnique({
+      where: { id: eventId },
+      select: { participations: { where: { role: ParticipationRole.LEAD, status: ParticipationStatus.ACTIVE }, select: { organizationId: true } } },
+    });
+    return event && { leadOrganizationId: event.participations[0]?.organizationId ?? null };
   }
 
   // Locks the commitment row: completion and cancellation both take it first, so the first one wins.
@@ -338,6 +351,14 @@ export class MissionRepository {
       select: { membership: { select: { accountId: true } } },
     });
     return rows.map((row) => row.membership.accountId);
+  }
+
+  private async findMany(where: Prisma.MissionWhereInput, page: Page): Promise<{ items: MissionView[]; total: number }> {
+    const [items, total] = await Promise.all([
+      this.txHost.tx.mission.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: page.limit, skip: page.offset, select: missionView }),
+      this.txHost.tx.mission.count({ where }),
+    ]);
+    return { items, total };
   }
 
   /** Whether a member already has an open offer on the mission (to explain a refused offer). */

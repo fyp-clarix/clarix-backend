@@ -1,10 +1,10 @@
 import type { MediaUrl } from '../storage/storage.service.js';
-import type { MissionResponseDto } from './dto/mission-response.dto.js';
+import type { MissionResponseDto, MissionViewerDto } from './dto/mission-response.dto.js';
 import type { MissionView } from './mission.repository.js';
 
 const proofUrl = (missionId: string, proofId: string) => `/api/v1/missions/${missionId}/proofs/${proofId}`;
 
-export function toMissionResponse(view: MissionView, media: MediaUrl, canSeePhotos: boolean): MissionResponseDto {
+export function toMissionResponse(view: MissionView, media: MediaUrl, viewer: MissionViewerDto): MissionResponseDto {
   const { commitment } = view;
   const { item, contributorOrganization: org, declaration } = commitment;
   const { request } = item;
@@ -42,11 +42,12 @@ export function toMissionResponse(view: MissionView, media: MediaUrl, canSeePhot
           submittedAt: declaration.submittedAt.toISOString(),
           claimedQuantity: declaration.claimedQuantity.toString(),
           photoCount: declaration.proofs.length,
-          photos: canSeePhotos ? declaration.proofs.map((p) => ({ id: p.id, url: proofUrl(view.id, p.id) })) : [],
+          photos: viewer.canSeePhotos ? declaration.proofs.map((p) => ({ id: p.id, url: proofUrl(view.id, p.id) })) : [],
           label: 'contributor-submitted' as const,
         }
       : null,
     createdAt: view.createdAt.toISOString(),
     completedAt: commitment.completedAt?.toISOString() ?? null,
+    viewer,
   };
 }

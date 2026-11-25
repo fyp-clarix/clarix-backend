@@ -13,8 +13,8 @@ export function toEventAssignmentResponse(view: EventAssignmentView, media: Medi
     id: view.id,
     status: view.status,
     quantity: view.quantity.toString(),
-    eventId: item.request.eventId,
-    // Only what the DTO declares: the request's eventId moves to the top level.
+    // Only what the DTO declares: the request's event moves to the top level.
+    event: item.request.event,
     item: {
       id: item.id,
       description: item.description,

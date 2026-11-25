@@ -24,7 +24,7 @@ export const eventAssignmentView = {
       description: true,
       unit: true,
       category: { select: { id: true, code: true, name: true } },
-      request: { select: { id: true, title: true, eventId: true } },
+      request: { select: { id: true, title: true, eventId: true, event: { select: { id: true, title: true } } } },
     },
   },
   stockContribution: {
