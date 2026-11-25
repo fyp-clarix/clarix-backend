@@ -11,7 +11,7 @@ import {
 } from '../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 
-export const assignmentView = {
+export const eventAssignmentView = {
   id: true,
   status: true,
   quantity: true,
@@ -36,7 +36,7 @@ export const assignmentView = {
   },
 } satisfies Prisma.EventAssignmentSelect;
 
-export type AssignmentView = Prisma.EventAssignmentGetPayload<{ select: typeof assignmentView }>;
+export type EventAssignmentView = Prisma.EventAssignmentGetPayload<{ select: typeof eventAssignmentView }>;
 
 // What a proposal is checked against: the stock's event, owner, category, unit and what is left.
 export type ContributionForProposal = {
@@ -65,7 +65,7 @@ export type ItemForProposal = {
 type Page = { limit: number; offset: number };
 
 @Injectable()
-export class AssignmentRepository {
+export class EventAssignmentRepository {
   constructor(private readonly txHost: TransactionHost<TransactionalAdapterPrisma<PrismaService>>) {}
 
   // ── Lookups for the checks ──
@@ -150,12 +150,12 @@ export class AssignmentRepository {
 
   // ── Assignments ──
 
-  createAssignment(data: { stockContributionId: string; itemId: string; proposedById: string; quantity: string }): Promise<AssignmentView> {
-    return this.txHost.tx.eventAssignment.create({ data, select: assignmentView });
+  createAssignment(data: { stockContributionId: string; itemId: string; proposedById: string; quantity: string }): Promise<EventAssignmentView> {
+    return this.txHost.tx.eventAssignment.create({ data, select: eventAssignmentView });
   }
 
-  findAssignment(id: string): Promise<AssignmentView | null> {
-    return this.txHost.tx.eventAssignment.findUnique({ where: { id }, select: assignmentView });
+  findAssignment(id: string): Promise<EventAssignmentView | null> {
+    return this.txHost.tx.eventAssignment.findUnique({ where: { id }, select: eventAssignmentView });
   }
 
   /** The raw fields accept needs, with the stock owner for the permission check. */
@@ -173,12 +173,12 @@ export class AssignmentRepository {
     });
   }
 
-  async findManyForEvent(eventId: string, statuses: EventAssignmentStatus[], page: Page): Promise<{ items: AssignmentView[]; total: number }> {
+  async findManyForEvent(eventId: string, statuses: EventAssignmentStatus[], page: Page): Promise<{ items: EventAssignmentView[]; total: number }> {
     return this.findMany({ status: { in: statuses }, item: { request: { eventId } } }, page);
   }
 
   /** Proposals for the organization's own declared stock. */
-  async findManyForOwner(organizationId: string, statuses: EventAssignmentStatus[], page: Page): Promise<{ items: AssignmentView[]; total: number }> {
+  async findManyForOwner(organizationId: string, statuses: EventAssignmentStatus[], page: Page): Promise<{ items: EventAssignmentView[]; total: number }> {
     return this.findMany({ status: { in: statuses }, stockContribution: { participation: { organizationId } } }, page);
   }
 
@@ -235,9 +235,9 @@ export class AssignmentRepository {
     return { commitmentId: commitment.id, missionId: mission.id };
   }
 
-  private async findMany(where: Prisma.EventAssignmentWhereInput, page: Page): Promise<{ items: AssignmentView[]; total: number }> {
+  private async findMany(where: Prisma.EventAssignmentWhereInput, page: Page): Promise<{ items: EventAssignmentView[]; total: number }> {
     const [items, total] = await Promise.all([
-      this.txHost.tx.eventAssignment.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: page.limit, skip: page.offset, select: assignmentView }),
+      this.txHost.tx.eventAssignment.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: page.limit, skip: page.offset, select: eventAssignmentView }),
       this.txHost.tx.eventAssignment.count({ where }),
     ]);
     return { items, total };

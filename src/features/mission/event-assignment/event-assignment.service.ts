@@ -6,37 +6,33 @@ import {
   EventAssignmentStatus,
   EventStatus,
   ItemType,
-  MembershipRole,
   ParticipationStatus,
   RequestItemStatus,
   StockContributionStatus,
 } from '../../../generated/prisma/enums.js';
 import { ActivityLogService } from '../../activity-log/activity-log.service.js';
-import type { AuthenticatedSession } from '../../auth/session/session.types.js';
-import { MembershipService } from '../../organization/membership/membership.service.js';
 import type { ActiveMembership } from '../../organization/membership/membership.types.js';
 import { StorageService } from '../../storage/storage.service.js';
-import type { AssignmentResponseDto, ListAssignmentsQueryDto, ListAssignmentsResponseDto } from '../dto/assignment-response.dto.js';
-import type { ProposeAssignmentDto } from '../dto/propose-assignment.dto.js';
-import { toAssignmentResponse } from './assignment.mappers.js';
-import { AssignmentRepository, type AssignmentView } from './assignment.repository.js';
+import type { EventAssignmentResponseDto, ListEventAssignmentsQueryDto, ListEventAssignmentsResponseDto } from './dto/event-assignment-response.dto.js';
+import type { ProposeEventAssignmentDto } from './dto/propose-event-assignment.dto.js';
+import { toEventAssignmentResponse } from './event-assignment.mappers.js';
+import { EventAssignmentRepository, type EventAssignmentView } from './event-assignment.repository.js';
 
 @Injectable()
-export class AssignmentService {
+export class EventAssignmentService {
   constructor(
-    private readonly repository: AssignmentRepository,
-    private readonly membershipService: MembershipService,
+    private readonly repository: EventAssignmentRepository,
     private readonly activityLogService: ActivityLogService,
     private readonly storageService: StorageService,
   ) {}
 
   /**
-   * The lead organization, through any of its LEAD_COORDINATORs, proposes part of one organization's
+   * The lead organization, through any of its LEAD_COORDINATORs (checked by @OrgRoles), proposes part of one organization's
    * declared stock for one request item. Nothing is reserved yet: accept re-checks the quantities.
    */
   @Transactional()
-  async propose(auth: AuthenticatedSession, eventId: string, dto: ProposeAssignmentDto): Promise<AssignmentResponseDto> {
-    await this.requireLeadCoordinator(auth, eventId);
+  async propose(actor: ActiveMembership, eventId: string, dto: ProposeEventAssignmentDto): Promise<EventAssignmentResponseDto> {
+    await this.requireActiveLead(actor, eventId);
 
     const contribution = await this.repository.findContribution(dto.stockContributionId);
     if (!contribution || contribution.eventId !== eventId) throw new BadRequestException('Stock not found in this event');
@@ -61,32 +57,32 @@ export class AssignmentService {
     const assignment = await this.repository.createAssignment({
       stockContributionId: contribution.id,
       itemId: item.id,
-      proposedById: auth.accountId,
+      proposedById: actor.accountId,
       quantity: dto.quantity,
     });
 
     await this.activityLogService.record({
       action: 'ASSIGNMENT_PROPOSED',
-      actorId: auth.accountId,
+      actorId: actor.accountId,
       subjectType: 'EventAssignment',
       subjectId: assignment.id,
       safeAfter: { stockContributionId: contribution.id, itemId: item.id, quantity: dto.quantity, status: 'PROPOSED' },
     });
 
-    return toAssignmentResponse(assignment, this.storageService.media);
+    return toEventAssignmentResponse(assignment, this.storageService.media);
   }
 
   /** The lead takes back a proposal the owner hasn't decided yet. */
   @Transactional()
-  async withdraw(auth: AuthenticatedSession, eventId: string, assignmentId: string): Promise<AssignmentResponseDto> {
-    await this.requireLeadCoordinator(auth, eventId);
+  async withdraw(actor: ActiveMembership, eventId: string, assignmentId: string): Promise<EventAssignmentResponseDto> {
+    await this.requireActiveLead(actor, eventId);
     const assignment = await this.repository.findAssignment(assignmentId);
     if (!assignment || assignment.item.request.eventId !== eventId) throw new NotFoundException('Assignment not found');
     if (!(await this.repository.withdrawIfProposed(assignmentId))) throw new ConflictException('This proposal was already decided or withdrawn');
 
     await this.activityLogService.record({
       action: 'ASSIGNMENT_WITHDRAWN',
-      actorId: auth.accountId,
+      actorId: actor.accountId,
       subjectType: 'EventAssignment',
       subjectId: assignmentId,
       safeBefore: { status: 'PROPOSED' },
@@ -96,22 +92,16 @@ export class AssignmentService {
     return this.view(assignmentId);
   }
 
-  // The system admin and active members of the event's lead organization. Anyone else gets 404,
-  // as with the event detail, so the response doesn't reveal that the event exists.
-  async listForEvent(auth: AuthenticatedSession, eventId: string, query: ListAssignmentsQueryDto): Promise<ListAssignmentsResponseDto> {
-    const event = await this.repository.findEventLead(eventId);
-    if (!event) throw new NotFoundException('Event not found');
-    if (auth.platformRole !== 'SYSTEM_ADMIN') {
-      const membership = await this.membershipService.findActiveByAccountId(auth.accountId);
-      if (!event.leadOrganizationId || membership?.organizationId !== event.leadOrganizationId) throw new NotFoundException('Event not found');
-    }
+  /** Every proposal the lead organization made in the event; any of its active members may look. */
+  async listForEvent(actor: ActiveMembership, eventId: string, query: ListEventAssignmentsQueryDto): Promise<ListEventAssignmentsResponseDto> {
+    await this.requireLead(actor, eventId);
 
     const { items, total } = await this.repository.findManyForEvent(eventId, [query.status ?? EventAssignmentStatus.PROPOSED], query);
     return this.page(items, total, query);
   }
 
   /** Proposals for the organization's own stock; @OrgRoles has already checked the caller belongs to it. */
-  async listForOwner(organizationId: string, query: ListAssignmentsQueryDto): Promise<ListAssignmentsResponseDto> {
+  async listForOwner(organizationId: string, query: ListEventAssignmentsQueryDto): Promise<ListEventAssignmentsResponseDto> {
     const { items, total } = await this.repository.findManyForOwner(organizationId, [query.status ?? EventAssignmentStatus.PROPOSED], query);
     return this.page(items, total, query);
   }
@@ -122,7 +112,7 @@ export class AssignmentService {
    * re-checks both, so two acceptances can never take more than the item needs or the stock has.
    */
   @Transactional()
-  async accept(actor: ActiveMembership, assignmentId: string): Promise<AssignmentResponseDto> {
+  async accept(actor: ActiveMembership, assignmentId: string): Promise<EventAssignmentResponseDto> {
     const assignment = await this.findOwnProposal(actor, assignmentId);
 
     const event = await this.repository.findEventLead(assignment.stockContribution.participation.eventId);
@@ -167,7 +157,7 @@ export class AssignmentService {
 
   /** The stock owner declines; the stock stays declared to the event. */
   @Transactional()
-  async reject(actor: ActiveMembership, assignmentId: string): Promise<AssignmentResponseDto> {
+  async reject(actor: ActiveMembership, assignmentId: string): Promise<EventAssignmentResponseDto> {
     await this.findOwnProposal(actor, assignmentId);
     if (!(await this.repository.rejectIfProposed(assignmentId, actor.accountId))) throw new ConflictException('This proposal was already decided or withdrawn');
 
@@ -184,19 +174,20 @@ export class AssignmentService {
   }
 
   /**
-   * The lead organization acts through its role holders (2026-11-25): any active LEAD_COORDINATOR of it
-   * may propose or withdraw, while the event is active.
+   * The lead organization acts through its role holders (2026-11-25): @OrgRoles has checked the role,
+   * so this only checks that the caller's organization is the one leading the event.
    */
-  private async requireLeadCoordinator(auth: AuthenticatedSession, eventId: string): Promise<void> {
+  private async requireLead(actor: ActiveMembership, eventId: string) {
     const event = await this.repository.findEventLead(eventId);
     if (!event) throw new NotFoundException('Event not found');
-    if (event.status !== EventStatus.ACTIVE) throw new ConflictException('This event is not active');
-    if (!event.leadOrganizationId) throw new ConflictException('This event has no lead organization yet');
+    if (event.leadOrganizationId !== actor.organizationId) throw new ForbiddenException("Only the event's lead organization can do this");
+    return event;
+  }
 
-    const membership = await this.membershipService.findActiveByAccountId(auth.accountId);
-    if (membership?.organizationId !== event.leadOrganizationId || membership.role !== MembershipRole.LEAD_COORDINATOR) {
-      throw new ForbiddenException("Only a lead coordinator of the event's lead organization can do this");
-    }
+  /** As requireLead, and the event must still be active: proposals change nothing once it is over. */
+  private async requireActiveLead(actor: ActiveMembership, eventId: string): Promise<void> {
+    const event = await this.requireLead(actor, eventId);
+    if (event.status !== EventStatus.ACTIVE) throw new ConflictException('This event is not active');
   }
 
   // A proposal for another organization's stock is 404, so its existence isn't revealed.
@@ -209,13 +200,13 @@ export class AssignmentService {
     return assignment;
   }
 
-  private async view(assignmentId: string): Promise<AssignmentResponseDto> {
+  private async view(assignmentId: string): Promise<EventAssignmentResponseDto> {
     const assignment = await this.repository.findAssignment(assignmentId);
     if (!assignment) throw new NotFoundException('Assignment not found');
-    return toAssignmentResponse(assignment, this.storageService.media);
+    return toEventAssignmentResponse(assignment, this.storageService.media);
   }
 
-  private page(items: AssignmentView[], total: number, query: ListAssignmentsQueryDto): ListAssignmentsResponseDto {
-    return { items: items.map((v) => toAssignmentResponse(v, this.storageService.media)), total, limit: query.limit, offset: query.offset };
+  private page(items: EventAssignmentView[], total: number, query: ListEventAssignmentsQueryDto): ListEventAssignmentsResponseDto {
+    return { items: items.map((v) => toEventAssignmentResponse(v, this.storageService.media)), total, limit: query.limit, offset: query.offset };
   }
 }

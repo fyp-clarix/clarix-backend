@@ -1,10 +1,10 @@
 import type { MediaUrl } from '../../storage/storage.service.js';
-import type { AssignmentResponseDto } from '../dto/assignment-response.dto.js';
-import type { AssignmentView } from './assignment.repository.js';
+import type { EventAssignmentResponseDto } from './dto/event-assignment-response.dto.js';
+import type { EventAssignmentView } from './event-assignment.repository.js';
 
 // Prisma returns Decimals, Dates and media keys; the API sends exact decimal strings, ISO dates and URLs.
 // Decisions are the organizations' (2026-11-25), so the stock owner is named, never the person who decided.
-export function toAssignmentResponse(view: AssignmentView, media: MediaUrl): AssignmentResponseDto {
+export function toEventAssignmentResponse(view: EventAssignmentView, media: MediaUrl): EventAssignmentResponseDto {
   const { item, stockContribution } = view;
   const owner = stockContribution.participation.organization;
   const { inventory } = stockContribution;
