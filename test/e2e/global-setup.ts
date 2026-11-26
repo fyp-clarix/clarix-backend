@@ -92,6 +92,9 @@ export default async function setup(project: TestProject) {
     // Uploads go to a throwaway folder, never to Supabase.
     STORAGE_DRIVER: 'local',
     STORAGE_LOCAL_DIR: mkdtempSync(join(tmpdir(), 'clarix-e2e-storage-')),
+    // Token transfers and Transak are answered in-process, never by Sepolia or Transak.
+    CHAIN_DRIVER: 'fake',
+    TRANSAK_DRIVER: 'fake',
   });
 
   return teardown;

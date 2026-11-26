@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 const S3_KEYS = ['S3_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'MEDIA_PUBLIC_BASE_URL'] as const;
+const SEPOLIA_KEYS = ['SEPOLIA_RPC_URL', 'GAS_WALLET_PRIVATE_KEY'] as const;
+const TRANSAK_KEYS = ['TRANSAK_API_KEY', 'TRANSAK_API_SECRET'] as const;
 
 export const envSchema = z.object({
   NODE_ENV: z
@@ -46,11 +48,46 @@ export const envSchema = z.object({
   PROOF_BUCKET: z.string().min(1).default('proofs'),
   // Where the public bucket's objects are served from, e.g. https://<project>.supabase.co/storage/v1/object/public/media
   MEDIA_PUBLIC_BASE_URL: z.url().optional(),
+
+  // Token transfers. "fake" keeps balances in memory (development without keys; e2e tests always use it).
+  // "sepolia" signs real transactions on the Sepolia testnet; mainnet is never configured.
+  CHAIN_DRIVER: z.enum(['fake', 'sepolia']).default('fake'),
+  // Includes the provider's key (Alchemy or Infura): a secret.
+  SEPOLIA_RPC_URL: z.url().optional(),
+  // The platform's own wallet that pays Sepolia gas for custodied wallets. Test ETH only, never donations.
+  GAS_WALLET_PRIVATE_KEY: z
+    .string()
+    .regex(/^(0x)?[0-9a-fA-F]{64}$/, { message: 'GAS_WALLET_PRIVATE_KEY must be a 32-byte hex key' })
+    // Dashboards and tools differ on the prefix; ethers is given it either way.
+    .transform((key) => (key.startsWith('0x') ? key : `0x${key}`))
+    .optional(),
+  // Transak's staging test token (TRNSK) on Sepolia; its decimals are read from the contract.
+  TRNSK_TOKEN_ADDRESS: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{40}$/)
+    .default('0x0c86a754a29714c4fe9c6f1359fa7099ed174c0b'),
+  // How long a donate request waits for its receipt; a transfer still pending is left to the sweep.
+  DONATION_RECEIPT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60_000),
+  // How often pending donations and provider orders are checked again.
+  PENDING_SWEEP_INTERVAL_MS: z.coerce.number().int().min(5000).default(60_000),
+
+  // On-ramp and off-ramp. "fake" answers in-process (development without keys; e2e tests always use it).
+  // "transak" calls Transak's staging API. Production is refused: the project moves no real money.
+  TRANSAK_DRIVER: z.enum(['fake', 'transak']).default('fake'),
+  TRANSAK_ENV: z.literal('STAGING', { message: 'Only Transak STAGING is allowed' }).default('STAGING'),
+  TRANSAK_API_KEY: z.string().trim().min(1).optional(),
+  TRANSAK_API_SECRET: z.string().trim().min(1).optional(),
+  // MYR first; switch to another staging currency, labelled as such, if staging refuses MYR.
+  TRANSAK_FIAT_CURRENCY: z.string().regex(/^[A-Z]{3}$/).default('MYR'),
 }).superRefine((env, ctx) => {
-  if (env.STORAGE_DRIVER !== 's3') return;
-  for (const key of S3_KEYS) {
-    if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required when STORAGE_DRIVER=s3` });
-  }
+  const requireAll = (keys: readonly (keyof typeof env)[], when: string) => {
+    for (const key of keys) {
+      if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} is required when ${when}` });
+    }
+  };
+  if (env.STORAGE_DRIVER === 's3') requireAll(S3_KEYS, 'STORAGE_DRIVER=s3');
+  if (env.CHAIN_DRIVER === 'sepolia') requireAll(SEPOLIA_KEYS, 'CHAIN_DRIVER=sepolia');
+  if (env.TRANSAK_DRIVER === 'transak') requireAll(TRANSAK_KEYS, 'TRANSAK_DRIVER=transak');
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -8,7 +8,6 @@ export const walletView = {
   id: true,
   accountId: true,
   organizationId: true,
-  controllerAccountId: true,
   address: true,
   network: true,
   createdAt: true,

@@ -226,7 +226,6 @@ model Account {
 
   sessions                 AuthSession[]
   personalWallet           Wallet?                  @relation("PersonalWallet")
-  controlledOrgWallets     Wallet[]                 @relation("OrgWalletController")
   appliedOrganizations     Organization[]           @relation("OrganizationApplicant")
   memberships              OrganizationMembership[]
   submittedRequests        AidRequest[]             @relation("RequestSubmitter")
@@ -262,14 +261,14 @@ model AuthSession {
   @@index([accountId])
 }
 
-/// S0 (personal), S1 (organization). Exactly one of accountId / organizationId
-/// is set (CHECK). `address` is lower-case 0x-hex. `encryptedPrivateKey` is
+/// S0 (personal), S6 (organization, created with it). Exactly one of accountId / organizationId
+/// is set (CHECK). An organization wallet is authorized by the organization's active ORG_ADMINs and
+/// LEAD_COORDINATORs (service check, 2026-11-26). `address` is lower-case 0x-hex. `encryptedPrivateKey` is
 /// AES-256-GCM nonce(12) || ciphertext || tag(16) under master key `keyVersion`.
 model Wallet {
   id                  String       @id @default(uuid(7)) @db.Uuid
   accountId           String?      @unique @db.Uuid
   organizationId      String?      @unique @db.Uuid
-  controllerAccountId String?      @db.Uuid
   address             String       @unique @db.VarChar(42)
   network             ChainNetwork @default(SEPOLIA)
   encryptedPrivateKey Bytes        @db.ByteA
@@ -278,14 +277,11 @@ model Wallet {
 
   account      Account?      @relation("PersonalWallet", fields: [accountId], references: [id], onDelete: Restrict)
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  controller   Account?      @relation("OrgWalletController", fields: [controllerAccountId], references: [id], onDelete: Restrict)
 
   fundedItems       RequestItem[]
   providerOrders    ProviderOrder[]
   sentTransfers     TokenTransfer[] @relation("TransferSender")
   receivedTransfers TokenTransfer[] @relation("TransferRecipient")
-
-  @@index([controllerAccountId])
 }
 
 /// S1. Current review state lives here; history lives in ActivityLog.
@@ -710,8 +706,15 @@ model ProviderOrder {
   provider         String               @db.VarChar(50)
   externalOrderRef String?              @unique @db.VarChar(200)
   status           ProviderOrderStatus  @default(PENDING)
-  myrAmount        Decimal              @db.Decimal(12, 2)
+  /// What the user pays (on-ramp) or is paid (off-ramp), in fiatCurrency: MYR unless staging refuses it.
+  fiatAmount       Decimal              @db.Decimal(12, 2)
+  fiatCurrency     String               @default("MYR") @db.Char(3)
   tokenAmount      Decimal?             @db.Decimal(38, 18)
+  /// The provider's own status, kept as reported (e.g. AWAITING_PAYMENT_FROM_USER); status is ours.
+  providerStatus   String?              @db.VarChar(50)
+  /// Off-ramp only: Transak's deposit address and our TRNSK transfer to it, sent once per order.
+  depositAddress   String?              @db.VarChar(42)
+  depositTxHash    String?              @unique @db.Char(66)
   createdAt        DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime             @updatedAt @db.Timestamptz(3)
 

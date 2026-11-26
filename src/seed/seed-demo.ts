@@ -107,7 +107,8 @@ async function main() {
     for (const person of Object.keys(PEOPLE) as Person[]) {
       prepared.push({ person, passwordHash: await passwords.hash(password.data), wallet: walletData() });
     }
-    const orgWallets = { lead: walletData(), partner: walletData() };
+    // Every organization gets its wallet when it is created, pending and rejected ones included (2026-11-26).
+    const orgWallets = { lead: walletData(), partner: walletData(), pending: walletData(), refused: walletData() };
 
     await prisma.$transaction((tx) => seed(tx, prepared, orgWallets), { maxWait: 20_000, timeout: 180_000 });
 
@@ -120,7 +121,7 @@ async function main() {
 
 type WalletRow = { address: string; keyVersion: number; encryptedPrivateKey: Buffer<ArrayBuffer> };
 
-async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wallet: WalletRow }[], orgWallets: { lead: WalletRow; partner: WalletRow }) {
+async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wallet: WalletRow }[], orgWallets: Record<'lead' | 'partner' | 'pending' | 'refused', WalletRow>) {
   const log = (input: RecordActivityLogInput, occurredAt: Date) =>
     tx.activityLog.create({ data: { ...recordActivityLogSchema.parse(input), occurredAt } });
 
@@ -167,7 +168,7 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
       data: {
         name, type, applicantId, createdAt, reviewedAt, verificationStatus: 'VERIFIED', reviewReason: reason,
         verificationEvidenceRef: 'seed/evidence/registration-certificate.pdf',
-        wallet: { create: { ...walletRow, createdAt: reviewedAt, controllerAccountId: applicantId } },
+        wallet: { create: { ...walletRow, createdAt } },
       },
       select: { id: true, type: true, wallet: { select: { id: true } } },
     });
@@ -184,14 +185,20 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
   const org = { lead, partner };
 
   const pending = await tx.organization.create({
-    data: { name: 'Kumpulan Sukarela Contoh Pahang (demo)', type: 'NGO', applicantId: id.applicant, createdAt: daysAgo(2), verificationEvidenceRef: 'seed/evidence/pending-application.pdf' },
+    data: {
+      name: 'Kumpulan Sukarela Contoh Pahang (demo)', type: 'NGO', applicantId: id.applicant, createdAt: daysAgo(2), verificationEvidenceRef: 'seed/evidence/pending-application.pdf',
+      wallet: { create: { ...orgWallets.pending, createdAt: daysAgo(2) } },
+    },
     select: { id: true, type: true },
   });
   await applied(id.applicant, daysAgo(2), pending);
 
   const rejectReason = 'The synthetic evidence does not show a registered organization.';
   const refused = await tx.organization.create({
-    data: { name: 'Persatuan Contoh Ditolak (demo)', type: 'NGO', applicantId: id.rejected, createdAt: daysAgo(20), verificationStatus: 'REJECTED', reviewReason: rejectReason, reviewedAt: daysAgo(18), verificationEvidenceRef: 'seed/evidence/rejected-application.pdf' },
+    data: {
+      name: 'Persatuan Contoh Ditolak (demo)', type: 'NGO', applicantId: id.rejected, createdAt: daysAgo(20), verificationStatus: 'REJECTED', reviewReason: rejectReason, reviewedAt: daysAgo(18), verificationEvidenceRef: 'seed/evidence/rejected-application.pdf',
+      wallet: { create: { ...orgWallets.refused, createdAt: daysAgo(20) } },
+    },
     select: { id: true, type: true },
   });
   await applied(id.rejected, daysAgo(20), refused);
@@ -373,9 +380,9 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
 
   await tx.providerOrder.createMany({
     data: [
-      { accountId: id.donor, walletId: wallet.donor, donationId: personalDonation, purpose: 'ON_RAMP', mode: 'SIMULATED_FALLBACK', provider: 'simulation', externalOrderRef: 'seed-on-ramp-1', status: 'CONFIRMED', myrAmount: '700.00', tokenAmount: '150', createdAt: daysAgo(6) },
-      { accountId: id.donor, walletId: wallet.donor, donationId: orgDonation, purpose: 'ON_RAMP', mode: 'SIMULATED_FALLBACK', provider: 'simulation', externalOrderRef: 'seed-on-ramp-2', status: 'CONFIRMED', myrAmount: '1850.00', tokenAmount: '400', createdAt: daysAgo(5) },
-      { accountId: id.partnerAdmin, walletId: partner.wallet!.id, purpose: 'OFF_RAMP', mode: 'SIMULATED_FALLBACK', provider: 'simulation', externalOrderRef: 'seed-off-ramp-1', status: 'PENDING', myrAmount: '900.00', tokenAmount: '200', createdAt: daysAgo(1) },
+      { accountId: id.donor, walletId: wallet.donor, donationId: personalDonation, purpose: 'ON_RAMP', mode: 'SIMULATED_FALLBACK', provider: 'simulation', externalOrderRef: 'seed-on-ramp-1', status: 'CONFIRMED', providerStatus: 'COMPLETED', fiatAmount: '700.00', fiatCurrency: 'MYR', tokenAmount: '150', createdAt: daysAgo(6) },
+      { accountId: id.donor, walletId: wallet.donor, donationId: orgDonation, purpose: 'ON_RAMP', mode: 'SIMULATED_FALLBACK', provider: 'simulation', externalOrderRef: 'seed-on-ramp-2', status: 'CONFIRMED', providerStatus: 'COMPLETED', fiatAmount: '1850.00', fiatCurrency: 'MYR', tokenAmount: '400', createdAt: daysAgo(5) },
+      { accountId: id.partnerAdmin, walletId: partner.wallet!.id, purpose: 'OFF_RAMP', mode: 'SIMULATED_FALLBACK', provider: 'simulation', externalOrderRef: 'seed-off-ramp-1', status: 'PENDING', providerStatus: 'AWAITING_PAYMENT_FROM_USER', fiatAmount: '900.00', fiatCurrency: 'MYR', tokenAmount: '200', createdAt: daysAgo(1) },
     ],
   });
 
