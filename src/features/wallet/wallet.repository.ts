@@ -15,6 +15,37 @@ export const walletView = {
 
 export type WalletView = Prisma.WalletGetPayload<{ select: typeof walletView }>;
 
+const HISTORY_LIMIT = 20;
+
+export const transferView = {
+  id: true,
+  senderWalletId: true,
+  tokenAmount: true,
+  status: true,
+  chainTxHash: true,
+  createdAt: true,
+  confirmedAt: true,
+  senderWallet: { select: { address: true } },
+  recipientWallet: { select: { address: true } },
+  donation: { select: { item: { select: { id: true, description: true, request: { select: { id: true, title: true } } } } } },
+} satisfies Prisma.TokenTransferSelect;
+
+export const providerOrderView = {
+  id: true,
+  purpose: true,
+  mode: true,
+  status: true,
+  providerStatus: true,
+  fiatAmount: true,
+  fiatCurrency: true,
+  tokenAmount: true,
+  depositTxHash: true,
+  createdAt: true,
+} satisfies Prisma.ProviderOrderSelect;
+
+export type TransferView = Prisma.TokenTransferGetPayload<{ select: typeof transferView }>;
+export type ProviderOrderView = Prisma.ProviderOrderGetPayload<{ select: typeof providerOrderView }>;
+
 @Injectable()
 export class WalletRepository {
   constructor(
@@ -54,5 +85,31 @@ export class WalletRepository {
       where: { id },
       select: { encryptedPrivateKey: true, keyVersion: true },
     });
+  }
+
+  findByOrganizationId(organizationId: string) {
+    return this.txHost.tx.wallet.findUnique({
+      where: { organizationId },
+      select: walletView,
+    });
+  }
+
+  // The 20 most recent transfers and provider orders of one wallet, newest first.
+  async findHistory(walletId: string) {
+    const [transfers, providerOrders] = await Promise.all([
+      this.txHost.tx.tokenTransfer.findMany({
+        where: { OR: [{ senderWalletId: walletId }, { recipientWalletId: walletId }] },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: HISTORY_LIMIT,
+        select: transferView,
+      }),
+      this.txHost.tx.providerOrder.findMany({
+        where: { walletId },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: HISTORY_LIMIT,
+        select: providerOrderView,
+      }),
+    ]);
+    return { transfers, providerOrders };
   }
 }

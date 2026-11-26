@@ -45,11 +45,14 @@ export class OrganizationRepository {
     private readonly txHost: TransactionHost<TransactionalAdapterPrisma<PrismaService>>,
   ) {}
 
-  // Starts PENDING. A second PENDING row for the same applicant fails with P2002
-  // (partial unique index Organization_one_pending_per_applicant).
-  create(data: Pick<Prisma.OrganizationUncheckedCreateInput, "applicantId" | "name" | "type" | "verificationEvidenceRef">) {
+  // Starts PENDING, with its wallet in the same insert (2026-11-26). A second PENDING row for the same
+  // applicant fails with P2002 (partial unique index Organization_one_pending_per_applicant).
+  create(
+    data: Pick<Prisma.OrganizationUncheckedCreateInput, "applicantId" | "name" | "type" | "verificationEvidenceRef">,
+    wallet: Omit<Prisma.WalletCreateWithoutOrganizationInput, "account">,
+  ) {
     return this.txHost.tx.organization.create({
-      data,
+      data: { ...data, wallet: { create: wallet } },
       select: applicationView,
     });
   }

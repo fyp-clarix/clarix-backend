@@ -19,6 +19,7 @@
     "db:seed:lookup": "prisma db execute --file prisma/seed-lookup.sql --config prisma7.config.ts",
     "db:seed:demo": "nest build && node dist/seed/seed-demo.js",
     "db:seed:media": "nest build && node dist/seed/seed-media.js",
+    "wallets:backfill": "nest build && node dist/scripts/backfill-organization-wallets.js",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
     "test:watch": "vitest",

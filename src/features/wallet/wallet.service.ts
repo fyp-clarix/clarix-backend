@@ -6,7 +6,9 @@ import type { Env } from '../../config/index.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { ChainService } from '../chain/chain.service.js';
 import { z } from 'zod';
-import { WalletRepository } from './wallet.repository.js';
+import type { WalletResponseDto } from './dto/wallet-response.dto.js';
+import { toWalletResponse } from './wallet.mappers.js';
+import { WalletRepository, type WalletView } from './wallet.repository.js';
 import {
   generatedWalletSchema,
   walletAddressSchema,
@@ -46,21 +48,11 @@ export class WalletService {
     generatedWallet: GeneratedWallet,
   ) {
     const ownerId = z.uuid().parse(accountId);
-    const { address, keyVersion, encryptedPrivateKey } = generatedWalletSchema.parse(generatedWallet);
-    const { iv, encryptedKey, authTag } = encryptedPrivateKey;
 
     try {
       return await this.repository.create({
         account: { connect: { id: ownerId } },
-        address,
-        network: "SEPOLIA",
-        keyVersion,
-        // Database format: nonce(12 bytes) || ciphertext || authentication tag(16 bytes).
-        encryptedPrivateKey: Buffer.concat([
-          Buffer.from(iv, 'hex'),
-          Buffer.from(encryptedKey, 'hex'),
-          Buffer.from(authTag, 'hex'),
-        ]),
+        ...this.toStoredWallet(generatedWallet),
       });
     } catch (error) {
       if (
@@ -73,6 +65,36 @@ export class WalletService {
       }
       throw error;
     }
+  }
+
+  /**
+   * The columns of a new wallet row, for an owner created in the same insert (an organization's wallet is
+   * created with the organization, 2026-11-26). Generate the wallet before opening the transaction.
+   */
+  toStoredWallet(generatedWallet: GeneratedWallet) {
+    const { address, keyVersion, encryptedPrivateKey } = generatedWalletSchema.parse(generatedWallet);
+    const { iv, encryptedKey, authTag } = encryptedPrivateKey;
+    return {
+      address,
+      network: 'SEPOLIA' as const,
+      keyVersion,
+      // Database format: nonce(12 bytes) || ciphertext || authentication tag(16 bytes).
+      encryptedPrivateKey: Buffer.concat([Buffer.from(iv, 'hex'), Buffer.from(encryptedKey, 'hex'), Buffer.from(authTag, 'hex')]),
+    };
+  }
+
+  /** The signed-in account's own wallet, with balances read from the chain. */
+  async getMine(accountId: string): Promise<WalletResponseDto> {
+    const wallet = await this.repository.findByAccountId(z.uuid().parse(accountId));
+    if (!wallet) throw new NotFoundException('Your account has no wallet');
+    return this.describe(wallet);
+  }
+
+  /** An organization's wallet; @OrgRoles has checked the caller is one of its ORG_ADMINs or LEAD_COORDINATORs. */
+  async getOrganization(organizationId: string): Promise<WalletResponseDto> {
+    const wallet = await this.repository.findByOrganizationId(z.uuid().parse(organizationId));
+    if (!wallet) throw new NotFoundException('This organization has no wallet yet');
+    return this.describe(wallet);
   }
 
   findById(id: string) {
@@ -97,6 +119,11 @@ export class WalletService {
     if (!wallet) throw new NotFoundException('Wallet not found');
     const privateKey = this.decryptPrivateKey(wallet.encryptedPrivateKey, wallet.keyVersion);
     return this.chain.sendToken(privateKey, walletAddressSchema.parse(to), amount);
+  }
+
+  private async describe(wallet: WalletView): Promise<WalletResponseDto> {
+    const [balances, history] = await Promise.all([this.chain.balances(wallet.address), this.repository.findHistory(wallet.id)]);
+    return toWalletResponse(wallet, balances, history);
   }
 
   /**

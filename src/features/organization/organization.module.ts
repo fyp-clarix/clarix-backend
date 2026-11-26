@@ -7,9 +7,10 @@ import { OrganizationController } from "./organization.controller.js";
 import { AdminOrganizationController } from "./admin-organization.controller.js";
 import { InventoryModule } from "./inventory/inventory.module.js";
 import { OrganizationLogoController } from "./organization-logo.controller.js";
+import { WalletModule } from "../wallet/wallet.module.js";
 
 @Module({
-  imports: [MembershipModule, ActivityLogModule, InventoryModule],
+  imports: [MembershipModule, ActivityLogModule, InventoryModule, WalletModule],
   providers: [OrganizationService, OrganizationRepository],
   controllers: [OrganizationController, AdminOrganizationController, OrganizationLogoController],
 })

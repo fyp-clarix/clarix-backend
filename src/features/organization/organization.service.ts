@@ -10,6 +10,7 @@ import { Transactional } from "@nestjs-cls/transactional";
 import { Prisma, VerificationStatus } from "../../generated/prisma/client.js";
 import { MembershipService } from "./membership/membership.service.js";
 import { StorageService } from "../storage/storage.service.js";
+import { WalletService } from "../wallet/wallet.service.js";
 import type { OrgListApplicationsQueryDto } from "./dto/list-applications/list-applications.dto.js";
 import type { OrgListApplicationsResponseDto } from "./dto/list-applications/list-applications-response.dto.js";
 
@@ -29,6 +30,7 @@ export class OrganizationService {
     private readonly activityLogService: ActivityLogService,
     private readonly membershipService: MembershipService,
     private readonly storage: StorageService,
+    private readonly walletService: WalletService,
   ) {}
 
   @Transactional()
@@ -38,14 +40,11 @@ export class OrganizationService {
     }
 
     let application: ApplicationView;
+    // Every organization has its own custodied wallet from the start, to receive donations (2026-11-26).
+    const wallet = this.walletService.toStoredWallet(this.walletService.generateWallet());
 
     try {
-      application = await this.repository.create({
-        applicantId,
-        name,
-        type,
-        verificationEvidenceRef,
-      });
+      application = await this.repository.create({ applicantId, name, type, verificationEvidenceRef }, wallet);
     } catch (e) {
       // Organization_one_pending_per_applicant: the only unique index a new row can break.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
