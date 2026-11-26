@@ -6,13 +6,19 @@ import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { readFileSync } from 'node:fs';
+import { CHAIN_DRIVER } from '../../src/features/chain/chain.types.js';
 import { E2E_FRONTEND_ORIGIN } from './constants.js';
+import { FakeChainDriver } from './fake-chain.driver.js';
 
 export const ORIGIN = E2E_FRONTEND_ORIGIN;
 export const API = '/api/v1';
 
+// Tests never reach Sepolia: the chain is in memory. Get it with app.get<FakeChainDriver>(CHAIN_DRIVER).
 export async function createTestApp(): Promise<INestApplication<App>> {
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(CHAIN_DRIVER)
+    .useValue(new FakeChainDriver())
+    .compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   configureApp(app);
   await app.init();

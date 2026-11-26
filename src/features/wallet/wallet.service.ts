@@ -1,9 +1,10 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Wallet } from 'ethers';
 import crypto from 'node:crypto';
 import type { Env } from '../../config/index.js';
 import { Prisma } from '../../generated/prisma/client.js';
+import { ChainService } from '../chain/chain.service.js';
 import { z } from 'zod';
 import { WalletRepository } from './wallet.repository.js';
 import {
@@ -15,12 +16,14 @@ import {
 
 const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
+const AUTH_TAG_LENGTH = 16;
 
 @Injectable()
 export class WalletService {
   constructor(
     private readonly config: ConfigService<Env, true>,
     private readonly repository: WalletRepository,
+    private readonly chain: ChainService,
   ) {}
 
   generateWallet(): GeneratedWallet {
@@ -85,6 +88,18 @@ export class WalletService {
   }
 
   /**
+   * Signs a TRNSK transfer from one of our wallets and returns its hash. Callers check first that the
+   * requester may move this wallet's tokens and log the transfer themselves; this only signs. The key is
+   * decrypted here, used once and never returned or logged.
+   */
+  async sendFrom(walletId: string, to: string, amount: string): Promise<string> {
+    const wallet = await this.repository.findSigningKey(z.uuid().parse(walletId));
+    if (!wallet) throw new NotFoundException('Wallet not found');
+    const privateKey = this.decryptPrivateKey(wallet.encryptedPrivateKey, wallet.keyVersion);
+    return this.chain.sendToken(privateKey, walletAddressSchema.parse(to), amount);
+  }
+
+  /**
    * Encrypts a private key string using AES-256-GCM
    * @param privateKey The raw private key
    */
@@ -111,5 +126,23 @@ export class WalletService {
       encryptedKey: encrypted,
       authTag: authTag,
     };
+  }
+
+  // The reverse of encryptPrivateKey, from the database format nonce(12) || ciphertext || tag(16).
+  private decryptPrivateKey(stored: Uint8Array, keyVersion: number): string {
+    // One master key so far; a key from another version would decrypt to garbage or fail the tag check.
+    if (keyVersion !== this.config.getOrThrow('MASTER_KEY_VERSION', { infer: true })) {
+      throw new Error(`Wallet key version ${keyVersion} has no master key`);
+    }
+    const bytes = Buffer.from(stored);
+    const iv = bytes.subarray(0, IV_LENGTH);
+    const authTag = bytes.subarray(bytes.length - AUTH_TAG_LENGTH);
+    const encryptedKey = bytes.subarray(IV_LENGTH, bytes.length - AUTH_TAG_LENGTH);
+
+    const masterKey = Buffer.from(this.config.getOrThrow('MASTER_KEY', { infer: true }), 'base64');
+    const decipher = crypto.createDecipheriv(ALGORITHM, masterKey, iv);
+    decipher.setAuthTag(authTag);
+    // encryptPrivateKey stored the hex text of the key, so the plaintext is that text.
+    return Buffer.concat([decipher.update(encryptedKey), decipher.final()]).toString('utf8');
   }
 }

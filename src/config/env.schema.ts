@@ -49,9 +49,9 @@ export const envSchema = z.object({
   // Where the public bucket's objects are served from, e.g. https://<project>.supabase.co/storage/v1/object/public/media
   MEDIA_PUBLIC_BASE_URL: z.url().optional(),
 
-  // Token transfers. "fake" keeps balances in memory (development without keys; e2e tests always use it).
-  // "sepolia" signs real transactions on the Sepolia testnet; mainnet is never configured.
-  CHAIN_DRIVER: z.enum(['fake', 'sepolia']).default('fake'),
+  // Token transfers. "sepolia" signs real transactions on the Sepolia testnet; mainnet is never configured.
+  // "test" is for the e2e suite only, which supplies an in-memory chain (test/e2e/fake-chain.driver.ts).
+  CHAIN_DRIVER: z.enum(['sepolia', 'test']).default('sepolia'),
   // Includes the provider's key (Alchemy or Infura): a secret.
   SEPOLIA_RPC_URL: z.url().optional(),
   // The platform's own wallet that pays Sepolia gas for custodied wallets. Test ETH only, never donations.
@@ -87,6 +87,9 @@ export const envSchema = z.object({
   };
   if (env.STORAGE_DRIVER === 's3') requireAll(S3_KEYS, 'STORAGE_DRIVER=s3');
   if (env.CHAIN_DRIVER === 'sepolia') requireAll(SEPOLIA_KEYS, 'CHAIN_DRIVER=sepolia');
+  if (env.CHAIN_DRIVER === 'test' && env.NODE_ENV !== 'test') {
+    ctx.addIssue({ code: 'custom', path: ['CHAIN_DRIVER'], message: 'CHAIN_DRIVER=test is only for the e2e suite (NODE_ENV=test)' });
+  }
   if (env.TRANSAK_DRIVER === 'transak') requireAll(TRANSAK_KEYS, 'TRANSAK_DRIVER=transak');
 });
 

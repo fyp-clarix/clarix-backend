@@ -47,4 +47,12 @@ export class WalletRepository {
       select: walletView,
     });
   }
+
+  // The only read of a wallet's encrypted key, for WalletService.sendFrom; walletView never includes it.
+  findSigningKey(id: string) {
+    return this.txHost.tx.wallet.findUnique({
+      where: { id },
+      select: { encryptedPrivateKey: true, keyVersion: true },
+    });
+  }
 }

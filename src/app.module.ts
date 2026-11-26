@@ -17,6 +17,7 @@ import { EventModule } from './features/event/event.module.js';
 import { RequestModule } from './features/request/request.module.js';
 import { StorageModule } from './features/storage/storage.module.js';
 import { MissionModule } from './features/mission/mission.module.js';
+import { ChainModule } from './features/chain/chain.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
@@ -56,6 +57,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     EventModule,
     RequestModule,
     StorageModule,
+    ChainModule,
     MissionModule,
   ],
   controllers: [AppController],
