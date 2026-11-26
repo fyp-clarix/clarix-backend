@@ -11,6 +11,7 @@ import {
   SettlementStatus,
 } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { type ReceiptView, receiptView } from '../donation/donation.repository.js';
 
 const itemView = {
   id: true,
@@ -64,6 +65,8 @@ export type ItemProgress = {
   // Completed portions with their proof photos.
   completedPortions: number;
   photoCount: number;
+  // Confirmed donations to a funds item, newest first.
+  receipts: ReceiptView[];
 };
 
 type Page = { limit: number; offset: number };
@@ -208,16 +211,16 @@ export class RequestRepository {
 
   /**
    * Progress per item: completed and active committed goods/service quantities from commitments, and
-   * confirmed donations for funds. Any commitment (even a cancelled one) or a pending or confirmed
+   * confirmed (completed) and pending (committed) donations for funds, with the confirmed ones' receipts. Any commitment (even a cancelled one) or a pending or confirmed
    * donation counts as a contribution, which locks the item's terms.
    */
   async findProgress(itemIds: string[]): Promise<Map<string, ItemProgress>> {
     const progress = new Map<string, ItemProgress>(
-      itemIds.map((id) => [id, { completed: ZERO, committed: ZERO, hasContribution: false, completedPortions: 0, photoCount: 0 }]),
+      itemIds.map((id) => [id, { completed: ZERO, committed: ZERO, hasContribution: false, completedPortions: 0, photoCount: 0, receipts: [] }]),
     );
     if (itemIds.length === 0) return progress;
 
-    const [commitments, donations, declarations] = await Promise.all([
+    const [commitments, donations, declarations, receipts] = await Promise.all([
       this.txHost.tx.commitment.groupBy({
         by: ['itemId', 'status'],
         where: { itemId: { in: itemIds } },
@@ -231,6 +234,11 @@ export class RequestRepository {
       this.txHost.tx.completionDeclaration.findMany({
         where: { commitment: { itemId: { in: itemIds }, status: CommitmentStatus.COMPLETED } },
         select: { commitment: { select: { itemId: true } }, _count: { select: { proofs: true } } },
+      }),
+      this.txHost.tx.donation.findMany({
+        where: { itemId: { in: itemIds }, status: SettlementStatus.CONFIRMED },
+        orderBy: [{ confirmedAt: 'desc' }, { id: 'desc' }],
+        select: receiptView,
       }),
     ]);
 
@@ -250,7 +258,10 @@ export class RequestRepository {
       const item = progress.get(row.itemId)!;
       item.hasContribution = true;
       if (row.status === SettlementStatus.CONFIRMED) item.completed = item.completed.plus(row._sum.tokenAmount ?? ZERO);
+      // A pending donation already holds its share, as an active commitment does.
+      if (row.status === SettlementStatus.PENDING) item.committed = item.committed.plus(row._sum.tokenAmount ?? ZERO);
     }
+    for (const row of receipts) progress.get(row.itemId)!.receipts.push(row);
     return progress;
   }
 

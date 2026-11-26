@@ -2,12 +2,13 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { MediaUrl } from '../storage/storage.service.js';
 import type { PublicRequestDto } from './dto/public-event.dto.js';
 import type { RequestItemResponseDto, RequestResponseDto } from './dto/request-response.dto.js';
+import { toDonationReceipt } from '../donation/donation.mappers.js';
 import type { ItemProgress, ItemView, PublicRequestView, RequestView } from './request.repository.js';
 
 // Prisma returns Decimals and Dates; the API sends exact decimal strings, plain coordinates and ISO dates.
 
 const ZERO = new Prisma.Decimal(0);
-const NO_PROGRESS: ItemProgress = { completed: ZERO, committed: ZERO, hasContribution: false, completedPortions: 0, photoCount: 0 };
+const NO_PROGRESS: ItemProgress = { completed: ZERO, committed: ZERO, hasContribution: false, completedPortions: 0, photoCount: 0, receipts: [] };
 
 function location({ latitude, longitude, ...place }: RequestView['location']) {
   return { ...place, latitude: latitude.toNumber(), longitude: longitude.toNumber() };
@@ -32,6 +33,7 @@ function item({ fundsRecipientWalletId: _recipient, targetQuantity, ...rest }: I
       availableQuantity: available.toString(),
     },
     proof: { completedPortions: progress.completedPortions, photoCount: progress.photoCount, label: 'contributor-submitted' },
+    receipts: progress.receipts.map(toDonationReceipt),
   };
 }
 

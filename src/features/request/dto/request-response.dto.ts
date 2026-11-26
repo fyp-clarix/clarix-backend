@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AidRequestStatus, EventStatus, ItemType, RequestItemStatus } from '../../../generated/prisma/enums.js';
+import { donationReceiptSchema } from '../../donation/dto/donation-response.dto.js';
 
 // Exact decimal strings: Decimal(38,18) targets, sent without trailing zeros.
 const amount = z.string().meta({ example: '100.5' });
@@ -43,6 +44,8 @@ export const requestItemResponseSchema = z.strictObject({
   hasContribution: z.boolean(),
   progress: itemProgressSchema,
   proof: itemProofSchema,
+  // Confirmed donations to a funds item, newest first; empty for goods and services. Public: no donor data.
+  receipts: z.array(donationReceiptSchema),
 });
 
 // Who asks. A member request never names the member publicly; an organization request names the organization.
