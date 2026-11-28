@@ -1,3 +1,4 @@
+import { ProviderOrderPurpose, ProviderOrderStatus } from '../../generated/prisma/enums.js';
 import type { ProviderOrderDto, WalletResponseDto, WalletTransferDto } from './dto/wallet-response.dto.js';
 import type { ProviderOrderView, TransferView, WalletView } from './wallet.repository.js';
 
@@ -23,6 +24,19 @@ export function toWalletTransfer(walletId: string, transfer: TransferView): Wall
   };
 }
 
+/**
+ * Whether "send TRNSK to Transak" would be accepted now: the same conditions as the deposit claim in
+ * ProviderOrderRepository.claimDeposit (a pending off-ramp with a deposit address and an amount, no deposit
+ * started or sent). A convenience for the page; the claim still decides.
+ */
+export const isDepositReady = (order: ProviderOrderView) =>
+  order.purpose === ProviderOrderPurpose.OFF_RAMP &&
+  order.status === ProviderOrderStatus.PENDING &&
+  order.depositAddress !== null &&
+  order.tokenAmount !== null &&
+  order.depositStartedAt === null &&
+  order.depositTxHash === null;
+
 export function toProviderOrder(order: ProviderOrderView): ProviderOrderDto {
   return {
     id: order.id,
@@ -34,6 +48,7 @@ export function toProviderOrder(order: ProviderOrderView): ProviderOrderDto {
     fiatCurrency: order.fiatCurrency,
     tokenAmount: order.tokenAmount ? trim(order.tokenAmount) : null,
     depositTxHash: order.depositTxHash,
+    depositReady: isDepositReady(order),
     createdAt: order.createdAt.toISOString(),
   };
 }

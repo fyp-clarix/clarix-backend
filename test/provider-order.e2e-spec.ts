@@ -226,10 +226,18 @@ describe('Provider orders (e2e)', () => {
       const other = await person('other');
       const wallet = await personalWallet(owner, '100');
 
-      const notReady = (await post('/wallets/me/off-ramp', owner, { tokenAmount: '10' }).expect(201)).body.order.id as string;
+      const started = (await post('/wallets/me/off-ramp', owner, { tokenAmount: '10' }).expect(201)).body.order;
+      expect(started.depositReady).toBe(false);
+      const notReady = started.id as string;
       await post(`/provider-orders/${notReady}/deposit`, owner).expect(409); // no deposit address yet
 
       const orderId = await readyOffRamp('/wallets/me/off-ramp', owner, '40', 'tk-sell');
+      // The wallet page learns the order is ready to send, without being given the deposit address.
+      const myOrders = async () => (await request(app.getHttpServer()).get(`${API}/wallets/me`).set('Cookie', owner.cookie).expect(200)).body.providerOrders as { id: string; depositReady: boolean }[];
+      const before = await myOrders();
+      expect(before.find((o) => o.id === orderId)?.depositReady).toBe(true);
+      expect(before.find((o) => o.id === notReady)?.depositReady).toBe(false);
+      expect(JSON.stringify(before)).not.toContain(depositAddress);
       await post(`/provider-orders/${orderId}/deposit`, other).expect(404);
       await post(`/provider-orders/${randomUUID()}/deposit`, owner).expect(404);
 
@@ -237,7 +245,7 @@ describe('Provider orders (e2e)', () => {
       const results = await Promise.all([post(`/provider-orders/${orderId}/deposit`, owner), post(`/provider-orders/${orderId}/deposit`, owner)]);
       expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([201, 409]);
       const sent = results.find((r) => r.status === 201)!.body;
-      expect(sent).toMatchObject({ id: orderId, status: 'PENDING', depositTxHash: expect.stringMatching(/^0x[0-9a-f]{64}$/) });
+      expect(sent).toMatchObject({ id: orderId, status: 'PENDING', depositTxHash: expect.stringMatching(/^0x[0-9a-f]{64}$/), depositReady: false });
       await post(`/provider-orders/${orderId}/deposit`, owner).expect(409);
 
       await expect(chainService.balances(depositAddress)).resolves.toMatchObject({ trnsk: '40' });
