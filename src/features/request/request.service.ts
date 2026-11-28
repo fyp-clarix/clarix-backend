@@ -37,8 +37,6 @@ export class RequestService {
   // Only inside an ACTIVE event; no administrator approval before it is public (2026-11-22 defaults).
   @Transactional()
   async createRequest(auth: AuthenticatedSession, eventId: string, dto: CreateRequestDto): Promise<RequestResponseDto> {
-    if (auth.platformRole === 'SYSTEM_ADMIN') throw new ForbiddenException("The system administrator doesn't submit requests");
-
     const event = await this.repository.findEventStatus(eventId);
     if (!event) throw new NotFoundException('Event not found');
     if (event.status !== EventStatus.ACTIVE) throw new ConflictException('Requests can only be created in an active event');

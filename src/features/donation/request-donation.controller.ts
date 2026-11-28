@@ -10,6 +10,7 @@ import {
 } from '@nestjs/swagger';
 import { z } from 'zod';
 import { CurrentSession } from '../auth/decorators/current-session.decorator.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { type CreateDonationDto, createDonationSchema } from './dto/create-donation.dto.js';
 import { type DonationResponseDto, donationResponseSchema } from './dto/donation-response.dto.js';
@@ -22,6 +23,7 @@ export class RequestDonationController {
   constructor(private readonly donationService: DonationService) {}
 
   @Post()
+  @Roles('MEMBER')
   @ApiCreatedResponse({ standardSchema: donationResponseSchema, description: 'CONFIRMED or FAILED, or PENDING if the receipt has not arrived yet' })
   @ApiBadRequestResponse({ description: 'Invalid amount, or not a funds item' })
   @ApiForbiddenResponse({ description: 'The system admin, or the requester donating to its own request' })

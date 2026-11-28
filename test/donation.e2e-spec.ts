@@ -6,7 +6,7 @@ import { CHAIN_DRIVER } from '../src/features/chain/chain.types.js';
 import { DonationService } from '../src/features/donation/donation.service.js';
 import { WalletService } from '../src/features/wallet/wallet.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
-import { API, ORIGIN, createTestApp, login, register, resetDatabase, seeded } from './e2e/helpers.js';
+import { API, ORIGIN, bootstrapAdmin, createTestApp, login, register, resetDatabase, seeded, testAdmin } from './e2e/helpers.js';
 import type { FakeChainDriver } from './e2e/fake-chain.driver.js';
 
 type Person = { cookie: string; csrfToken: string; accountId: string };
@@ -89,10 +89,13 @@ describe('Donations (e2e)', () => {
     expect(mine.body.total).toBe(2);
   });
 
-  it('refuses the requester and more than the balance; a revert leaves it FAILED and uncounted', async () => {
+  it('refuses the admin, the requester and more than the balance; a revert leaves it FAILED and uncounted', async () => {
     const w = await world('20');
     const donations = `/requests/${w.requestId}/items/${w.itemId}/donations`;
+    await bootstrapAdmin(app).expect(201);
+    const systemAdmin = { accountId: '', ...(await login(app, testAdmin)) };
 
+    await post(donations, systemAdmin, { amount: '10' }).expect(403);
     await post(donations, w.requester, { amount: '10' }).expect(403);
     await post(donations, w.donor, { amount: '30' }).expect(409);
 

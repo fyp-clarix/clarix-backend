@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Transactional } from '@nestjs-cls/transactional';
 import type { Env } from '../../config/index.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import { EventStatus, ItemType, PlatformRole, RequestItemStatus } from '../../generated/prisma/enums.js';
+import { EventStatus, ItemType, RequestItemStatus } from '../../generated/prisma/enums.js';
 import { ActivityLogService } from '../activity-log/activity-log.service.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { ChainService } from '../chain/chain.service.js';
@@ -104,8 +104,7 @@ export class DonationService {
     if (item.request.event.status !== EventStatus.ACTIVE) throw new ConflictException('This event is not active');
     if (item.status !== RequestItemStatus.OPEN) throw new ConflictException('This item no longer needs donations');
 
-    // The admin doesn't donate; nor does the requester, to its own request (2026-11-26).
-    if (auth.platformRole === PlatformRole.SYSTEM_ADMIN) throw new ForbiddenException('The system admin cannot donate');
+    // The requester doesn't donate to its own request (2026-11-26); @Roles('MEMBER') keeps the admin out.
     const { submittedById, requestingOrganizationId } = item.request;
     const isRequester = requestingOrganizationId
       ? await this.repository.isActiveMember(auth.accountId, requestingOrganizationId)

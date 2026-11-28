@@ -9,6 +9,7 @@ import {
 } from '@nestjs/swagger';
 import { z } from 'zod';
 import { CurrentSession } from '../auth/decorators/current-session.decorator.js';
+import { Roles } from '../auth/decorators/roles.decorator.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { type CreateRequestDto, createRequestSchema } from './dto/create-request.dto.js';
 import { type RequestResponseDto, requestResponseSchema } from './dto/request-response.dto.js';
@@ -20,7 +21,9 @@ import { RequestService } from './request.service.js';
 export class EventRequestController {
   constructor(private readonly requestService: RequestService) {}
 
+  // The system admin doesn't submit requests: members only.
   @Post()
+  @Roles('MEMBER')
   @ApiCreatedResponse({ standardSchema: requestResponseSchema })
   @ApiBadRequestResponse({ description: 'Invalid body, unknown location, unknown or inactive category, or a unit the category does not allow' })
   @ApiForbiddenResponse({
