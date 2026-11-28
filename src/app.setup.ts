@@ -13,6 +13,9 @@ export function configureRouting(app: INestApplication) {
 export function configureApp(app: INestApplication) {
   const configService = app.get<ConfigService<Env, true>>(ConfigService);
 
+  // The client IP behind Caddy, the Next.js dev rewrite or a tunnel (TRUST_PROXY_HOPS).
+  app.getHttpAdapter().getInstance().set('trust proxy', configService.get('TRUST_PROXY_HOPS', { infer: true }));
+
   configureRouting(app);
   // Validates only params that declare { schema }; an undeclared param passes through unchecked.
   app.useGlobalPipes(new StandardSchemaValidationPipe());

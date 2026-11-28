@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { LookupController } from './lookup.controller.js';
+import { LookupController } from './controllers/lookup.controller.js';
 import { LookupRepository } from './lookup.repository.js';
 import { LookupService } from './lookup.service.js';
 

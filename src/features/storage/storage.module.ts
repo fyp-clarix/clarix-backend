@@ -4,7 +4,7 @@ import type { Env } from '../../config/index.js';
 import { LocalStorageDriver } from './drivers/local-storage.driver.js';
 import { S3StorageDriver } from './drivers/s3-storage.driver.js';
 import { ImageService } from './image.service.js';
-import { MediaController } from './media/media.controller.js';
+import { MediaController } from './media/controllers/media.controller.js';
 import { MediaRepository } from './media/media.repository.js';
 import { MediaService } from './media/media.service.js';
 import { ProofStorageService } from './proof-storage.service.js';

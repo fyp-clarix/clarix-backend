@@ -21,6 +21,14 @@ export class FakeChainDriver implements ChainDriver {
     this.tokens.set(address.toLowerCase(), this.balanceOf(address) + amount);
   }
 
+  /** A confirmed TRNSK delivery from outside our wallets (Transak's on-ramp), returning its hash. */
+  deliver(to: string, amount: bigint): string {
+    const hash = keccak256(toUtf8Bytes(`fake-delivery-${++this.sent}`));
+    this.fund(to, amount);
+    this.transfers.set(hash, { to, amount, status: 'CONFIRMED' });
+    return hash;
+  }
+
   /** The next send is mined but reverts: the tokens stay where they were. */
   failNext(): void {
     this.failNextSend = true;

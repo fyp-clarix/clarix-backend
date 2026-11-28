@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MembershipModule } from '../membership/membership.module.js';
-import { InventoryController } from './inventory.controller.js';
+import { InventoryController } from './controllers/inventory.controller.js';
 import { InventoryRepository } from './inventory.repository.js';
 import { InventoryService } from './inventory.service.js';
 import { LookupModule } from '../../lookup/lookup.module.js';

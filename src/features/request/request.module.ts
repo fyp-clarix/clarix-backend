@@ -2,11 +2,11 @@ import { Module } from '@nestjs/common';
 import { ActivityLogModule } from '../activity-log/activity-log.module.js';
 import { LookupModule } from '../lookup/lookup.module.js';
 import { MembershipModule } from '../organization/membership/membership.module.js';
-import { EventRequestController } from './event-request.controller.js';
-import { OrganizationRequestController } from './organization-request.controller.js';
-import { PublicEventController } from './public-event/public-event.controller.js';
+import { EventRequestController } from './controllers/event-request.controller.js';
+import { OrganizationRequestController } from './controllers/organization-request.controller.js';
+import { PublicEventController } from './public-event/controllers/public-event.controller.js';
 import { PublicEventService } from './public-event/public-event.service.js';
-import { RequestController } from './request.controller.js';
+import { RequestController } from './controllers/request.controller.js';
 import { RequestRepository } from './request.repository.js';
 import { RequestService } from './request.service.js';
 

@@ -35,6 +35,11 @@ export const envSchema = z.object({
 
   ADMIN_BOOTSTRAP_TOKEN: z.string().min(32).optional(),
 
+  // Reverse proxies in front of the backend, for Express's "trust proxy": the client IP (sent to Transak as
+  // x-user-ip) is read from X-Forwarded-For that many hops back. 1 = Caddy in production or the Next.js dev
+  // rewrite; 2 = a tunnel in front of either; 0 = called directly. Too high lets a client choose its own IP.
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+
   // Uploaded images. "local" keeps files on disk (development and e2e tests, never Supabase);
   // "s3" uses Supabase Storage through its S3-compatible API with storage-only access keys.
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
