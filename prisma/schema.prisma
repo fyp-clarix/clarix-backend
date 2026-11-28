@@ -707,7 +707,8 @@ model ProviderOrder {
   externalOrderRef String?              @unique @db.VarChar(200)
   status           ProviderOrderStatus  @default(PENDING)
   /// What the user pays (on-ramp) or is paid (off-ramp), in fiatCurrency: MYR unless staging refuses it.
-  fiatAmount       Decimal              @db.Decimal(12, 2)
+  /// Null on an off-ramp until Transak quotes the payout.
+  fiatAmount       Decimal?             @db.Decimal(12, 2)
   fiatCurrency     String               @default("MYR") @db.Char(3)
   tokenAmount      Decimal?             @db.Decimal(38, 18)
   /// The provider's own status, kept as reported (e.g. AWAITING_PAYMENT_FROM_USER); status is ours.
@@ -715,6 +716,8 @@ model ProviderOrder {
   /// Off-ramp only: Transak's deposit address and our TRNSK transfer to it, sent once per order.
   depositAddress   String?              @db.VarChar(42)
   depositTxHash    String?              @unique @db.Char(66)
+  /// Set before the deposit is signed; with no hash, a send may be in flight or interrupted.
+  depositStartedAt DateTime?            @db.Timestamptz(3)
   createdAt        DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime             @updatedAt @db.Timestamptz(3)
 

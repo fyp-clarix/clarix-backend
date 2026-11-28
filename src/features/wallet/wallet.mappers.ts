@@ -30,7 +30,7 @@ export function toProviderOrder(order: ProviderOrderView): ProviderOrderDto {
     mode: order.mode,
     status: order.status,
     providerStatus: order.providerStatus,
-    fiatAmount: order.fiatAmount.toFixed(2),
+    fiatAmount: order.fiatAmount?.toFixed(2) ?? null,
     fiatCurrency: order.fiatCurrency,
     tokenAmount: order.tokenAmount ? trim(order.tokenAmount) : null,
     depositTxHash: order.depositTxHash,

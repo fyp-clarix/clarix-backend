@@ -36,7 +36,8 @@ export const providerOrderSchema = z.strictObject({
   mode: z.enum(ProviderMode),
   status: z.enum(ProviderOrderStatus),
   providerStatus: z.string().nullable(),
-  fiatAmount: z.string().meta({ example: '700.00' }),
+  // Null on an off-ramp until Transak quotes the payout.
+  fiatAmount: z.string().nullable().meta({ example: '700.00' }),
   fiatCurrency: z.string().length(3),
   tokenAmount: tokenAmount.nullable(),
   depositTxHash: txHash.nullable(),
