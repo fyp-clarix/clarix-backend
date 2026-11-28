@@ -94,7 +94,7 @@ export default async function setup(project: TestProject) {
     STORAGE_LOCAL_DIR: mkdtempSync(join(tmpdir(), 'clarix-e2e-storage-')),
     // Token transfers and Transak are answered in-process, never by Sepolia or Transak.
     CHAIN_DRIVER: 'test',
-    TRANSAK_DRIVER: 'fake',
+    TRANSAK_DRIVER: 'test',
   });
 
   return teardown;

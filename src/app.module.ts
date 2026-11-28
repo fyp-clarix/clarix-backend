@@ -19,6 +19,7 @@ import { StorageModule } from './features/storage/storage.module.js';
 import { MissionModule } from './features/mission/mission.module.js';
 import { ChainModule } from './features/chain/chain.module.js';
 import { DonationModule } from './features/donation/donation.module.js';
+import { PaymentModule } from './features/payment/payment.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
@@ -61,6 +62,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ChainModule,
     MissionModule,
     DonationModule,
+    PaymentModule,
   ],
   controllers: [AppController],
   providers: [AppService],

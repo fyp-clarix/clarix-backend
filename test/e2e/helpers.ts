@@ -7,17 +7,22 @@ import { configureApp } from '../../src/app.setup.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { readFileSync } from 'node:fs';
 import { CHAIN_DRIVER } from '../../src/features/chain/chain.types.js';
+import { TRANSAK_CLIENT } from '../../src/features/payment/transak/transak.types.js';
 import { E2E_FRONTEND_ORIGIN } from './constants.js';
 import { FakeChainDriver } from './fake-chain.driver.js';
+import { FakeTransakClient } from './fake-transak.client.js';
 
 export const ORIGIN = E2E_FRONTEND_ORIGIN;
 export const API = '/api/v1';
 
-// Tests never reach Sepolia: the chain is in memory. Get it with app.get<FakeChainDriver>(CHAIN_DRIVER).
+// Tests never reach Sepolia or Transak: get the fakes with app.get<FakeChainDriver>(CHAIN_DRIVER) and
+// app.get<FakeTransakClient>(TRANSAK_CLIENT).
 export async function createTestApp(): Promise<INestApplication<App>> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(CHAIN_DRIVER)
     .useValue(new FakeChainDriver())
+    .overrideProvider(TRANSAK_CLIENT)
+    .useValue(new FakeTransakClient())
     .compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   configureApp(app);

@@ -71,9 +71,9 @@ export const envSchema = z.object({
   // How often pending donations and provider orders are checked again.
   PENDING_SWEEP_INTERVAL_MS: z.coerce.number().int().min(5000).default(60_000),
 
-  // On-ramp and off-ramp. "fake" answers in-process (development without keys; e2e tests always use it).
-  // "transak" calls Transak's staging API. Production is refused: the project moves no real money.
-  TRANSAK_DRIVER: z.enum(['fake', 'transak']).default('fake'),
+  // On-ramp and off-ramp. "transak" calls Transak's staging API. Production is refused: the project moves
+  // no real money. "test" is for the e2e suite only, which supplies a fake (test/e2e/fake-transak.client.ts).
+  TRANSAK_DRIVER: z.enum(['transak', 'test']).default('transak'),
   TRANSAK_ENV: z.literal('STAGING', { message: 'Only Transak STAGING is allowed' }).default('STAGING'),
   TRANSAK_API_KEY: z.string().trim().min(1).optional(),
   TRANSAK_API_SECRET: z.string().trim().min(1).optional(),
@@ -91,6 +91,9 @@ export const envSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['CHAIN_DRIVER'], message: 'CHAIN_DRIVER=test is only for the e2e suite (NODE_ENV=test)' });
   }
   if (env.TRANSAK_DRIVER === 'transak') requireAll(TRANSAK_KEYS, 'TRANSAK_DRIVER=transak');
+  if (env.TRANSAK_DRIVER === 'test' && env.NODE_ENV !== 'test') {
+    ctx.addIssue({ code: 'custom', path: ['TRANSAK_DRIVER'], message: 'TRANSAK_DRIVER=test is only for the e2e suite (NODE_ENV=test)' });
+  }
 });
 
 export type Env = z.infer<typeof envSchema>;
