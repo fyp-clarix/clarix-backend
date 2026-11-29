@@ -48,6 +48,7 @@ export function toProviderOrder(order: ProviderOrderView): ProviderOrderDto {
     fiatCurrency: order.fiatCurrency,
     tokenAmount: order.tokenAmount ? trim(order.tokenAmount) : null,
     depositTxHash: order.depositTxHash,
+    deliveryTxHash: order.deliveryTxHash,
     depositReady: isDepositReady(order),
     createdAt: order.createdAt.toISOString(),
   };

@@ -41,6 +41,8 @@ export const providerOrderSchema = z.strictObject({
   fiatCurrency: z.string().length(3),
   tokenAmount: tokenAmount.nullable(),
   depositTxHash: txHash.nullable(),
+  // On-ramp: the Sepolia transaction in which Transak delivered the TRNSK, once verified on-chain.
+  deliveryTxHash: txHash.nullable(),
   depositReady: z.boolean().meta({
     description: 'An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet',
   }),

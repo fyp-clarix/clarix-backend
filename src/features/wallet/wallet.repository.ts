@@ -40,6 +40,7 @@ export const providerOrderView = {
   fiatCurrency: true,
   tokenAmount: true,
   depositTxHash: true,
+  deliveryTxHash: true,
   // Read only to work out depositReady; the address itself is never sent to the browser.
   depositAddress: true,
   depositStartedAt: true,

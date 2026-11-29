@@ -31,6 +31,7 @@ export const providerOrderDetail = {
   depositAddress: true,
   depositTxHash: true,
   depositStartedAt: true,
+  deliveryTxHash: true,
   createdAt: true,
   updatedAt: true,
   wallet: { select: { id: true, address: true, accountId: true, organizationId: true } },
@@ -130,11 +131,18 @@ export class ProviderOrderRepository {
     return count === 1;
   }
 
-  /** PENDING → CONFIRMED, FAILED or CANCELLED, once: false when another path already settled it. */
-  async settle(id: string, status: Exclude<ProviderOrderStatus, 'PENDING'>, tokenAmount?: string): Promise<boolean> {
+  /**
+   * PENDING → CONFIRMED, FAILED or CANCELLED, once: false when another path already settled it. A confirmed
+   * on-ramp also keeps its verified delivery transaction.
+   */
+  async settle(id: string, status: Exclude<ProviderOrderStatus, 'PENDING'>, tokenAmount?: string, deliveryTxHash?: string): Promise<boolean> {
     const { count } = await this.txHost.tx.providerOrder.updateMany({
       where: { id, status: ProviderOrderStatus.PENDING },
-      data: { status, ...(tokenAmount !== undefined && { tokenAmount }) },
+      data: {
+        status,
+        ...(tokenAmount !== undefined && { tokenAmount }),
+        ...(deliveryTxHash !== undefined && { deliveryTxHash: deliveryTxHash.toLowerCase() }),
+      },
     });
     return count === 1;
   }

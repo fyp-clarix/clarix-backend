@@ -718,6 +718,8 @@ model ProviderOrder {
   depositTxHash    String?              @unique @db.Char(66)
   /// Set before the deposit is signed; with no hash, a send may be in flight or interrupted.
   depositStartedAt DateTime?            @db.Timestamptz(3)
+  /// On-ramp only: Transak's TRNSK delivery transaction, stored once verified on-chain.
+  deliveryTxHash   String?              @unique @db.Char(66)
   createdAt        DateTime             @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime             @updatedAt @db.Timestamptz(3)
 

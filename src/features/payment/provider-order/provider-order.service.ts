@@ -124,7 +124,9 @@ export class ProviderOrderService {
       if (received === '0') status = ProviderOrderStatus.PENDING;
     }
 
-    await this.applyReport(order, remote, status, received);
+    // Kept only with a verified delivery, so the hash always names the transfer that confirmed the order.
+    const delivery = received !== undefined && status === ProviderOrderStatus.CONFIRMED ? { tokenAmount: received, txHash: remote.transactionHash! } : undefined;
+    await this.applyReport(order, remote, status, delivery);
   }
 
   /**
@@ -202,7 +204,12 @@ export class ProviderOrderService {
   // ── Transak's reports ──
 
   @Transactional()
-  private async applyReport(order: ProviderOrderDetail, remote: TransakOrder, status: ProviderOrderStatus, received: string | undefined): Promise<void> {
+  private async applyReport(
+    order: ProviderOrderDetail,
+    remote: TransakOrder,
+    status: ProviderOrderStatus,
+    delivery: { tokenAmount: string; txHash: string } | undefined,
+  ): Promise<void> {
     await this.repository.lock(order.id);
     const current = await this.repository.findById(order.id);
     if (!current) return;
@@ -218,7 +225,7 @@ export class ProviderOrderService {
     await this.repository.recordReport(order.id, this.toReport(current, remote));
 
     if (status !== ProviderOrderStatus.PENDING) {
-      await this.settle(current.accountId, order.id, status, remote.status, received);
+      await this.settle(current.accountId, order.id, status, remote.status, delivery?.tokenAmount, delivery?.txHash);
     }
   }
 
@@ -239,8 +246,15 @@ export class ProviderOrderService {
 
   /** PENDING → a final status, logged once; a second report or the sweep finds it already settled. */
   @Transactional()
-  private async settle(actorId: string, orderId: string, status: SettledStatus, providerStatus: string | null, tokenAmount?: string): Promise<void> {
-    if (!(await this.repository.settle(orderId, status, tokenAmount))) return;
+  private async settle(
+    actorId: string,
+    orderId: string,
+    status: SettledStatus,
+    providerStatus: string | null,
+    tokenAmount?: string,
+    deliveryTxHash?: string,
+  ): Promise<void> {
+    if (!(await this.repository.settle(orderId, status, tokenAmount, deliveryTxHash))) return;
     await this.activityLogService.record({
       action: 'PROVIDER_ORDER_UPDATED',
       actorId,

@@ -137,7 +137,11 @@ describe('Provider orders (e2e)', () => {
       const confirmed = await order(orderId);
       expect(confirmed).toMatchObject({ status: 'CONFIRMED', providerStatus: 'COMPLETED' });
       expect(confirmed.tokenAmount?.toString()).toBe('99.5');
+      expect(confirmed.deliveryTxHash).toBe(hash.toLowerCase());
       await expect(updates(orderId)).resolves.toBe(1);
+      // The buyer's own wallet links Transak's delivery transaction.
+      const mine = await request(app.getHttpServer()).get(`${API}/wallets/me`).set('Cookie', member.cookie).expect(200);
+      expect(mine.body.providerOrders).toMatchObject([{ id: orderId, status: 'CONFIRMED', tokenAmount: '99.5', deliveryTxHash: hash.toLowerCase(), depositTxHash: null }]);
 
       // Orders we never created: answered 200, nothing stored.
       const stranger = transak.setOrder({ id: 'tk-unknown', partnerOrderId: randomUUID(), isBuyOrSell: 'BUY', status: 'COMPLETED' });
@@ -156,7 +160,7 @@ describe('Provider orders (e2e)', () => {
       const elsewhere = chain.deliver((await personalWallet(other)).address, chainService.toUnits('50'));
       const remote = transak.setOrder({ id: 'tk-buy', partnerOrderId: body.order.id, isBuyOrSell: 'BUY', status: 'COMPLETED', transactionHash: elsewhere });
       await webhook(transak.webhook('ORDER_COMPLETED', remote)).expect(200);
-      await expect(order(body.order.id)).resolves.toMatchObject({ status: 'PENDING', providerStatus: 'COMPLETED' });
+      await expect(order(body.order.id)).resolves.toMatchObject({ status: 'PENDING', providerStatus: 'COMPLETED', deliveryTxHash: null });
 
       // A webhook for a sell order can't settle a buy.
       transak.setOrder({ id: 'tk-sell', partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'COMPLETED' });

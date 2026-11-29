@@ -1098,6 +1098,11 @@
                             "type": "string",
                             "pattern": "^0x[0-9a-f]{64}$"
                           },
+                          "deliveryTxHash": {
+                            "nullable": true,
+                            "type": "string",
+                            "pattern": "^0x[0-9a-f]{64}$"
+                          },
                           "depositReady": {
                             "type": "boolean",
                             "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
@@ -1118,6 +1123,7 @@
                           "fiatCurrency",
                           "tokenAmount",
                           "depositTxHash",
+                          "deliveryTxHash",
                           "depositReady",
                           "createdAt"
                         ],
@@ -1404,6 +1410,11 @@
                             "type": "string",
                             "pattern": "^0x[0-9a-f]{64}$"
                           },
+                          "deliveryTxHash": {
+                            "nullable": true,
+                            "type": "string",
+                            "pattern": "^0x[0-9a-f]{64}$"
+                          },
                           "depositReady": {
                             "type": "boolean",
                             "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
@@ -1424,6 +1435,7 @@
                           "fiatCurrency",
                           "tokenAmount",
                           "depositTxHash",
+                          "deliveryTxHash",
                           "depositReady",
                           "createdAt"
                         ],
@@ -15058,6 +15070,11 @@
                           "type": "string",
                           "pattern": "^0x[0-9a-f]{64}$"
                         },
+                        "deliveryTxHash": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^0x[0-9a-f]{64}$"
+                        },
                         "depositReady": {
                           "type": "boolean",
                           "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
@@ -15078,6 +15095,7 @@
                         "fiatCurrency",
                         "tokenAmount",
                         "depositTxHash",
+                        "deliveryTxHash",
                         "depositReady",
                         "createdAt"
                       ],
@@ -15213,6 +15231,11 @@
                           "type": "string",
                           "pattern": "^0x[0-9a-f]{64}$"
                         },
+                        "deliveryTxHash": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^0x[0-9a-f]{64}$"
+                        },
                         "depositReady": {
                           "type": "boolean",
                           "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
@@ -15233,6 +15256,7 @@
                         "fiatCurrency",
                         "tokenAmount",
                         "depositTxHash",
+                        "deliveryTxHash",
                         "depositReady",
                         "createdAt"
                       ],
@@ -15379,6 +15403,11 @@
                           "type": "string",
                           "pattern": "^0x[0-9a-f]{64}$"
                         },
+                        "deliveryTxHash": {
+                          "nullable": true,
+                          "type": "string",
+                          "pattern": "^0x[0-9a-f]{64}$"
+                        },
                         "depositReady": {
                           "type": "boolean",
                           "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
@@ -15399,6 +15428,7 @@
                         "fiatCurrency",
                         "tokenAmount",
                         "depositTxHash",
+                        "deliveryTxHash",
                         "depositReady",
                         "createdAt"
                       ],
@@ -15521,6 +15551,11 @@
                       "type": "string",
                       "pattern": "^0x[0-9a-f]{64}$"
                     },
+                    "deliveryTxHash": {
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^0x[0-9a-f]{64}$"
+                    },
                     "depositReady": {
                       "type": "boolean",
                       "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
@@ -15541,6 +15576,7 @@
                     "fiatCurrency",
                     "tokenAmount",
                     "depositTxHash",
+                    "deliveryTxHash",
                     "depositReady",
                     "createdAt"
                   ],
