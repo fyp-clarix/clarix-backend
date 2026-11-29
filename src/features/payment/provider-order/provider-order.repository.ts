@@ -11,6 +11,10 @@ import {
 } from '../../../generated/prisma/enums.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
 
+// Orders that went through Transak staging. A labelled simulation (or seed data) has no Transak order to ask about.
+export const TRANSAK_PROVIDER = 'TRANSAK';
+const THROUGH_TRANSAK = { provider: TRANSAK_PROVIDER, mode: ProviderMode.SANDBOX } as const;
+
 // Who may move an organization wallet's tokens (2026-11-26).
 const ORG_WALLET_ROLES: MembershipRole[] = [MembershipRole.ORG_ADMIN, MembershipRole.LEAD_COORDINATOR];
 
@@ -184,10 +188,10 @@ export class ProviderOrderRepository {
 
   // ── Status checks ──
 
-  /** PENDING orders Transak knows about, oldest check first, for the sweep to ask Transak again. */
+  /** PENDING Transak orders that Transak knows about, oldest check first, for the sweep to ask Transak again. */
   findPendingLinked(limit = 50) {
     return this.txHost.tx.providerOrder.findMany({
-      where: { status: ProviderOrderStatus.PENDING, externalOrderRef: { not: null } },
+      where: { ...THROUGH_TRANSAK, status: ProviderOrderStatus.PENDING, externalOrderRef: { not: null } },
       orderBy: { updatedAt: 'asc' },
       take: limit,
       select: { id: true, externalOrderRef: true },
@@ -197,7 +201,7 @@ export class ProviderOrderRepository {
   /** PENDING on-ramp orders created before the cutoff and never linked to a Transak order: the widget was closed or never used. */
   findUnlinkedOnRamp(before: Date, limit = 50) {
     return this.txHost.tx.providerOrder.findMany({
-      where: { status: ProviderOrderStatus.PENDING, purpose: ProviderOrderPurpose.ON_RAMP, externalOrderRef: null, createdAt: { lt: before } },
+      where: { ...THROUGH_TRANSAK, status: ProviderOrderStatus.PENDING, purpose: ProviderOrderPurpose.ON_RAMP, externalOrderRef: null, createdAt: { lt: before } },
       orderBy: { createdAt: 'asc' },
       take: limit,
       select: { id: true, accountId: true },

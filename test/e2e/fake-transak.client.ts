@@ -14,6 +14,8 @@ const SECRET = 'e2e-transak-access-token';
 // Transak's order looks like and sign webhooks as Transak would (HS256 with the access token).
 export class FakeTransakClient implements TransakClient {
   readonly widgetRequests: WidgetUrlRequest[] = [];
+  /** Every Transak order id asked about with getOrder. */
+  readonly lookups: string[] = [];
   private readonly orders = new Map<string, TransakOrder>();
 
   async createWidgetUrl(request: WidgetUrlRequest): Promise<string> {
@@ -22,6 +24,7 @@ export class FakeTransakClient implements TransakClient {
   }
 
   async getOrder(transakOrderId: string): Promise<TransakOrder> {
+    this.lookups.push(transakOrderId);
     const order = this.orders.get(transakOrderId);
     if (!order) throw new Error(`Fake Transak has no order ${transakOrderId}`);
     return order;
@@ -56,6 +59,7 @@ export class FakeTransakClient implements TransakClient {
 
   reset(): void {
     this.widgetRequests.length = 0;
+    this.lookups.length = 0;
     this.orders.clear();
   }
 }

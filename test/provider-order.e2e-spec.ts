@@ -192,6 +192,19 @@ describe('Provider orders (e2e)', () => {
     });
   });
 
+  it('sweep: never asks Transak about simulated orders, such as the demo seed’s', async () => {
+    const member = await person('member');
+    const wallet = await personalWallet(member);
+    const simulated = { accountId: member.accountId, walletId: wallet.id, mode: 'SIMULATED_FALLBACK' as const, provider: 'simulation', fiatCurrency: 'MYR' };
+    const offRamp = await prisma.providerOrder.create({ data: { ...simulated, purpose: 'OFF_RAMP', externalOrderRef: 'seed-off-ramp-1', providerStatus: 'AWAITING_PAYMENT_FROM_USER', tokenAmount: '200' } });
+    const onRamp = await prisma.providerOrder.create({ data: { ...simulated, purpose: 'ON_RAMP', fiatAmount: '50', createdAt: new Date(Date.now() - 2 * 60 * 60_000) } });
+
+    await service.sweep(new Date(Date.now() + 61 * 60_000));
+    expect(transak.lookups).toEqual([]);
+    await expect(order(offRamp.id)).resolves.toMatchObject({ status: 'PENDING', providerStatus: 'AWAITING_PAYMENT_FROM_USER' });
+    await expect(order(onRamp.id)).resolves.toMatchObject({ status: 'PENDING' });
+  });
+
   describe('off-ramp', () => {
     // Starts an off-ramp and has Transak report its deposit address, as after the user enters bank details.
     async function readyOffRamp(path: string, who: Person, tokenAmount: string, ref: string) {

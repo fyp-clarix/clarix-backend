@@ -17,9 +17,8 @@ import type { RampSessionResponseDto } from './dto/ramp-session-response.dto.js'
 import type { StartOffRampDto, StartOnRampDto } from './dto/start-ramp.dto.js';
 import type { TransakWebhookDto } from './dto/transak-webhook.dto.js';
 import { toProviderOrderStatus } from './provider-order.mappers.js';
-import { type OrderWallet, type ProviderOrderDetail, type ProviderReport, ProviderOrderRepository } from './provider-order.repository.js';
+import { type OrderWallet, type ProviderOrderDetail, type ProviderReport, ProviderOrderRepository, TRANSAK_PROVIDER } from './provider-order.repository.js';
 
-const PROVIDER = 'TRANSAK';
 // Transak's widget link is single-use and expires 5 minutes after it is created.
 const WIDGET_URL_TTL_MS = 5 * 60 * 1000;
 // An on-ramp never linked to a Transak order by then was abandoned in the widget.
@@ -156,7 +155,7 @@ export class ProviderOrderService {
       walletId: wallet.id,
       purpose: input.purpose,
       mode: ProviderMode.SANDBOX,
-      provider: PROVIDER,
+      provider: TRANSAK_PROVIDER,
       fiatAmount: input.fiatAmount,
       fiatCurrency: this.config.get('TRANSAK_FIAT_CURRENCY', { infer: true }),
       tokenAmount: input.tokenAmount,
