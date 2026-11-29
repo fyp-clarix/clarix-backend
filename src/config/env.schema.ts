@@ -3,6 +3,14 @@ import { z } from 'zod';
 const S3_KEYS = ['S3_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY', 'MEDIA_PUBLIC_BASE_URL'] as const;
 const SEPOLIA_KEYS = ['SEPOLIA_RPC_URL', 'GAS_WALLET_PRIVATE_KEY'] as const;
 const TRANSAK_KEYS = ['TRANSAK_API_KEY', 'TRANSAK_API_SECRET'] as const;
+const AUDIT_KEYS = ['SEPOLIA_RPC_URL', 'AUDIT_SIGNER_PRIVATE_KEY'] as const;
+
+// A 32-byte hex private key. Dashboards and wallets differ on the prefix (MetaMask omits it); ethers is given it either way.
+const privateKeySchema = (name: string) =>
+  z
+    .string()
+    .regex(/^(0x)?[0-9a-fA-F]{64}$/, { message: `${name} must be a 32-byte hex key` })
+    .transform((key) => (key.startsWith('0x') ? key : `0x${key}`));
 
 export const envSchema = z.object({
   NODE_ENV: z
@@ -60,12 +68,7 @@ export const envSchema = z.object({
   // Includes the provider's key (Alchemy or Infura): a secret.
   SEPOLIA_RPC_URL: z.url().optional(),
   // The platform's own wallet that pays Sepolia gas for custodied wallets. Test ETH only, never donations.
-  GAS_WALLET_PRIVATE_KEY: z
-    .string()
-    .regex(/^(0x)?[0-9a-fA-F]{64}$/, { message: 'GAS_WALLET_PRIVATE_KEY must be a 32-byte hex key' })
-    // Dashboards and tools differ on the prefix; ethers is given it either way.
-    .transform((key) => (key.startsWith('0x') ? key : `0x${key}`))
-    .optional(),
+  GAS_WALLET_PRIVATE_KEY: privateKeySchema('GAS_WALLET_PRIVATE_KEY').optional(),
   // Transak's staging test token (TRNSK) on Sepolia; its decimals are read from the contract.
   TRNSK_TOKEN_ADDRESS: z
     .string()
@@ -84,6 +87,21 @@ export const envSchema = z.object({
   TRANSAK_API_SECRET: z.string().trim().min(1).optional(),
   // MYR first; switch to another staging currency, labelled as such, if staging refuses MYR.
   TRANSAK_FIAT_CURRENCY: z.string().regex(/^[A-Z]{3}$/).default('MYR'),
+
+  // Audit records (S7). "sepolia" submits to the ClarixAudit contract over SEPOLIA_RPC_URL; "test" is for the
+  // e2e suite only, which supplies an in-memory audit chain. Separate from CHAIN_DRIVER: token transfers and
+  // audit records are different contracts and keys.
+  AUDIT_CHAIN_DRIVER: z.enum(['sepolia', 'test']).default('sepolia'),
+  // The contract's only recorder. Sepolia ETH for gas only; never the gas wallet's key, never holds TRNSK.
+  AUDIT_SIGNER_PRIVATE_KEY: privateKeySchema('AUDIT_SIGNER_PRIVATE_KEY').optional(),
+  // ClarixAudit v1 on Sepolia (clarix-contracts/deployments/11155111.json). A new version is a new address.
+  AUDIT_CONTRACT_ADDRESS: z
+    .string()
+    .regex(/^0x[0-9a-fA-F]{40}$/)
+    .default('0x7a4e879Bb946d7f8301F6E82e8366151FF4e48b0'),
+  // How often the worker submits and confirms pending audit records, and how many tries before FAILED.
+  AUDIT_SUBMIT_INTERVAL_MS: z.coerce.number().int().min(5000).default(30_000),
+  AUDIT_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(10),
 }).superRefine((env, ctx) => {
   const requireAll = (keys: readonly (keyof typeof env)[], when: string) => {
     for (const key of keys) {
@@ -98,6 +116,14 @@ export const envSchema = z.object({
   if (env.TRANSAK_DRIVER === 'transak') requireAll(TRANSAK_KEYS, 'TRANSAK_DRIVER=transak');
   if (env.TRANSAK_DRIVER === 'test' && env.NODE_ENV !== 'test') {
     ctx.addIssue({ code: 'custom', path: ['TRANSAK_DRIVER'], message: 'TRANSAK_DRIVER=test is only for the e2e suite (NODE_ENV=test)' });
+  }
+  if (env.AUDIT_CHAIN_DRIVER === 'sepolia') requireAll(AUDIT_KEYS, 'AUDIT_CHAIN_DRIVER=sepolia');
+  if (env.AUDIT_CHAIN_DRIVER === 'test' && env.NODE_ENV !== 'test') {
+    ctx.addIssue({ code: 'custom', path: ['AUDIT_CHAIN_DRIVER'], message: 'AUDIT_CHAIN_DRIVER=test is only for the e2e suite (NODE_ENV=test)' });
+  }
+  // One key, one job: the audit recorder must not be the wallet that tops up gas for custodied wallets.
+  if (env.AUDIT_SIGNER_PRIVATE_KEY && env.AUDIT_SIGNER_PRIVATE_KEY.toLowerCase() === env.GAS_WALLET_PRIVATE_KEY?.toLowerCase()) {
+    ctx.addIssue({ code: 'custom', path: ['AUDIT_SIGNER_PRIVATE_KEY'], message: 'AUDIT_SIGNER_PRIVATE_KEY must not be the gas wallet key' });
   }
 });
 

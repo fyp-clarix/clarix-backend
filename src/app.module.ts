@@ -20,6 +20,7 @@ import { MissionModule } from './features/mission/mission.module.js';
 import { ChainModule } from './features/chain/chain.module.js';
 import { DonationModule } from './features/donation/donation.module.js';
 import { PaymentModule } from './features/payment/payment.module.js';
+import { AuditModule } from './features/audit/audit.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
@@ -63,6 +64,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     MissionModule,
     DonationModule,
     PaymentModule,
+    AuditModule,
   ],
   controllers: [AppController],
   providers: [AppService],

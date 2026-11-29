@@ -95,6 +95,7 @@ export default async function setup(project: TestProject) {
     // Token transfers and Transak are answered in-process, never by Sepolia or Transak.
     CHAIN_DRIVER: 'test',
     TRANSAK_DRIVER: 'test',
+    AUDIT_CHAIN_DRIVER: 'test',
   });
 
   return teardown;

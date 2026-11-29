@@ -6,23 +6,27 @@ import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { readFileSync } from 'node:fs';
+import { AUDIT_CHAIN_DRIVER } from '../../src/features/audit/audit-chain.types.js';
 import { CHAIN_DRIVER } from '../../src/features/chain/chain.types.js';
 import { TRANSAK_CLIENT } from '../../src/features/payment/transak/transak.types.js';
 import { E2E_FRONTEND_ORIGIN } from './constants.js';
+import { FakeAuditChainDriver } from './fake-audit-chain.driver.js';
 import { FakeChainDriver } from './fake-chain.driver.js';
 import { FakeTransakClient } from './fake-transak.client.js';
 
 export const ORIGIN = E2E_FRONTEND_ORIGIN;
 export const API = '/api/v1';
 
-// Tests never reach Sepolia or Transak: get the fakes with app.get<FakeChainDriver>(CHAIN_DRIVER) and
-// app.get<FakeTransakClient>(TRANSAK_CLIENT).
+// Tests never reach Sepolia or Transak: get the fakes with app.get<FakeChainDriver>(CHAIN_DRIVER),
+// app.get<FakeTransakClient>(TRANSAK_CLIENT) and app.get<FakeAuditChainDriver>(AUDIT_CHAIN_DRIVER).
 export async function createTestApp(): Promise<INestApplication<App>> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(CHAIN_DRIVER)
     .useValue(new FakeChainDriver())
     .overrideProvider(TRANSAK_CLIENT)
     .useValue(new FakeTransakClient())
+    .overrideProvider(AUDIT_CHAIN_DRIVER)
+    .useValue(new FakeAuditChainDriver())
     .compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   configureApp(app);
