@@ -6,11 +6,15 @@ import { AnchorService } from './anchor/anchor.service.js';
 import { AnchorWorker } from './anchor/anchor.worker.js';
 import { AUDIT_CHAIN_DRIVER, type AuditChainDriver } from './audit-chain.types.js';
 import { PublicAuditController } from './controllers/public-audit.controller.js';
+import { PublicMoneyTrailController } from './controllers/public-money-trail.controller.js';
 import { SepoliaAuditChainDriver } from './drivers/sepolia-audit-chain.driver.js';
+import { MoneyTrailRepository } from './money-trail/money-trail.repository.js';
+import { MoneyTrailService } from './money-trail/money-trail.service.js';
 
-// The activity log anchored on the ClarixAnchor contract (S7). The e2e suite overrides AUDIT_CHAIN_DRIVER with its fake.
+// Transparency (S7): the activity log anchored on the ClarixAnchor contract, and the public money trail. The e2e
+// suite overrides AUDIT_CHAIN_DRIVER with its fake.
 @Module({
-  controllers: [PublicAuditController],
+  controllers: [PublicAuditController, PublicMoneyTrailController],
   providers: [
     {
       provide: AUDIT_CHAIN_DRIVER,
@@ -35,6 +39,8 @@ import { SepoliaAuditChainDriver } from './drivers/sepolia-audit-chain.driver.js
     AnchorRepository,
     AnchorService,
     AnchorWorker,
+    MoneyTrailRepository,
+    MoneyTrailService,
   ],
   exports: [AUDIT_CHAIN_DRIVER, AnchorService],
 })
