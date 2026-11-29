@@ -12,6 +12,8 @@ import {
 } from '../../../generated/prisma/enums.js';
 import { DomainEventService } from '../../domain-event/domain-event.service.js';
 import { NoticeContext } from '../../notification/notice-context.js';
+import { MembershipService } from '../../organization/membership/membership.service.js';
+import type { AuthenticatedSession } from '../../auth/session/session.types.js';
 import type { NotifySpecInput } from '../../notification/notification.service.js';
 import { recipients } from '../../notification/recipients.js';
 import type { ActiveMembership } from '../../organization/membership/membership.types.js';
@@ -28,6 +30,7 @@ export class EventAssignmentService {
     private readonly domainEvents: DomainEventService,
     private readonly storageService: StorageService,
     private readonly notices: NoticeContext,
+    private readonly membershipService: MembershipService,
   ) {}
 
   /**
@@ -214,6 +217,20 @@ export class EventAssignmentService {
     }
     if (assignment.status !== EventAssignmentStatus.PROPOSED) throw new ConflictException('This proposal was already decided or withdrawn');
     return assignment;
+  }
+
+  /**
+   * One proposal for a live push, to the members of the two organizations that list it: the stock owner and the
+   * event's lead. null for anyone else.
+   */
+  async getForViewer(auth: AuthenticatedSession, assignmentId: string): Promise<EventAssignmentResponseDto | null> {
+    const membership = await this.membershipService.findActiveByAccountId(auth.accountId);
+    const assignment = membership && (await this.repository.findAssignment(assignmentId));
+    if (!membership || !assignment) return null;
+    const owner = assignment.stockContribution.participation.organization.id;
+    const lead = (await this.repository.findEventLead(assignment.item.request.eventId))?.leadOrganizationId;
+    if (membership.organizationId !== owner && membership.organizationId !== lead) return null;
+    return toEventAssignmentResponse(assignment, this.storageService.media);
   }
 
   // ── Notices ──

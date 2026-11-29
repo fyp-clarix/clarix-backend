@@ -90,7 +90,7 @@ export class EventRepository {
     return this.txHost.tx.event.create({ data, select: eventView });
   }
 
-  async findManyEvents(where: { status?: EventStatus }, page: Page): Promise<{ items: EventListView[]; total: number }> {
+  async findManyEvents(where: { status?: EventStatus; id?: string }, page: Page): Promise<{ items: EventListView[]; total: number }> {
     const [items, total] = await Promise.all([
       this.txHost.tx.event.findMany({
         where,

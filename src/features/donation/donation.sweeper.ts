@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/index.js';
 import { DonationService } from './donation.service.js';
+import { LivePublisher } from '../live/bus/live-publisher.js';
 
 // Settles donations whose receipt arrived after the donate request stopped waiting. A plain interval, so no
 // scheduler dependency; off under e2e tests, which call DonationService.sweep themselves.
@@ -14,6 +15,7 @@ export class DonationSweeper implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly donationService: DonationService,
     private readonly config: ConfigService<Env, true>,
+    private readonly live: LivePublisher,
   ) {}
 
   onModuleInit(): void {
@@ -31,7 +33,7 @@ export class DonationSweeper implements OnModuleInit, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
-      await this.donationService.sweep();
+      await this.live.scope(() => this.donationService.sweep());
     } catch (error) {
       this.logger.warn(`Donation sweep failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {

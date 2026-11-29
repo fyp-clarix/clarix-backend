@@ -7,6 +7,7 @@ import type { Env } from '../../../config/env.schema.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { ProviderMode, ProviderOrderPurpose, ProviderOrderStatus } from '../../../generated/prisma/enums.js';
 import { DomainEventService } from '../../domain-event/domain-event.service.js';
+import { LivePublisher } from '../../live/bus/live-publisher.js';
 import { NoticeContext } from '../../notification/notice-context.js';
 import type { NotifySpecInput } from '../../notification/notification.service.js';
 import { recipients } from '../../notification/recipients.js';
@@ -43,6 +44,7 @@ export class ProviderOrderService implements OnModuleDestroy {
     private readonly chainService: ChainService,
     private readonly walletService: WalletService,
     private readonly notices: NoticeContext,
+    private readonly live: LivePublisher,
     @Inject(TRANSAK_CLIENT) private readonly transak: TransakClient,
   ) {}
 
@@ -333,7 +335,9 @@ export class ProviderOrderService implements OnModuleDestroy {
   // ── Deposit ──
 
   private depositInBackground(orderId: string, remote: TransakOrder): void {
-    const run = this.sendDeposit(orderId, remote)
+    // Its own live scope: the request that started it has already been answered.
+    const run = this.live
+      .scope(() => this.sendDeposit(orderId, remote))
       .catch((error: unknown) => this.logger.warn(`Off-ramp ${orderId}: deposit not sent yet: ${error instanceof Error ? error.message : String(error)}`))
       .finally(() => this.deposits.delete(run));
     this.deposits.add(run);

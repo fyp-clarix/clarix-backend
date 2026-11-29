@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { ActivityLog } from '../../generated/prisma/client.js';
 import { ActivityLogService } from '../activity-log/activity-log.service.js';
 import type { RecordActivityLogInput } from '../activity-log/activity-log.types.js';
+import { LivePublisher } from '../live/bus/live-publisher.js';
 import {
   NotificationService,
   type NotifySpecInput,
@@ -17,14 +18,15 @@ export type DomainEvent =
 /**
  * The one way features record what happened. Runs in the caller's transaction, so the action, its
  * activity-log entry and its notifications commit or roll back together, and none is written twice. A
- * failure here fails the action. Live updates (S8) are published from here later; until then, publishing
- * only after the commit is a known gap.
+ * failure here fails the action. Each entry is also queued for live updates, which LivePublisher sends only
+ * after the action's request or worker step succeeded, so after its commit.
  */
 @Injectable()
 export class DomainEventService {
   constructor(
     private readonly activityLogService: ActivityLogService,
     private readonly notificationService: NotificationService,
+    private readonly live: LivePublisher,
   ) {}
 
   emit(event: {
@@ -46,6 +48,7 @@ export class DomainEventService {
       return null;
     }
     const entry = await this.activityLogService.record(event.log);
+    this.live.queue({ type: 'activity', action: entry.action, subjectType: entry.subjectType, subjectId: entry.subjectId, safeAfter: entry.safeAfter });
     if (event.notify?.length)
       await this.notificationService.notify(event.notify, {
         actorId: entry.actorId,

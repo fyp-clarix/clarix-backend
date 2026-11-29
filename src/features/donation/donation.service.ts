@@ -1,9 +1,20 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Transactional } from '@nestjs-cls/transactional';
 import type { Env } from '../../config/index.js';
 import { Prisma } from '../../generated/prisma/client.js';
-import { EventStatus, ItemType, RequestItemStatus } from '../../generated/prisma/enums.js';
+import {
+  EventStatus,
+  ItemType,
+  RequestItemStatus,
+} from '../../generated/prisma/enums.js';
 import { DomainEventService } from '../domain-event/domain-event.service.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { ChainService } from '../chain/chain.service.js';
@@ -14,7 +25,11 @@ import { NoticeContext } from '../notification/notice-context.js';
 import { targetsMet } from '../request/request.notices.js';
 import { recipients } from '../notification/recipients.js';
 import type { CreateDonationDto } from './dto/create-donation.dto.js';
-import type { DonationResponseDto, ListMyDonationsQueryDto, ListMyDonationsResponseDto } from './dto/donation-response.dto.js';
+import type {
+  DonationResponseDto,
+  ListMyDonationsQueryDto,
+  ListMyDonationsResponseDto,
+} from './dto/donation-response.dto.js';
 import { toDonationResponse } from './donation.mappers.js';
 import { DonationRepository } from './donation.repository.js';
 
@@ -37,7 +52,9 @@ export class DonationService {
     private readonly notices: NoticeContext,
     config: ConfigService<Env, true>,
   ) {
-    this.receiptTimeoutMs = config.get('DONATION_RECEIPT_TIMEOUT_MS', { infer: true });
+    this.receiptTimeoutMs = config.get('DONATION_RECEIPT_TIMEOUT_MS', {
+      infer: true,
+    });
   }
 
   /**
@@ -46,12 +63,21 @@ export class DonationService {
    * receipt (no transaction), settle (confirm or fail, in a short transaction). A receipt still missing
    * after the wait leaves the donation PENDING for the sweep.
    */
-  async donate(auth: AuthenticatedSession, requestId: string, itemId: string, { amount }: CreateDonationDto): Promise<DonationResponseDto> {
+  async donate(
+    auth: AuthenticatedSession,
+    requestId: string,
+    itemId: string,
+    { amount }: CreateDonationDto,
+  ): Promise<DonationResponseDto> {
     const pending = await this.reserve(auth, requestId, itemId, amount);
 
     let txHash: string;
     try {
-      txHash = await this.walletService.sendFrom(pending.senderWalletId, pending.recipientAddress, amount);
+      txHash = await this.walletService.sendFrom(
+        pending.senderWalletId,
+        pending.recipientAddress,
+        amount,
+      );
     } catch (error) {
       // Never broadcast (refused, or the chain unreachable): free the item's share and say why.
       await this.settle(auth.accountId, pending, 'FAILED', null);
@@ -60,21 +86,38 @@ export class DonationService {
     await this.repository.setTxHash(pending.transferId, txHash);
 
     const status = await this.chainService.waitForReceipt(txHash);
-    if (status !== 'PENDING') await this.settle(auth.accountId, pending, status, txHash);
+    if (status !== 'PENDING')
+      await this.settle(auth.accountId, pending, status, txHash);
 
     return this.view(pending.donationId);
   }
 
   /** The donor's own donations; without a status, all of them. */
-  async listMine(auth: AuthenticatedSession, query: ListMyDonationsQueryDto): Promise<ListMyDonationsResponseDto> {
-    const { items, total } = await this.repository.findManyForDonor(auth.accountId, query.status && [query.status], query);
-    return { items: items.map((d) => toDonationResponse(d, this.storageService.media)), total, limit: query.limit, offset: query.offset };
+  async listMine(
+    auth: AuthenticatedSession,
+    query: ListMyDonationsQueryDto,
+  ): Promise<ListMyDonationsResponseDto> {
+    const { items, total } = await this.repository.findManyForDonor(
+      auth.accountId,
+      query.status && [query.status],
+      query,
+    );
+    return {
+      items: items.map((d) => toDonationResponse(d, this.storageService.media)),
+      total,
+      limit: query.limit,
+      offset: query.offset,
+    };
   }
 
   /** One of the donor's own donations, polled by the page while it is PENDING. Anyone else's is 404. */
-  async getMine(auth: AuthenticatedSession, donationId: string): Promise<DonationResponseDto> {
+  async getMine(
+    auth: AuthenticatedSession,
+    donationId: string,
+  ): Promise<DonationResponseDto> {
     const donation = await this.repository.findDonation(donationId);
-    if (!donation || donation.donorId !== auth.accountId) throw new NotFoundException('Donation not found');
+    if (!donation || donation.donorId !== auth.accountId)
+      throw new NotFoundException('Donation not found');
     return toDonationResponse(donation, this.storageService.media);
   }
 
@@ -83,50 +126,84 @@ export class DonationService {
    * never broadcast fails. Run by DonationSweeper; e2e tests call it directly.
    */
   async sweep(now = new Date()): Promise<void> {
-    const stale = await this.repository.findStalePending(new Date(now.getTime() - 2 * this.receiptTimeoutMs));
+    const stale = await this.repository.findStalePending(
+      new Date(now.getTime() - 2 * this.receiptTimeoutMs),
+    );
     for (const donation of stale) {
-      const pending = { donationId: donation.id, transferId: donation.transfer.id, itemId: donation.itemId };
+      const pending = {
+        donationId: donation.id,
+        transferId: donation.transfer.id,
+        itemId: donation.itemId,
+      };
       const { chainTxHash } = donation.transfer;
       try {
         if (!chainTxHash) {
-          if (now.getTime() - donation.createdAt.getTime() > NEVER_SENT_AFTER_MS) await this.settle(donation.donorId, pending, 'FAILED', null);
+          if (
+            now.getTime() - donation.createdAt.getTime() >
+            NEVER_SENT_AFTER_MS
+          )
+            await this.settle(donation.donorId, pending, 'FAILED', null);
           continue;
         }
         const status = await this.chainService.waitForReceipt(chainTxHash, 1);
-        if (status !== 'PENDING') await this.settle(donation.donorId, pending, status, chainTxHash);
+        if (status !== 'PENDING')
+          await this.settle(donation.donorId, pending, status, chainTxHash);
       } catch (error) {
         // One unreachable receipt must not stop the rest; the next sweep tries again.
-        this.logger.warn(`Could not settle donation ${donation.id}: ${error instanceof Error ? error.message : String(error)}`);
+        this.logger.warn(
+          `Could not settle donation ${donation.id}: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
     }
   }
 
   @Transactional()
-  private async reserve(auth: AuthenticatedSession, requestId: string, itemId: string, amount: string) {
+  private async reserve(
+    auth: AuthenticatedSession,
+    requestId: string,
+    itemId: string,
+    amount: string,
+  ) {
     const item = await this.repository.findItem(itemId);
-    if (!item || item.request.id !== requestId) throw new NotFoundException('Item not found');
-    if (item.type !== ItemType.FUNDS || !item.fundsRecipientWallet) throw new BadRequestException('Only a funds item takes donations');
-    if (item.request.event.status !== EventStatus.ACTIVE) throw new ConflictException('This event is not active');
-    if (item.status !== RequestItemStatus.OPEN) throw new ConflictException('This item no longer needs donations');
+    if (!item || item.request.id !== requestId)
+      throw new NotFoundException('Item not found');
+    if (item.type !== ItemType.FUNDS || !item.fundsRecipientWallet)
+      throw new BadRequestException('Only a funds item takes donations');
+    if (item.request.event.status !== EventStatus.ACTIVE)
+      throw new ConflictException('This event is not active');
+    if (item.status !== RequestItemStatus.OPEN)
+      throw new ConflictException('This item no longer needs donations');
 
     // The requester doesn't donate to its own request (2026-11-26); @Roles('MEMBER') keeps the admin out.
     const { submittedById, requestingOrganizationId } = item.request;
     const isRequester = requestingOrganizationId
-      ? await this.repository.isActiveMember(auth.accountId, requestingOrganizationId)
+      ? await this.repository.isActiveMember(
+          auth.accountId,
+          requestingOrganizationId,
+        )
       : submittedById === auth.accountId;
-    if (isRequester) throw new ForbiddenException('You cannot donate to your own request');
+    if (isRequester)
+      throw new ForbiddenException('You cannot donate to your own request');
 
-    const donorWallet = await this.repository.findPersonalWallet(auth.accountId);
+    const donorWallet = await this.repository.findPersonalWallet(
+      auth.accountId,
+    );
     if (!donorWallet) throw new ConflictException('Your account has no wallet');
 
     // Exact decimals, under the lock: two donations at once can't both fit into what is left.
     await this.repository.lockItem(itemId);
     const wanted = new Prisma.Decimal(amount);
-    const remaining = item.targetQuantity.minus(await this.repository.heldForItem(itemId));
-    if (wanted.gt(remaining)) throw new ConflictException('More than the item still needs');
+    const remaining = item.targetQuantity.minus(
+      await this.repository.heldForItem(itemId),
+    );
+    if (wanted.gt(remaining))
+      throw new ConflictException('More than the item still needs');
 
     const { trnsk } = await this.chainService.balances(donorWallet.address);
-    if (wanted.gt(trnsk)) throw new ConflictException('Not enough TRNSK in your wallet; add funds first');
+    if (wanted.gt(trnsk))
+      throw new ConflictException(
+        'Not enough TRNSK in your wallet; add funds first',
+      );
 
     const donation = await this.repository.createPending({
       itemId,
@@ -157,9 +234,15 @@ export class DonationService {
 
   /** Shared by donate and the sweep. confirm and fail are conditional, so whichever path comes second does nothing. */
   @Transactional()
-  private async settle(actorId: string, pending: Pending, status: 'CONFIRMED' | 'FAILED', txHash: string | null): Promise<void> {
+  private async settle(
+    actorId: string,
+    pending: Pending,
+    status: 'CONFIRMED' | 'FAILED',
+    txHash: string | null,
+  ): Promise<void> {
     if (status === 'FAILED') {
-      if (!(await this.repository.fail(pending.donationId, pending.transferId))) return;
+      if (!(await this.repository.fail(pending.donationId, pending.transferId)))
+        return;
       await this.domainEvents.emit({
         log: {
           action: 'DONATION_FAILED',
@@ -174,8 +257,17 @@ export class DonationService {
     }
 
     await this.repository.lockItem(pending.itemId);
-    if (!(await this.repository.confirm(pending.donationId, pending.transferId, new Date()))) return;
-    const { itemMet, requestMet } = await this.repository.markTargetMet(pending.itemId);
+    if (
+      !(await this.repository.confirm(
+        pending.donationId,
+        pending.transferId,
+        new Date(),
+      ))
+    )
+      return;
+    const { itemMet, requestMet } = await this.repository.markTargetMet(
+      pending.itemId,
+    );
     await this.domainEvents.emit({
       log: {
         action: 'DONATION_CONFIRMED',
@@ -183,20 +275,51 @@ export class DonationService {
         subjectType: 'Donation',
         subjectId: pending.donationId,
         safeBefore: { status: 'PENDING' },
-        safeAfter: { status: 'CONFIRMED', chainTxHash: txHash!, itemTargetMet: itemMet, requestTargetMet: requestMet },
+        safeAfter: {
+          status: 'CONFIRMED',
+          chainTxHash: txHash!,
+          itemTargetMet: itemMet,
+          requestTargetMet: requestMet,
+        },
       },
-      notify: await this.noticesFor(pending.donationId, pending.itemId, itemMet, requestMet),
+      notify: await this.noticesFor(
+        pending.donationId,
+        pending.itemId,
+        itemMet,
+        requestMet,
+      ),
     });
   }
 
   // The recipient hears of the donation; it and the event lead hear when it met the item's or request's target.
-  private async noticesFor(donationId: string, itemId: string, itemMet: boolean, requestMet: boolean): Promise<NotifySpecInput[]> {
-    const [tokenAmount, item] = await Promise.all([this.repository.tokenAmountOf(donationId), this.notices.item(itemId)]);
+  private async noticesFor(
+    donationId: string,
+    itemId: string,
+    itemMet: boolean,
+    requestMet: boolean,
+  ): Promise<NotifySpecInput[]> {
+    const [tokenAmount, item] = await Promise.all([
+      this.repository.tokenAmountOf(donationId),
+      this.notices.item(itemId),
+    ]);
     const requester = recipients.requester(item.requester);
-    const subject = { subjectType: 'AidRequest', subjectId: item.requestId } as const;
-    const names = { requestTitle: item.requestTitle, itemDescription: item.itemDescription };
+    const subject = {
+      subjectType: 'AidRequest',
+      subjectId: item.requestId,
+    } as const;
+    const names = {
+      requestTitle: item.requestTitle,
+      itemDescription: item.itemDescription,
+    };
 
-    const notices: NotifySpecInput[] = [{ type: 'DONATION_RECEIVED', to: [requester], ...subject, params: { ...names, tokenAmount: tokenAmount.toFixed() } }];
+    const notices: NotifySpecInput[] = [
+      {
+        type: 'DONATION_RECEIVED',
+        to: [requester],
+        ...subject,
+        params: { ...names, tokenAmount: tokenAmount.toFixed() },
+      },
+    ];
     notices.push(...targetsMet(item, itemMet, requestMet));
     return notices;
   }

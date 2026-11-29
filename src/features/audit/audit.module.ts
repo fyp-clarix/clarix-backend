@@ -42,6 +42,6 @@ import { MoneyTrailService } from './money-trail/money-trail.service.js';
     MoneyTrailRepository,
     MoneyTrailService,
   ],
-  exports: [AUDIT_CHAIN_DRIVER, AnchorService],
+  exports: [AUDIT_CHAIN_DRIVER, AnchorService, MoneyTrailService],
 })
 export class AuditModule {}

@@ -67,16 +67,33 @@ export class NotificationRepository {
     return admins.map((a) => a.id);
   }
 
-  /** One row per recipient; a row already there for the same type and source is left alone. */
+  /** One row per recipient; a row already there for the same type and source is left alone (and not returned). */
   async createMany(
     rows: Prisma.NotificationCreateManyInput[],
-  ): Promise<number> {
-    if (rows.length === 0) return 0;
-    const { count } = await this.txHost.tx.notification.createMany({
+  ): Promise<{ id: string; recipientId: string }[]> {
+    if (rows.length === 0) return [];
+    return this.txHost.tx.notification.createManyAndReturn({
       data: rows,
       skipDuplicates: true,
+      select: { id: true, recipientId: true },
     });
-    return count;
+  }
+
+  findOwn(recipientId: string, id: string): Promise<NotificationView | null> {
+    return this.txHost.tx.notification.findFirst({
+      where: { id, recipientId },
+      select: notificationView,
+    });
+  }
+
+  /** The recipient's notifications created after a moment, oldest first: what a reconnecting stream missed. */
+  findSince(recipientId: string, after: Date, limit = 50) {
+    return this.txHost.tx.notification.findMany({
+      where: { recipientId, createdAt: { gt: after } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: limit,
+      select: notificationView,
+    });
   }
 
   async findMany(

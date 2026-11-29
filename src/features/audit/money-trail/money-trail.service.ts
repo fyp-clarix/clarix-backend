@@ -32,6 +32,19 @@ export class MoneyTrailService {
     return { items: entries, total, limit, offset };
   }
 
+  /** One entry by "DONATION:<id>" or "CASH_OUT:<id>", for a live push; null when it isn't on the trail. */
+  async entry(key: string): Promise<MoneyTrailEntryDto | null> {
+    const [kind, id] = key.split(':');
+    if (kind === 'DONATION') {
+      const donation = await this.repository.donation(id);
+      if (!donation) return null;
+      const activities = await this.repository.confirmationActivities([id]);
+      return this.toDonation(donation, activities.get(id) ?? null);
+    }
+    const cashOut = kind === 'CASH_OUT' ? await this.repository.cashOut(id) : null;
+    return cashOut && this.toCashOut(cashOut);
+  }
+
   private party(organization: Organization) {
     // A member is never named (2026-11-26).
     return organization

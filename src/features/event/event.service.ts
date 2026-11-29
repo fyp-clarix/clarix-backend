@@ -60,14 +60,22 @@ export class EventService {
   async listEvents(query: ListEventsQueryDto): Promise<ListEventsResponseDto> {
     const { items, total } = await this.repository.findManyEvents({ status: query.status }, query);
     return {
-      items: items.map(({ participations, ...event }) => {
-        const lead = participations[0]?.organization;
-        return { ...toEventResponse(event, this.storageService.media), pendingLead: lead ? { organizationId: lead.id, organizationName: lead.name } : null };
-      }),
+      items: items.map((row) => this.toAdminRow(row)),
       total,
       limit: query.limit,
       offset: query.offset,
     };
+  }
+
+  /** One row of the admin event list, for a live push. */
+  async getAdminRow(eventId: string): Promise<ListEventsResponseDto['items'][number] | null> {
+    const { items } = await this.repository.findManyEvents({ id: eventId }, { limit: 1, offset: 0 });
+    return items[0] ? this.toAdminRow(items[0]) : null;
+  }
+
+  private toAdminRow({ participations, ...event }: Awaited<ReturnType<EventRepository['findManyEvents']>>['items'][number]) {
+    const lead = participations[0]?.organization;
+    return { ...toEventResponse(event, this.storageService.media), pendingLead: lead ? { organizationId: lead.id, organizationName: lead.name } : null };
   }
 
   // The system admin, and active members of an organization invited to or taking part in the event.

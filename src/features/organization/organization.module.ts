@@ -12,6 +12,7 @@ import { WalletModule } from "../wallet/wallet.module.js";
 @Module({
   imports: [MembershipModule, DomainEventModule, InventoryModule, WalletModule],
   providers: [OrganizationService, OrganizationRepository],
+  exports: [OrganizationService],
   controllers: [OrganizationController, AdminOrganizationController, OrganizationLogoController],
 })
 export class OrganizationModule {}

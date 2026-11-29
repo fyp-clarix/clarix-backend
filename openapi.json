@@ -16369,6 +16369,46 @@
           "PublicMoneyTrail"
         ]
       }
+    },
+    "/api/v1/live": {
+      "get": {
+        "operationId": "LiveController_stream_v1",
+        "parameters": [
+          {
+            "name": "last-event-id",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Server-sent events. Each event is named after what changed (notification, unread-count, wallet, organization-wallet, request, event, public-event, mission, assignment, participation, volunteer-assignment, money-trail, organization-application, admin-event; plus ready and ping) and carries { id, data }, where data is that resource as its REST read returns it to this viewer. Reconnecting with Last-Event-ID replays missed notifications."
+          },
+          "401": {
+            "description": "No valid session"
+          }
+        },
+        "tags": [
+          "Live"
+        ]
+      }
+    },
+    "/api/v1/public/live": {
+      "get": {
+        "operationId": "PublicLiveController_stream_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Server-sent events: public-event and money-trail, each { id, data } as the public REST read returns it; plus ready and ping"
+          }
+        },
+        "tags": [
+          "PublicLive"
+        ]
+      }
     }
   },
   "info": {

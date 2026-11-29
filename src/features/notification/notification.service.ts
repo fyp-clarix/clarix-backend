@@ -12,12 +12,16 @@ import {
   NotificationRepository,
 } from './notification.repository.js';
 import { notificationKinds, notifySpecSchema } from './notification.types.js';
+import { LivePublisher } from '../live/bus/live-publisher.js';
 
 export type NotifySpecInput = z.input<typeof notifySpecSchema>;
 
 @Injectable()
 export class NotificationService {
-  constructor(private readonly repository: NotificationRepository) {}
+  constructor(
+    private readonly repository: NotificationRepository,
+    private readonly live: LivePublisher,
+  ) {}
 
   /**
    * Writes the notifications of one event, in the caller's transaction: they commit or roll back with the
@@ -58,7 +62,31 @@ export class NotificationService {
         });
       }
     }
-    return this.repository.createMany(rows);
+    const created = await this.repository.createMany(rows);
+    for (const { id, recipientId } of created) {
+      this.live.queue({ type: 'notification', recipientId, notificationId: id });
+    }
+    return created.length;
+  }
+
+  /** One of the account's notifications and its unread count, for a live push; null when it isn't theirs. */
+  async get(
+    accountId: string,
+    notificationId: string,
+  ): Promise<{ notification: NotificationDto; unreadCount: number } | null> {
+    const row = await this.repository.findOwn(accountId, notificationId);
+    if (!row) return null;
+    return {
+      notification: toNotification(row),
+      unreadCount: await this.repository.countUnread(accountId),
+    };
+  }
+
+  /** What a reconnecting stream missed since a moment. */
+  async since(accountId: string, after: Date): Promise<NotificationDto[]> {
+    return (await this.repository.findSince(accountId, after)).map(
+      toNotification,
+    );
   }
 
   async list(
@@ -93,10 +121,13 @@ export class NotificationService {
     ) {
       throw new NotFoundException('Notification not found');
     }
+    // The account's other tabs update their badge.
+    this.live.queue({ type: 'unread', accountId });
   }
 
   async markAllRead(accountId: string): Promise<void> {
     await this.repository.markAllRead(accountId, new Date());
+    this.live.queue({ type: 'unread', accountId });
   }
 }
 

@@ -91,15 +91,17 @@ export class OrganizationService {
     const { items, total } = await this.repository.findManyForReview({ verificationStatus: query.status ?? VerificationStatus.PENDING }, query);
 
     return {
-      items: items.map((item) => ({
-        ...item,
-        reviewedAt: item.reviewedAt?.toISOString() ?? null,
-        createdAt: item.createdAt.toISOString(),
-      })),
+      items: items.map(toReviewRow),
       total,
       limit: query.limit,
       offset: query.offset,
     };
+  }
+
+  /** One application as the review queue shows it, for a live push. */
+  async getReviewRow(orgId: string): Promise<OrgListApplicationsResponseDto['items'][number] | null> {
+    const { items } = await this.repository.findManyForReview({ id: orgId }, { limit: 1, offset: 0 });
+    return items[0] ? toReviewRow(items[0]) : null;
   }
 
   // PENDING → VERIFIED, and the applicant becomes ORG_ADMIN; status, membership and both log rows commit together.
@@ -194,4 +196,8 @@ export class OrganizationService {
 
     return application;
   }
+}
+
+function toReviewRow<T extends { reviewedAt: Date | null; createdAt: Date }>(item: T) {
+  return { ...item, reviewedAt: item.reviewedAt?.toISOString() ?? null, createdAt: item.createdAt.toISOString() };
 }

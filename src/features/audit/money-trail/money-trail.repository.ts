@@ -63,6 +63,15 @@ export class MoneyTrailRepository {
     return { donations, cashOuts, total: donationTotal + cashOutTotal };
   }
 
+  /** One entry, only while it is on the trail (a confirmed donation, or a recipient's sent cash-out). */
+  donation(id: string) {
+    return this.txHost.tx.donation.findFirst({ where: { ...donationWhere, id }, select: donationSelect });
+  }
+
+  cashOut(id: string) {
+    return this.txHost.tx.providerOrder.findFirst({ where: { ...cashOutWhere, id }, select: cashOutSelect });
+  }
+
   /** Each donation's DONATION_CONFIRMED entry, which links it to its anchor proof. */
   async confirmationActivities(donationIds: string[]): Promise<Map<string, string>> {
     if (donationIds.length === 0) return new Map();

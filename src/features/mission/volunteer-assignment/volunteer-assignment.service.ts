@@ -161,6 +161,13 @@ export class VolunteerAssignmentService {
     };
   }
 
+  /** One of the volunteer's own offers, for a live push; null for anyone else's. */
+  async getMine(auth: AuthenticatedSession, offerId: string): Promise<MyVolunteerAssignmentDto | null> {
+    const offer = await this.repository.findOffer(offerId);
+    if (!offer || offer.membership.accountId !== auth.accountId) return null;
+    return this.view(offerId);
+  }
+
   // Someone else's offer, or one for a membership that is no longer active, is 404.
   private async findOwnOffer(auth: AuthenticatedSession, offerId: string) {
     const offer = await this.repository.findOffer(offerId);

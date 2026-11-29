@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/index.js';
 import { SystemHealthService } from './system-health.service.js';
+import { LivePublisher } from '../live/bus/live-publisher.js';
 
 // Checks every 15 minutes. A plain interval, so no scheduler dependency; off under e2e tests, which call
 // SystemHealthService.check themselves.
@@ -15,6 +16,7 @@ export class SystemHealthWorker implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly systemHealthService: SystemHealthService,
     private readonly config: ConfigService<Env, true>,
+    private readonly live: LivePublisher,
   ) {}
 
   onModuleInit(): void {
@@ -29,7 +31,7 @@ export class SystemHealthWorker implements OnModuleInit, OnModuleDestroy {
 
   private async tick(): Promise<void> {
     try {
-      await this.systemHealthService.check();
+      await this.live.scope(() => this.systemHealthService.check());
     } catch (error) {
       this.logger.warn(`System health check failed: ${error instanceof Error ? error.message : String(error)}`);
     }

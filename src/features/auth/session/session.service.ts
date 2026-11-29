@@ -31,6 +31,21 @@ export class SessionService {
     }
   }
 
+  /**
+   * Whether a session is still usable, without extending it: an open live stream checks this on each heartbeat,
+   * so a sign-out, expiry or suspension ends it.
+   */
+  async isActive(sessionId: string, now = new Date()): Promise<boolean> {
+    const session = await this.repository.findById(sessionId);
+    return (
+      !!session &&
+      session.revokedAt === null &&
+      session.idleExpiresAt > now &&
+      session.absoluteExpiresAt > now &&
+      session.account.status === 'ACTIVE'
+    );
+  }
+
   async validate(token: string, now = new Date()): Promise<Omit<AuthenticatedSession, 'csrfToken'> | null> {
     const session = await this.repository.findByTokenHash(this.hashToken(token));
 

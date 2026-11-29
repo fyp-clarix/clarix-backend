@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -69,6 +69,21 @@ export default async function setup(project: TestProject) {
 
   assertLocal(databaseUrl);
 
+  // A throwaway Redis for live updates, never Upstash: tests would mix with development messages and spend its quota.
+  let redis: ChildProcess;
+  let redisUrl: string;
+  try {
+    ({ redis, redisUrl } = await startRedis());
+  } catch (error) {
+    await teardown();
+    throw error;
+  }
+  const stopDatabase = teardown;
+  teardown = async () => {
+    redis.kill();
+    await stopDatabase();
+  };
+
   try {
     execFileSync('npx', ['prisma', 'migrate', 'deploy', '--config', 'prisma7.config.ts'], {
       env: { ...process.env, DATABASE_URL: databaseUrl },
@@ -83,6 +98,7 @@ export default async function setup(project: TestProject) {
   project.provide('e2eEnv', {
     NODE_ENV: 'test',
     DATABASE_URL: databaseUrl,
+    REDIS_URL: redisUrl,
     FRONTEND_ORIGINS: E2E_FRONTEND_ORIGIN,
     MASTER_KEY: randomBytes(32).toString('base64'),
     MASTER_KEY_VERSION: '1',
@@ -99,6 +115,26 @@ export default async function setup(project: TestProject) {
   });
 
   return teardown;
+}
+
+// redis-server on a free local port, without persistence; resolves once it accepts connections.
+async function startRedis(): Promise<{ redis: ChildProcess; redisUrl: string }> {
+  const port = await freePort();
+  const redis = spawn(process.env.REDIS_SERVER ?? 'redis-server', ['--port', String(port), '--bind', '127.0.0.1', '--save', '', '--appendonly', 'no'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  await new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('redis-server did not start (brew install redis, or set REDIS_SERVER)')), 10_000);
+    redis.on('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    redis.stdout!.on('data', (chunk: Buffer) => {
+      if (chunk.toString().includes('Ready to accept connections')) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+  });
+  return { redis, redisUrl: `redis://127.0.0.1:${port}` };
 }
 
 declare module 'vitest' {

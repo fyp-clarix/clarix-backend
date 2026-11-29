@@ -26,5 +26,6 @@ import { VolunteerAssignmentService } from './volunteer-assignment/volunteer-ass
     VolunteerAssignmentController,
   ],
   providers: [EventAssignmentService, EventAssignmentRepository, MissionService, VolunteerAssignmentService, MissionRepository],
+  exports: [MissionService, EventAssignmentService, VolunteerAssignmentService],
 })
 export class MissionModule {}

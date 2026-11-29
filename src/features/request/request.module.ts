@@ -16,5 +16,6 @@ import { RequestService } from './request.service.js';
   imports: [MembershipModule, LookupModule, DomainEventModule],
   controllers: [EventRequestController, RequestController, OrganizationRequestController, PublicEventController],
   providers: [RequestService, PublicEventService, RequestRepository],
+  exports: [RequestService, PublicEventService],
 })
 export class RequestModule {}

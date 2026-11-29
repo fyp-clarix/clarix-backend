@@ -29,6 +29,10 @@ export const envSchema = z.object({
 
   DATABASE_URL: z.string().min(1),
 
+  // Live updates (S8): Redis pub/sub carries them to every backend instance. rediss:// (TLS) for Upstash, which
+  // holds the password: a secret. The e2e suite starts its own throwaway redis-server.
+  REDIS_URL: z.url().refine((url) => /^rediss?:\/\//.test(url), { message: 'REDIS_URL must start with redis:// or rediss://' }),
+
   FRONTEND_ORIGINS: z
     .string()
     .transform((v) => v.split(',').map((s) => s.trim()).filter(Boolean))

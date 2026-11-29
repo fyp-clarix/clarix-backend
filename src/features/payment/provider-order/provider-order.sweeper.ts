@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@ne
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../../config/index.js';
 import { ProviderOrderService } from './provider-order.service.js';
+import { LivePublisher } from '../../live/bus/live-publisher.js';
 
 // Asks Transak again about pending orders, since its webhooks are sent once and may be missed. A plain
 // interval, so no scheduler dependency; off under e2e tests, which call ProviderOrderService.sweep themselves.
@@ -14,6 +15,7 @@ export class ProviderOrderSweeper implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly providerOrderService: ProviderOrderService,
     private readonly config: ConfigService<Env, true>,
+    private readonly live: LivePublisher,
   ) {}
 
   onModuleInit(): void {
@@ -31,7 +33,7 @@ export class ProviderOrderSweeper implements OnModuleInit, OnModuleDestroy {
     if (this.running) return;
     this.running = true;
     try {
-      await this.providerOrderService.sweep();
+      await this.live.scope(() => this.providerOrderService.sweep());
     } catch (error) {
       this.logger.warn(`Provider order sweep failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {

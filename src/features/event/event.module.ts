@@ -15,5 +15,6 @@ import { OrganizationEventController } from './controllers/organization-event.co
   imports: [MembershipModule, InventoryModule, DomainEventModule],
   controllers: [AdminEventController, EventController, OrganizationEventController],
   providers: [EventService, EventParticipationService, EventRepository],
+  exports: [EventService, EventParticipationService],
 })
 export class EventModule {}

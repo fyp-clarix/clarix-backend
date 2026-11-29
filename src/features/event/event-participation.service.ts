@@ -5,6 +5,8 @@ import { Prisma } from '../../generated/prisma/client.js';
 import { EventStatus, MembershipRole, ParticipationRole, ParticipationStatus } from '../../generated/prisma/enums.js';
 import { DomainEventService } from '../domain-event/domain-event.service.js';
 import { NoticeContext } from '../notification/notice-context.js';
+import { MembershipService } from '../organization/membership/membership.service.js';
+import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import type { NotifySpecInput } from '../notification/notification.service.js';
 import { recipients } from '../notification/recipients.js';
 import { InventoryService } from '../organization/inventory/inventory.service.js';
@@ -27,6 +29,7 @@ export class EventParticipationService {
     private readonly domainEvents: DomainEventService,
     private readonly storage: StorageService,
     private readonly notices: NoticeContext,
+    private readonly membershipService: MembershipService,
   ) {}
 
   // Any member. Without a status, the open ones: PENDING invitations and ACTIVE participations.
@@ -159,6 +162,15 @@ export class EventParticipationService {
     });
 
     return toParticipationResponse(await this.repository.findParticipation(invitation.id), this.storage.media);
+  }
+
+  /** One of the viewer's organization's invitations or participations, for a live push; null for any other. */
+  async getForViewer(auth: AuthenticatedSession, participationId: string): Promise<ParticipationResponseDto | null> {
+    const membership = await this.membershipService.findActiveByAccountId(auth.accountId);
+    if (!membership) return null;
+    const participation = await this.repository.findParticipation(participationId).catch(() => null);
+    if (participation?.organization.id !== membership.organizationId) return null;
+    return toParticipationResponse(participation, this.storage.media);
   }
 
   // ── Notices ──
