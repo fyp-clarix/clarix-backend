@@ -1,12 +1,14 @@
 import { Module } from '@nestjs/common';
 import { NotificationController } from './controllers/notification.controller.js';
+import { NoticeContext } from './notice-context.js';
 import { NotificationRepository } from './notification.repository.js';
 import { NotificationService } from './notification.service.js';
 
 // Stored notifications: written by DomainEventService inside each action's transaction, read by their recipients.
+// NoticeContext reads the names and recipients features put in what they emit.
 @Module({
   controllers: [NotificationController],
-  providers: [NotificationService, NotificationRepository],
-  exports: [NotificationService],
+  providers: [NotificationService, NotificationRepository, NoticeContext],
+  exports: [NotificationService, NoticeContext],
 })
 export class NotificationModule {}

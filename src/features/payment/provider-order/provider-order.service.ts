@@ -7,6 +7,9 @@ import type { Env } from '../../../config/env.schema.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { ProviderMode, ProviderOrderPurpose, ProviderOrderStatus } from '../../../generated/prisma/enums.js';
 import { DomainEventService } from '../../domain-event/domain-event.service.js';
+import { NoticeContext } from '../../notification/notice-context.js';
+import type { NotifySpecInput } from '../../notification/notification.service.js';
+import { recipients } from '../../notification/recipients.js';
 import type { AuthenticatedSession } from '../../auth/session/session.types.js';
 import { ChainService } from '../../chain/chain.service.js';
 import { toProviderOrder } from '../../wallet/wallet.mappers.js';
@@ -39,6 +42,7 @@ export class ProviderOrderService implements OnModuleDestroy {
     private readonly domainEvents: DomainEventService,
     private readonly chainService: ChainService,
     private readonly walletService: WalletService,
+    private readonly notices: NoticeContext,
     @Inject(TRANSAK_CLIENT) private readonly transak: TransakClient,
   ) {}
 
@@ -68,7 +72,7 @@ export class ProviderOrderService implements OnModuleDestroy {
       throw new ConflictException('Not enough TRNSK in this wallet');
     }
 
-    const order = await this.createOrder(auth.accountId, wallet, { purpose: ProviderOrderPurpose.OFF_RAMP, tokenAmount: dto.tokenAmount });
+    const order = await this.createOrder(auth.accountId, wallet, { purpose: ProviderOrderPurpose.OFF_RAMP, tokenAmount: dto.tokenAmount }, 'organizationId' in owner ? owner.organizationId : undefined);
     return this.openWidget(auth.accountId, order, { product: 'SELL', walletAddress: wallet.address, cryptoAmount: dto.tokenAmount, userIp });
   }
 
@@ -178,7 +182,7 @@ export class ProviderOrderService implements OnModuleDestroy {
   // ── Creating ──
 
   @Transactional()
-  private async createOrder(accountId: string, wallet: OrderWallet, input: NewOrder): Promise<ProviderOrderDetail> {
+  private async createOrder(accountId: string, wallet: OrderWallet, input: NewOrder, organizationId?: string): Promise<ProviderOrderDetail> {
     const order = await this.repository.create({
       accountId,
       walletId: wallet.id,
@@ -204,6 +208,18 @@ export class ProviderOrderService implements OnModuleDestroy {
           tokenAmount: input.tokenAmount ?? null,
         },
       },
+      // Someone moved the organization's funds: its other wallet holders hear who.
+      notify: organizationId
+        ? [
+            {
+              type: 'ORGANIZATION_WITHDRAWAL_STARTED',
+              to: [recipients.roles(organizationId, 'ORG_ADMIN', 'LEAD_COORDINATOR')],
+              subjectType: 'Organization',
+              subjectId: organizationId,
+              params: { tokenAmount: input.tokenAmount!, memberName: await this.notices.displayName(accountId) },
+            },
+          ]
+        : [],
     });
 
     return order;
@@ -294,7 +310,24 @@ export class ProviderOrderService implements OnModuleDestroy {
         safeBefore: { status: 'PENDING' },
         safeAfter: { status, providerStatus, tokenAmount: tokenAmount ?? null },
       },
+      notify: await this.settledNotices(orderId, status),
     });
+  }
+
+  // An organization withdrawal's outcome reaches its wallet holders; personal orders are shown on the wallet page only.
+  private async settledNotices(orderId: string, status: SettledStatus): Promise<NotifySpecInput[]> {
+    const order = await this.repository.findById(orderId);
+    const organizationId = order?.wallet.organizationId;
+    if (!order || !organizationId || order.purpose !== ProviderOrderPurpose.OFF_RAMP || !order.tokenAmount) return [];
+    return [
+      {
+        type: status === ProviderOrderStatus.CONFIRMED ? 'ORGANIZATION_WITHDRAWAL_PAID_OUT' : 'ORGANIZATION_WITHDRAWAL_FAILED',
+        to: [recipients.roles(organizationId, 'ORG_ADMIN', 'LEAD_COORDINATOR')],
+        subjectType: 'Organization',
+        subjectId: organizationId,
+        params: { tokenAmount: this.chainService.fromUnits(this.chainService.toUnits(order.tokenAmount.toFixed())) },
+      },
+    ];
   }
 
   // ── Deposit ──

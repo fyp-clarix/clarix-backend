@@ -11,6 +11,9 @@ import {
   StockContributionStatus,
 } from '../../../generated/prisma/enums.js';
 import { DomainEventService } from '../../domain-event/domain-event.service.js';
+import { NoticeContext } from '../../notification/notice-context.js';
+import type { NotifySpecInput } from '../../notification/notification.service.js';
+import { recipients } from '../../notification/recipients.js';
 import type { ActiveMembership } from '../../organization/membership/membership.types.js';
 import { StorageService } from '../../storage/storage.service.js';
 import type { EventAssignmentResponseDto, ListEventAssignmentsQueryDto, ListEventAssignmentsResponseDto } from './dto/event-assignment-response.dto.js';
@@ -24,6 +27,7 @@ export class EventAssignmentService {
     private readonly repository: EventAssignmentRepository,
     private readonly domainEvents: DomainEventService,
     private readonly storageService: StorageService,
+    private readonly notices: NoticeContext,
   ) {}
 
   /**
@@ -69,6 +73,7 @@ export class EventAssignmentService {
         subjectId: assignment.id,
         safeAfter: { stockContributionId: contribution.id, itemId: item.id, quantity: dto.quantity, status: 'PROPOSED' },
       },
+      notify: [await this.toOwner('ASSIGNMENT_PROPOSED', assignment.id)],
     });
 
     return toEventAssignmentResponse(assignment, this.storageService.media);
@@ -91,6 +96,7 @@ export class EventAssignmentService {
         safeBefore: { status: 'PROPOSED' },
         safeAfter: { status: 'CANCELLED' },
       },
+      notify: [await this.toOwner('ASSIGNMENT_WITHDRAWN', assignmentId)],
     });
 
     return this.view(assignmentId);
@@ -156,6 +162,7 @@ export class EventAssignmentService {
         safeBefore: { status: 'PROPOSED' },
         safeAfter: { status: 'OWNER_ACCEPTED', commitmentId: created.commitmentId, missionId: created.missionId, quantity: assignment.quantity.toString() },
       },
+      notify: [await this.accepted(assignmentId, created.missionId)],
     });
 
     return this.view(assignmentId);
@@ -176,6 +183,7 @@ export class EventAssignmentService {
         safeBefore: { status: 'PROPOSED' },
         safeAfter: { status: 'OWNER_REJECTED' },
       },
+      notify: await this.rejected(assignmentId),
     });
 
     return this.view(assignmentId);
@@ -206,6 +214,47 @@ export class EventAssignmentService {
     }
     if (assignment.status !== EventAssignmentStatus.PROPOSED) throw new ConflictException('This proposal was already decided or withdrawn');
     return assignment;
+  }
+
+  // ── Notices ──
+
+  // A proposal, or its withdrawal, is the stock owner's to answer: its coordinators hear of it.
+  private async toOwner(type: 'ASSIGNMENT_PROPOSED' | 'ASSIGNMENT_WITHDRAWN', assignmentId: string): Promise<NotifySpecInput> {
+    const a = await this.notices.assignment(assignmentId);
+    const portion = { itemDescription: a.itemDescription, requestTitle: a.requestTitle, quantity: a.quantity, unit: a.unit, stockName: a.stockName };
+    return {
+      type,
+      to: [recipients.coordinators(a.ownerOrganizationId)],
+      subjectType: 'EventAssignment',
+      subjectId: assignmentId,
+      params: type === 'ASSIGNMENT_PROPOSED' ? { ...portion, eventTitle: a.eventTitle } : portion,
+    } as NotifySpecInput;
+  }
+
+  // The requester learns who will supply it; the lead learns its proposal was taken.
+  private async accepted(assignmentId: string, missionId: string): Promise<NotifySpecInput> {
+    const a = await this.notices.assignment(assignmentId);
+    return {
+      type: 'ASSIGNMENT_ACCEPTED',
+      to: [recipients.requester(a.requester), ...recipients.lead(a.leadOrganizationId)],
+      subjectType: 'Mission',
+      subjectId: missionId,
+      params: { itemDescription: a.itemDescription, requestTitle: a.requestTitle, quantity: a.quantity, unit: a.unit, organizationName: a.ownerName },
+    };
+  }
+
+  // The item still needs someone's stock: the lead decides what to propose instead.
+  private async rejected(assignmentId: string): Promise<NotifySpecInput[]> {
+    const a = await this.notices.assignment(assignmentId);
+    const lead = recipients.lead(a.leadOrganizationId);
+    if (lead.length === 0) return [];
+    return [{
+      type: 'ASSIGNMENT_REJECTED',
+      to: lead,
+      subjectType: 'EventAssignment',
+      subjectId: assignmentId,
+      params: { itemDescription: a.itemDescription, requestTitle: a.requestTitle, quantity: a.quantity, unit: a.unit, organizationName: a.ownerName },
+    }];
   }
 
   private async view(assignmentId: string): Promise<EventAssignmentResponseDto> {

@@ -3,6 +3,9 @@ import { Transactional } from '@nestjs-cls/transactional';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { MembershipStatus, MissionStatus, VolunteerAssignmentStatus } from '../../../generated/prisma/enums.js';
 import { DomainEventService } from '../../domain-event/domain-event.service.js';
+import { NoticeContext } from '../../notification/notice-context.js';
+import type { NotifySpecInput } from '../../notification/notification.service.js';
+import { recipients } from '../../notification/recipients.js';
 import type { AuthenticatedSession } from '../../auth/session/session.types.js';
 import type { ActiveMembership } from '../../organization/membership/membership.types.js';
 import type { MissionResponseDto } from '../dto/mission-response.dto.js';
@@ -26,6 +29,7 @@ export class VolunteerAssignmentService {
     private readonly repository: MissionRepository,
     private readonly missionService: MissionService,
     private readonly domainEvents: DomainEventService,
+    private readonly notices: NoticeContext,
   ) {}
 
   /**
@@ -63,6 +67,7 @@ export class VolunteerAssignmentService {
         subjectId: offer.id,
         safeAfter: { missionId, membershipId: dto.membershipId, status: 'OFFERED' },
       },
+      notify: [await this.offered(offer.id)],
     });
 
     return this.missionService.getMissionAs(MissionService.viewerOf(actor), missionId);
@@ -105,6 +110,7 @@ export class VolunteerAssignmentService {
         safeBefore: { status: 'OFFERED' },
         safeAfter: { status: 'ACCEPTED', missionStarted },
       },
+      notify: [await this.answered('VOLUNTEER_ACCEPTED', offerId)],
     });
 
     return this.view(offerId);
@@ -124,9 +130,35 @@ export class VolunteerAssignmentService {
         safeBefore: { status: 'OFFERED' },
         safeAfter: { status: 'DECLINED' },
       },
+      notify: [await this.answered('VOLUNTEER_DECLINED', offerId)],
     });
 
     return this.view(offerId);
+  }
+
+  // ── Notices ──
+
+  private async offered(offerId: string): Promise<NotifySpecInput> {
+    const o = await this.notices.volunteerOffer(offerId);
+    return {
+      type: 'VOLUNTEER_OFFERED',
+      to: [recipients.account(o.volunteerAccountId)],
+      subjectType: 'Mission',
+      subjectId: o.missionId,
+      params: { itemDescription: o.itemDescription, requestTitle: o.requestTitle, quantity: o.quantity, unit: o.unit, organizationName: o.contributorName },
+    };
+  }
+
+  // The offering organization's coordinators: after a decline, they offer it to someone else.
+  private async answered(type: 'VOLUNTEER_ACCEPTED' | 'VOLUNTEER_DECLINED', offerId: string): Promise<NotifySpecInput> {
+    const o = await this.notices.volunteerOffer(offerId);
+    return {
+      type,
+      to: [recipients.coordinators(o.contributorOrganizationId)],
+      subjectType: 'Mission',
+      subjectId: o.missionId,
+      params: { itemDescription: o.itemDescription, volunteerName: o.volunteerName },
+    };
   }
 
   // Someone else's offer, or one for a membership that is no longer active, is 404.

@@ -13,6 +13,9 @@ import type { UpdateMemberDto } from "./dto/update-member/update-member.dto.js";
 import { AccountService } from "../../account/account.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
 import { DomainEventService } from "../../domain-event/domain-event.service.js";
+import { NoticeContext } from "../../notification/notice-context.js";
+import type { NotifySpecInput } from "../../notification/notification.service.js";
+import { recipients } from "../../notification/recipients.js";
 
 const CANNOT_ADD_MEMBER = "This account can't be added to the organization";
 const LAST_ORG_ADMIN = "An organization needs at least one active ORG_ADMIN";
@@ -37,6 +40,7 @@ export class MembershipService {
     private readonly accountService: AccountService,
     private readonly domainEvents: DomainEventService,
     private readonly storage: StorageService,
+    private readonly notices: NoticeContext,
   ) {}
 
   private readonly media = (key: string | null) => this.storage.mediaUrl(key);
@@ -118,6 +122,7 @@ export class MembershipService {
           status: 'ACTIVE',
         },
       },
+      notify: await this.memberNotices(actor.organizationId, member, { type: 'MEMBERSHIP_ADDED', role: member.role }),
     });
 
     return toMemberResponse(member, this.media);
@@ -167,6 +172,7 @@ export class MembershipService {
           safeBefore: { role: member.role },
           safeAfter: { role },
         },
+        notify: await this.memberNotices(actor.organizationId, member, { type: "MEMBERSHIP_ROLE_CHANGED", role: role! }),
       });
     }
     if (volunteerChanged) {
@@ -177,6 +183,7 @@ export class MembershipService {
           safeBefore: { volunteerEnabled: member.volunteerEnabled },
           safeAfter: { volunteerEnabled },
         },
+        notify: await this.memberNotices(actor.organizationId, member, { type: "VOLUNTEER_STATUS_CHANGED", volunteerEnabled: volunteerEnabled! }),
       });
     }
 
@@ -206,7 +213,40 @@ export class MembershipService {
         safeBefore: { status: "ACTIVE" },
         safeAfter: { status: "INACTIVE" },
       },
+      notify: await this.memberNotices(actor.organizationId, member, { type: "MEMBERSHIP_DEACTIVATED" }),
     });
+  }
+
+  // The member hears of a change to their own membership, and the organization's other ORG_ADMINs of any change.
+  private async memberNotices(
+    organizationId: string,
+    member: MemberView,
+    change:
+      | { type: "MEMBERSHIP_ADDED" | "MEMBERSHIP_ROLE_CHANGED"; role: MembershipRole }
+      | { type: "MEMBERSHIP_DEACTIVATED" }
+      | { type: "VOLUNTEER_STATUS_CHANGED"; volunteerEnabled: boolean },
+  ): Promise<NotifySpecInput[]> {
+    const { name: organizationName } = await this.notices.organization(organizationId);
+    const subject = { subjectType: "Organization", subjectId: organizationId } as const;
+    const role = "role" in change ? change.role : null;
+    const volunteerEnabled = "volunteerEnabled" in change ? change.volunteerEnabled : null;
+    const toMember = { ...subject, to: [recipients.account(member.accountId)] };
+    const own: NotifySpecInput =
+      change.type === "MEMBERSHIP_DEACTIVATED"
+        ? { ...toMember, type: change.type, params: { organizationName } }
+        : change.type === "VOLUNTEER_STATUS_CHANGED"
+          ? { ...toMember, type: change.type, params: { organizationName, volunteerEnabled: change.volunteerEnabled } }
+          : { ...toMember, type: change.type, params: { organizationName, role: change.role } };
+    const adminChange = { MEMBERSHIP_ADDED: "ADDED", MEMBERSHIP_ROLE_CHANGED: "ROLE_CHANGED", MEMBERSHIP_DEACTIVATED: "DEACTIVATED", VOLUNTEER_STATUS_CHANGED: "VOLUNTEER_CHANGED" } as const;
+    return [
+      own,
+      {
+        ...subject,
+        type: "MEMBERSHIP_CHANGED",
+        to: [recipients.roles(organizationId, "ORG_ADMIN")],
+        params: { memberName: member.account.displayName, change: adminChange[change.type], role, volunteerEnabled },
+      },
+    ];
   }
 
   // Scoped to the actor's organization: another organization's membership id is a 404.

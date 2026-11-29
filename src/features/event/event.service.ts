@@ -8,6 +8,8 @@ import {
   VerificationStatus,
 } from '../../generated/prisma/enums.js';
 import { DomainEventService } from '../domain-event/domain-event.service.js';
+import { NoticeContext } from '../notification/notice-context.js';
+import { recipients } from '../notification/recipients.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { MembershipService } from '../organization/membership/membership.service.js';
 import type { CreateEventDto } from './dto/create-event/create-event.dto.js';
@@ -33,6 +35,7 @@ export class EventService {
     private readonly domainEvents: DomainEventService,
     private readonly mediaService: MediaService,
     private readonly storageService: StorageService,
+    private readonly notices: NoticeContext,
   ) {}
 
   // SYSTEM_ADMIN. A new event waits for its lead organization.
@@ -192,6 +195,16 @@ export class EventService {
         subjectId: participation.id,
         safeAfter: { eventId: data.eventId, organizationId: data.organizationId, role: data.role, status: 'PENDING' },
       },
+      // The invited organization's ORG_ADMINs and LEAD_COORDINATORs answer it (only a LEAD_COORDINATOR for the lead).
+      notify: [
+        {
+          type: 'EVENT_INVITATION_SENT',
+          to: [recipients.roles(data.organizationId, 'ORG_ADMIN', 'LEAD_COORDINATOR')],
+          subjectType: 'EventParticipation',
+          subjectId: participation.id,
+          params: { eventTitle: (await this.notices.participation(participation.id)).eventTitle, role: data.role },
+        },
+      ],
     });
 
     return participation;

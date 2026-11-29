@@ -2,6 +2,10 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { Transactional } from '@nestjs-cls/transactional';
 import { CommitmentStatus, MembershipRole, MissionStatus, VolunteerAssignmentStatus } from '../../generated/prisma/enums.js';
 import { DomainEventService } from '../domain-event/domain-event.service.js';
+import { NoticeContext } from '../notification/notice-context.js';
+import type { NotifySpecInput } from '../notification/notification.service.js';
+import { recipients } from '../notification/recipients.js';
+import { targetsMet } from '../request/request.notices.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { MembershipService } from '../organization/membership/membership.service.js';
 import type { ActiveMembership } from '../organization/membership/membership.types.js';
@@ -48,6 +52,7 @@ export class MissionService {
     private readonly proofStorageService: ProofStorageService,
     private readonly storageService: StorageService,
     private readonly domainEvents: DomainEventService,
+    private readonly notices: NoticeContext,
   ) {}
 
   /** The viewer behind a session. */
@@ -174,6 +179,7 @@ export class MissionService {
         safeBefore: { status: 'ACTIVE' },
         safeAfter: { status: 'CANCELLED', missionId, cancelledQuantity: commitment.acceptedQuantity.toString() },
       },
+      notify: await this.cancelledNotices(missionId),
     });
 
     return this.getMissionAs(viewer, missionId);
@@ -205,7 +211,7 @@ export class MissionService {
     });
     if (!completed) throw new ConflictException('This portion was already completed or cancelled');
 
-    const { itemMet } = await this.repository.markTargetMet(commitment.item.id);
+    const { itemMet, requestMet } = await this.repository.markTargetMet(commitment.item.id);
     // The mission is over: offers nobody answered can't be accepted any more.
     await this.repository.closeOpenOffers(mission.id);
 
@@ -224,7 +230,48 @@ export class MissionService {
           itemTargetMet: itemMet,
         },
       },
+      notify: await this.completedNotices(mission.id, proofs.length, itemMet, requestMet),
     });
+  }
+
+  // ── Notices ──
+
+  // Everyone with a stake in the portion hears it is done; the acting volunteer is left out by DomainEventService.
+  private async completedNotices(missionId: string, photoCount: number, itemMet: boolean, requestMet: boolean): Promise<NotifySpecInput[]> {
+    const m = await this.notices.mission(missionId);
+    return [
+      {
+        type: 'MISSION_COMPLETED',
+        to: [
+          recipients.requester(m.requester),
+          ...recipients.lead(m.leadOrganizationId),
+          recipients.coordinators(m.contributorOrganizationId),
+          ...m.volunteerAccountIds.map(recipients.account),
+        ],
+        subjectType: 'Mission',
+        subjectId: missionId,
+        params: { itemDescription: m.itemDescription, requestTitle: m.requestTitle, quantity: m.quantity, unit: m.unit, organizationName: m.contributorName, photoCount },
+      },
+      ...targetsMet(m, itemMet, requestMet),
+    ];
+  }
+
+  // The requester, contributor and volunteers learn the portion is off; the lead must find the quantity again.
+  private async cancelledNotices(missionId: string): Promise<NotifySpecInput[]> {
+    const m = await this.notices.mission(missionId);
+    const portion = { itemDescription: m.itemDescription, requestTitle: m.requestTitle, quantity: m.quantity, unit: m.unit };
+    const notices: NotifySpecInput[] = [
+      {
+        type: 'MISSION_CANCELLED',
+        to: [recipients.requester(m.requester), recipients.coordinators(m.contributorOrganizationId), ...m.volunteerAccountIds.map(recipients.account)],
+        subjectType: 'Mission',
+        subjectId: missionId,
+        params: { ...portion, organizationName: m.contributorName },
+      },
+    ];
+    const lead = recipients.lead(m.leadOrganizationId);
+    if (lead.length > 0) notices.push({ type: 'ALLOCATION_REOPENED', to: lead, subjectType: 'AidRequest', subjectId: m.requestId, params: portion });
+    return notices;
   }
 
   /**

@@ -105,12 +105,13 @@ describe('Notifications (e2e)', () => {
     });
     expect(first.sourceKey).toBe(`activity:${first.activityId}`);
     await expect(prisma.activityLog.findUniqueOrThrow({ where: { id: first.activityId! } })).resolves.toMatchObject({ action: 'DONATION_CONFIRMED' });
-    expect(await types(leadCoordinator)).toEqual([]);
+    // The lead heard of the new request; a partial donation tells it nothing.
+    expect(await types(leadCoordinator)).toEqual(['REQUEST_SUBMITTED']);
 
     await post(donations, giver, { amount: '50' }).expect(201);
     expect(await types(requester)).toEqual(['DONATION_RECEIVED', 'DONATION_RECEIVED', 'ITEM_TARGET_MET', 'REQUEST_TARGET_MET']);
     // The lead's coordinators run allocation; its admin and a former coordinator are not told.
-    expect(await types(leadCoordinator)).toEqual(['ITEM_TARGET_MET', 'REQUEST_TARGET_MET']);
+    expect(await types(leadCoordinator)).toEqual(['ITEM_TARGET_MET', 'REQUEST_SUBMITTED', 'REQUEST_TARGET_MET']);
     expect(await types(leadAdmin)).toEqual([]);
     expect(await types(formerLead)).toEqual([]);
     expect(await types(giver)).toEqual([]);

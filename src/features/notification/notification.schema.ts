@@ -22,6 +22,9 @@ export const recipientSchema = z.union([
 // which the emitter shortens to this length. Never free text a person wrote about themselves or others.
 export const displayTextSchema = z.string().min(1).max(200);
 
+// A TRNSK amount, up to the token's 18 decimals.
+export const tokenAmountSchema = z.string().regex(/^\d+(\.\d{1,18})?$/);
+
 // Its own once-only key, for a notification no activity-log entry carries (a health alert); one emitted with
 // an entry uses "activity:<id>".
 const sourceKeySchema = z

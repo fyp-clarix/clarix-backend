@@ -9,6 +9,7 @@ import {
   type ListAccountsInput,
 } from "./account.types.js";
 import { DomainEventService } from "../domain-event/domain-event.service.js";
+import { recipients } from "../notification/recipients.js";
 import { SessionService } from "../auth/session/session.service.js";
 import type { AccountCountsResponseDto } from "./dto/account-counts/account-counts-response.dto.js";
 import type { ListAccountsResponseDto } from "./dto/list-accounts/list-accounts-response.dto.js";
@@ -146,6 +147,7 @@ export class AccountService {
         safeBefore: { status: 'SUSPENDED' },
         safeAfter: { status: 'ACTIVE' },
       },
+      notify: [{ type: 'ACCOUNT_REACTIVATED', to: [recipients.account(accountId)], subjectType: 'Account', subjectId: accountId, params: {} }],
     });
   }
 

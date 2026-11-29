@@ -6,6 +6,8 @@ import type { OrgListPublicQueryDto } from "./dto/list-public/list-organizations
 import type { OrgListPublicResponseDto } from "./dto/list-public/list-organizations-response.dto.js";
 import { OrganizationRepository, type ApplicationView } from "./organization.repository.js";
 import { DomainEventService } from "../domain-event/domain-event.service.js";
+import { NoticeContext } from "../notification/notice-context.js";
+import { recipients } from "../notification/recipients.js";
 import { Transactional } from "@nestjs-cls/transactional";
 import { Prisma, VerificationStatus } from "../../generated/prisma/client.js";
 import { MembershipService } from "./membership/membership.service.js";
@@ -31,6 +33,7 @@ export class OrganizationService {
     private readonly membershipService: MembershipService,
     private readonly storage: StorageService,
     private readonly walletService: WalletService,
+    private readonly notices: NoticeContext,
   ) {}
 
   @Transactional()
@@ -64,6 +67,7 @@ export class OrganizationService {
           verificationStatus: 'PENDING',
         },
       },
+      notify: [{ type: 'ORGANIZATION_APPLIED', to: [recipients.systemAdmins], subjectType: 'Organization', subjectId: application.id, params: { organizationName: name } }],
     });
 
     return toApplicationResponse(application);
@@ -128,6 +132,8 @@ export class OrganizationService {
         safeBefore: { verificationStatus: 'PENDING' },
         safeAfter: { verificationStatus: 'VERIFIED' },
       },
+      // The applicant, now its ORG_ADMIN; the membership row below is not announced separately.
+      notify: [await this.toApplicant('ORGANIZATION_APPROVED', orgId)],
     });
 
     await this.domainEvents.emit({
@@ -162,7 +168,14 @@ export class OrganizationService {
         safeBefore: { verificationStatus: 'PENDING' },
         safeAfter: { verificationStatus: 'REJECTED' },
       },
+      notify: [await this.toApplicant('ORGANIZATION_REJECTED', orgId)],
     });
+  }
+
+  // The reason stays on the application page: a notification never carries free text.
+  private async toApplicant(type: 'ORGANIZATION_APPROVED' | 'ORGANIZATION_REJECTED', orgId: string) {
+    const org = await this.notices.organization(orgId);
+    return { type, to: [recipients.account(org.applicantId)], subjectType: 'Organization' as const, subjectId: orgId, params: { organizationName: org.name } };
   }
 
   // Shared first step of approve and reject: 404 if missing, 409 unless still PENDING.

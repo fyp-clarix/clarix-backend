@@ -12,6 +12,7 @@ import { NestFactory } from '@nestjs/core';
 import { z } from 'zod';
 import { AppModule } from '../app.module.js';
 import { recordActivityLogSchema, type RecordActivityLogInput } from '../features/activity-log/activity-log.types.js';
+import { notificationKinds, notifySpecSchema } from '../features/notification/notification.types.js';
 import { PasswordService } from '../features/auth/services/password.service.js';
 import { WalletService } from '../features/wallet/wallet.service.js';
 import { generatedWalletSchema } from '../features/wallet/wallet.types.js';
@@ -256,7 +257,7 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
     data: { createdById: id.admin, title: 'Simulated flood relief: Kuantan', description: 'Synthetic demonstration event awaiting its lead organization.', createdAt: daysAgo(1) },
     select: { id: true },
   });
-  await tx.eventParticipation.create({ data: { eventId: waiting.id, organizationId: partner.id, invitedById: id.admin, role: 'LEAD', invitedAt: daysAgo(1) } });
+  const leadInvitation = await tx.eventParticipation.create({ data: { eventId: waiting.id, organizationId: partner.id, invitedById: id.admin, role: 'LEAD', invitedAt: daysAgo(1) }, select: { id: true } });
 
   const leadParticipation = await tx.eventParticipation.create({
     data: { eventId: event.id, organizationId: lead.id, invitedById: id.admin, acceptedById: id.leadCoordinator, acceptedLeadId: id.leadCoordinator, role: 'LEAD', status: 'ACTIVE', invitedAt: daysAgo(14), acceptedAt: daysAgo(13) },
@@ -411,14 +412,21 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
   // makes each fire once.
   const fromActivity = (activity: { id: string }) => ({ activityId: activity.id, sourceKey: `activity:${activity.id}` });
   const leadName = 'Pertubuhan Bantuan Contoh Kelantan (demo)';
+  // Validated like the app's own, so the demo rows match the registered types (notification.types.ts).
+  const portion = { itemDescription: 'Family food packs', requestTitle: 'Food packs for evacuees at the stadium relief point', quantity: '40', unit: 'pack', organizationName: leadName };
+  const mission = { subjectType: 'Mission', subjectId: foodLead.missionId } as const;
+  const rows = [
+    { recipientId: id.requester, ...fromActivity(allocationApproved), type: 'ASSIGNMENT_ACCEPTED', ...mission, params: portion, createdAt: daysAgo(8), readAt: daysAgo(7) },
+    { recipientId: id.leadVolunteer, sourceKey: 'seed:volunteer-offer', type: 'VOLUNTEER_OFFERED', ...mission, params: portion, createdAt: daysAgo(8) },
+    { recipientId: id.requester, ...fromActivity(missionCompleted), type: 'MISSION_COMPLETED', ...mission, params: { ...portion, photoCount: 1 }, createdAt: daysAgo(4) },
+    { recipientId: id.partnerAdmin, sourceKey: 'seed:lead-invitation', type: 'EVENT_INVITATION_SENT', subjectType: 'EventParticipation', subjectId: leadInvitation.id, params: { eventTitle: 'Simulated flood relief: Kuantan', role: 'LEAD' }, createdAt: daysAgo(1) },
+    { recipientId: id.rejected, sourceKey: 'seed:organization-rejected', type: 'ORGANIZATION_REJECTED', subjectType: 'Organization', subjectId: refused.id, params: { organizationName: 'Persatuan Contoh Ditolak (demo)' }, createdAt: daysAgo(18), readAt: daysAgo(17) },
+  ] as const;
   await tx.notification.createMany({
-    data: [
-      { recipientId: id.requester, ...fromActivity(allocationApproved), kind: 'INFO', type: 'ASSIGNMENT_ACCEPTED', subjectType: 'Mission', subjectId: foodLead.missionId, params: { organizationName: leadName, quantity: '40', unit: 'pack', itemDescription: 'Family food packs' }, createdAt: daysAgo(8), readAt: daysAgo(7) },
-      { recipientId: id.leadVolunteer, sourceKey: 'seed:volunteer-offer', kind: 'ACTION', type: 'VOLUNTEER_OFFERED', subjectType: 'Mission', subjectId: foodLead.missionId, params: { organizationName: leadName, quantity: '40', unit: 'pack', itemDescription: 'Family food packs' }, createdAt: daysAgo(8) },
-      { recipientId: id.requester, ...fromActivity(missionCompleted), kind: 'INFO', type: 'MISSION_COMPLETED', subjectType: 'Mission', subjectId: foodLead.missionId, params: { itemDescription: 'Family food packs', photoCount: 1 }, createdAt: daysAgo(4) },
-      { recipientId: id.partnerAdmin, sourceKey: 'seed:lead-invitation', kind: 'ACTION', type: 'EVENT_INVITATION_SENT', subjectType: 'Event', subjectId: waiting.id, params: { eventTitle: 'Simulated flood relief: Kuantan', role: 'LEAD' }, createdAt: daysAgo(1) },
-      { recipientId: id.rejected, sourceKey: 'seed:organization-rejected', kind: 'INFO', type: 'ORGANIZATION_REJECTED', subjectType: 'Organization', subjectId: refused.id, params: { organizationName: 'Persatuan Contoh Ditolak (demo)' }, createdAt: daysAgo(18), readAt: daysAgo(17) },
-    ],
+    data: rows.map(({ recipientId, createdAt, ...row }) => {
+      const spec = notifySpecSchema.parse({ type: row.type, to: [{ accountId: recipientId }], subjectType: row.subjectType, subjectId: row.subjectId, params: row.params });
+      return { ...row, recipientId, createdAt, kind: notificationKinds[spec.type], params: spec.params };
+    }),
   });
 }
 

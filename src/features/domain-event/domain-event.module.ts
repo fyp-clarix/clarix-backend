@@ -7,6 +7,7 @@ import { DomainEventService } from './domain-event.service.js';
 @Module({
   imports: [ActivityLogModule, NotificationModule],
   providers: [DomainEventService],
-  exports: [DomainEventService],
+  // NotificationModule for NoticeContext, which every emitter of notifications uses.
+  exports: [DomainEventService, NotificationModule],
 })
 export class DomainEventModule {}

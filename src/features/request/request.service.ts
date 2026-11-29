@@ -4,6 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AidRequestStatus, EventStatus, ItemType, MembershipRole, RequestItemStatus } from '../../generated/prisma/enums.js';
 import { DomainEventService } from '../domain-event/domain-event.service.js';
+import { NoticeContext, shortText } from '../notification/notice-context.js';
+import type { NotifySpecInput } from '../notification/notification.service.js';
+import { recipients } from '../notification/recipients.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { LookupService } from '../lookup/lookup.service.js';
 import { MembershipService } from '../organization/membership/membership.service.js';
@@ -31,6 +34,7 @@ export class RequestService {
     private readonly membershipService: MembershipService,
     private readonly domainEvents: DomainEventService,
     private readonly storage: StorageService,
+    private readonly notices: NoticeContext,
   ) {}
 
   // A member's own request, or (asOrganization) a request for the caller's organization's shortfall.
@@ -78,6 +82,10 @@ export class RequestService {
         correlationId,
         safeAfter: { eventId, requestingOrganizationId, locationId: dto.locationId, status: 'OPEN' },
       },
+      notify: await this.toLead(request.id, (context) => ({
+        type: 'REQUEST_SUBMITTED',
+        params: { requestTitle: context.requestTitle, eventTitle: context.eventTitle, itemCount: request.items.length },
+      })),
     });
     for (const item of request.items) await this.logItemAdded(auth.accountId, request.id, item, correlationId);
 
@@ -216,12 +224,27 @@ export class RequestService {
         safeBefore: before,
         safeAfter: { ...after, ...(descriptionChanged ? { changedText: ['description' as const] } : {}) },
       },
+      notify: await this.toLead(request.id, (context) => ({
+        type: 'REQUEST_ITEM_CHANGED',
+        params: { requestTitle: context.requestTitle, itemDescription: shortText(updated.description) },
+      })),
     });
 
     return toRequestResponse.item(updated, progress);
   }
 
   // ── Shared steps ──
+
+  // New or changed needs are the lead's to allocate: its LEAD_COORDINATORs hear of them.
+  private async toLead(
+    requestId: string,
+    notice: (context: Awaited<ReturnType<NoticeContext['request']>>) => Pick<NotifySpecInput, 'type' | 'params'>,
+  ): Promise<NotifySpecInput[]> {
+    const context = await this.notices.request(requestId);
+    const lead = recipients.lead(context.leadOrganizationId);
+    if (lead.length === 0) return [];
+    return [{ ...notice(context), to: lead, subjectType: 'AidRequest', subjectId: requestId } as NotifySpecInput];
+  }
 
   private async list(where: Prisma.AidRequestWhereInput, query: ListRequestsQueryDto): Promise<ListRequestsResponseDto> {
     const { items, total } = await this.repository.findManyRequests(where, query);
@@ -286,8 +309,15 @@ export class RequestService {
     return wallet;
   }
 
+  // An item added with a new request is announced with the request (correlationId set), not on its own.
   private async logItemAdded(actorId: string, requestId: string, item: ItemView, correlationId?: string): Promise<void> {
     await this.domainEvents.emit({
+      notify: correlationId
+        ? []
+        : await this.toLead(requestId, (context) => ({
+            type: 'REQUEST_ITEM_ADDED',
+            params: { requestTitle: context.requestTitle, itemDescription: shortText(item.description) },
+          })),
       log: {
         action: 'REQUEST_ITEM_ADDED',
         actorId,

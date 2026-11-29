@@ -10,7 +10,9 @@ import { ChainService } from '../chain/chain.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
 import type { NotifySpecInput } from '../notification/notification.service.js';
-import { leadRecipient, requesterRecipient, shortText } from '../request/request.notification.js';
+import { NoticeContext } from '../notification/notice-context.js';
+import { targetsMet } from '../request/request.notices.js';
+import { recipients } from '../notification/recipients.js';
 import type { CreateDonationDto } from './dto/create-donation.dto.js';
 import type { DonationResponseDto, ListMyDonationsQueryDto, ListMyDonationsResponseDto } from './dto/donation-response.dto.js';
 import { toDonationResponse } from './donation.mappers.js';
@@ -32,6 +34,7 @@ export class DonationService {
     private readonly walletService: WalletService,
     private readonly domainEvents: DomainEventService,
     private readonly storageService: StorageService,
+    private readonly notices: NoticeContext,
     config: ConfigService<Env, true>,
   ) {
     this.receiptTimeoutMs = config.get('DONATION_RECEIPT_TIMEOUT_MS', { infer: true });
@@ -182,25 +185,19 @@ export class DonationService {
         safeBefore: { status: 'PENDING' },
         safeAfter: { status: 'CONFIRMED', chainTxHash: txHash!, itemTargetMet: itemMet, requestTargetMet: requestMet },
       },
-      notify: await this.notices(pending.donationId, itemMet, requestMet),
+      notify: await this.noticesFor(pending.donationId, pending.itemId, itemMet, requestMet),
     });
   }
 
   // The recipient hears of the donation; it and the event lead hear when it met the item's or request's target.
-  private async notices(donationId: string, itemMet: boolean, requestMet: boolean): Promise<NotifySpecInput[]> {
-    const { tokenAmount, item } = await this.repository.findForNotice(donationId);
-    const { request } = item;
-    const requester = requesterRecipient(request);
-    const lead = request.event.participations[0];
-    const toBoth = lead ? [requester, leadRecipient(lead.organizationId)] : [requester];
-    const subject = { subjectType: 'AidRequest', subjectId: request.id } as const;
-    const names = { requestTitle: request.title, itemDescription: shortText(item.description) };
+  private async noticesFor(donationId: string, itemId: string, itemMet: boolean, requestMet: boolean): Promise<NotifySpecInput[]> {
+    const [tokenAmount, item] = await Promise.all([this.repository.tokenAmountOf(donationId), this.notices.item(itemId)]);
+    const requester = recipients.requester(item.requester);
+    const subject = { subjectType: 'AidRequest', subjectId: item.requestId } as const;
+    const names = { requestTitle: item.requestTitle, itemDescription: item.itemDescription };
 
-    const notices: NotifySpecInput[] = [
-      { type: 'DONATION_RECEIVED', to: [requester], ...subject, params: { ...names, tokenAmount: tokenAmount.toFixed() } },
-    ];
-    if (itemMet) notices.push({ type: 'ITEM_TARGET_MET', to: toBoth, ...subject, params: names });
-    if (requestMet) notices.push({ type: 'REQUEST_TARGET_MET', to: toBoth, ...subject, params: { requestTitle: request.title } });
+    const notices: NotifySpecInput[] = [{ type: 'DONATION_RECEIVED', to: [requester], ...subject, params: { ...names, tokenAmount: tokenAmount.toFixed() } }];
+    notices.push(...targetsMet(item, itemMet, requestMet));
     return notices;
   }
 

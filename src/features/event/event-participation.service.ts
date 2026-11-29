@@ -4,6 +4,9 @@ import { randomUUID } from 'node:crypto';
 import { Prisma } from '../../generated/prisma/client.js';
 import { EventStatus, MembershipRole, ParticipationRole, ParticipationStatus } from '../../generated/prisma/enums.js';
 import { DomainEventService } from '../domain-event/domain-event.service.js';
+import { NoticeContext } from '../notification/notice-context.js';
+import type { NotifySpecInput } from '../notification/notification.service.js';
+import { recipients } from '../notification/recipients.js';
 import { InventoryService } from '../organization/inventory/inventory.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import type { ActiveMembership } from '../organization/membership/membership.types.js';
@@ -23,6 +26,7 @@ export class EventParticipationService {
     private readonly inventoryService: InventoryService,
     private readonly domainEvents: DomainEventService,
     private readonly storage: StorageService,
+    private readonly notices: NoticeContext,
   ) {}
 
   // Any member. Without a status, the open ones: PENDING invitations and ACTIVE participations.
@@ -60,6 +64,9 @@ export class EventParticipationService {
 
     // Ties the acceptance, the activation, each contribution and each inventory change together.
     const correlationId = randomUUID();
+    const context = await this.notices.participation(invitation.id);
+    const names = { eventTitle: context.eventTitle, organizationName: context.organizationName };
+    const event = { subjectType: 'Event', subjectId: invitation.eventId } as const;
 
     let accepted: boolean;
     try {
@@ -88,6 +95,8 @@ export class EventParticipationService {
         safeBefore: { status: 'PENDING' },
         safeAfter: { status: 'ACTIVE', role: invitation.role },
       },
+      // The lead hears who joined; a lead's own acceptance is announced as the activation below.
+      notify: isLead ? [] : this.toLead(context.leadOrganizationId, { type: 'EVENT_PARTICIPANT_JOINED', ...event, params: names }),
     });
 
     if (isLead) {
@@ -101,11 +110,12 @@ export class EventParticipationService {
           safeBefore: { status: 'AWAITING_LEAD' },
           safeAfter: { status: 'ACTIVE', leadOrganizationId: actor.organizationId, leadAccountId: actor.accountId },
         },
+        notify: [{ type: 'EVENT_ACTIVATED', to: [recipients.systemAdmins], ...event, params: names }],
       });
     }
 
     for (const { inventoryId, quantity } of contributions) {
-      await this.inventoryService.takeForContribution(actor, inventoryId, quantity, correlationId);
+      const stock = await this.inventoryService.takeForContribution(actor, inventoryId, quantity, correlationId);
       const contributedQuantity = new Prisma.Decimal(quantity).toString();
       const contribution = await this.repository.createContribution({ participationId: invitation.id, inventoryId, quantity: contributedQuantity });
 
@@ -118,6 +128,11 @@ export class EventParticipationService {
           correlationId,
           safeAfter: { participationId: invitation.id, inventoryId, contributedQuantity },
         },
+        notify: this.toLead(isLead ? actor.organizationId : context.leadOrganizationId, {
+          type: 'EVENT_STOCK_CONTRIBUTED',
+          ...event,
+          params: { ...names, stockName: stock.name, quantity: contributedQuantity, unit: stock.unit },
+        }),
       });
     }
 
@@ -140,9 +155,25 @@ export class EventParticipationService {
         safeBefore: { status: 'PENDING' },
         safeAfter: { status: 'DECLINED', role: invitation.role },
       },
+      notify: await this.declinedNotices(invitation),
     });
 
     return toParticipationResponse(await this.repository.findParticipation(invitation.id), this.storage.media);
+  }
+
+  // ── Notices ──
+
+  // A declined lead invitation leaves the event waiting: the system admin invites another organization.
+  private async declinedNotices(invitation: InvitationView): Promise<NotifySpecInput[]> {
+    const context = await this.notices.participation(invitation.id);
+    const notice = { subjectType: 'Event', subjectId: invitation.eventId, params: { eventTitle: context.eventTitle, organizationName: context.organizationName } } as const;
+    if (invitation.role === ParticipationRole.LEAD) return [{ type: 'LEAD_INVITATION_DECLINED', to: [recipients.systemAdmins], ...notice }];
+    return this.toLead(context.leadOrganizationId, { type: 'EVENT_PARTICIPANT_DECLINED', ...notice });
+  }
+
+  private toLead(leadOrganizationId: string | null, notice: Omit<NotifySpecInput, 'to'>): NotifySpecInput[] {
+    const lead = recipients.lead(leadOrganizationId);
+    return lead.length > 0 ? [{ ...notice, to: lead } as NotifySpecInput] : [];
   }
 
   // Scoped to the actor's organization: another organization's invitation is a 404.

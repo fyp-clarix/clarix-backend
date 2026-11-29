@@ -2,7 +2,7 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
-import { AidRequestStatus, MembershipStatus, ParticipationRole, ParticipationStatus, RequestItemStatus, SettlementStatus } from '../../generated/prisma/enums.js';
+import { AidRequestStatus, MembershipStatus, RequestItemStatus, SettlementStatus } from '../../generated/prisma/enums.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 
 const ZERO = new Prisma.Decimal(0);
@@ -156,28 +156,8 @@ export class DonationRepository {
     return { itemMet: true, requestMet: true };
   }
 
-  /** What the recipient and the event lead are told about a confirmed donation: names and the amount, never the donor. */
-  findForNotice(donationId: string) {
-    return this.txHost.tx.donation.findUniqueOrThrow({
-      where: { id: donationId },
-      select: {
-        tokenAmount: true,
-        item: {
-          select: {
-            description: true,
-            request: {
-              select: {
-                id: true,
-                title: true,
-                submittedById: true,
-                requestingOrganizationId: true,
-                event: { select: { participations: { where: { role: ParticipationRole.LEAD, status: ParticipationStatus.ACTIVE }, select: { organizationId: true }, take: 1 } } },
-              },
-            },
-          },
-        },
-      },
-    });
+  async tokenAmountOf(donationId: string): Promise<Prisma.Decimal> {
+    return (await this.txHost.tx.donation.findUniqueOrThrow({ where: { id: donationId }, select: { tokenAmount: true } })).tokenAmount;
   }
 
   /** PENDING donations older than the cutoff, for the sweep: with a hash, ask for the receipt; without, it never left. */

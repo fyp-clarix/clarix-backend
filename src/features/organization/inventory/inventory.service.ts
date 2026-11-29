@@ -11,6 +11,8 @@ import { LookupService } from '../../lookup/lookup.service.js';
 import { ItemType } from '../../../generated/prisma/enums.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { DomainEventService } from '../../domain-event/domain-event.service.js';
+import type { NotifySpecInput } from '../../notification/notification.service.js';
+import { recipients } from '../../notification/recipients.js';
 import { MediaService } from '../../storage/media/media.service.js';
 import { StorageService, type MediaUrl } from '../../storage/storage.service.js';
 
@@ -28,6 +30,30 @@ function toInventoryItemResponse({ availableQuantity, lowStockThreshold, updated
 // Compared as decimals, so "5" and "5.000" are the same; null means no alert level.
 function sameThreshold(a: Prisma.Decimal | null, b: string | null): boolean {
   return a === null || b === null ? a === b : a.equals(new Prisma.Decimal(b));
+}
+
+// Below the alert level now, and not before: each fall is announced once, not every change while it stays low.
+function isLow(quantity: Prisma.Decimal, threshold: Prisma.Decimal | null): boolean {
+  return threshold !== null && quantity.lessThan(threshold);
+}
+
+// The organization's stock holders hear when a row falls below its alert level.
+function lowStock(
+  organizationId: string,
+  row: InventoryView,
+  before: { quantity: Prisma.Decimal; threshold: Prisma.Decimal | null },
+  after: { quantity: Prisma.Decimal; threshold: Prisma.Decimal | null },
+): NotifySpecInput[] {
+  if (!isLow(after.quantity, after.threshold) || isLow(before.quantity, before.threshold)) return [];
+  return [
+    {
+      type: 'LOW_STOCK',
+      to: [recipients.roles(organizationId, 'ORG_ADMIN', 'LEAD_COORDINATOR', 'COORDINATOR')],
+      subjectType: 'OrganizationInventory',
+      subjectId: row.id,
+      params: { stockName: row.name, availableQuantity: after.quantity.toString(), lowStockThreshold: after.threshold!.toString(), unit: row.unit },
+    },
+  ];
 }
 
 @Injectable()
@@ -128,6 +154,15 @@ export class InventoryService {
         safeBefore: before,
         safeAfter: after,
       },
+      notify: lowStock(
+        actor.organizationId,
+        row,
+        { quantity: row.availableQuantity, threshold: row.lowStockThreshold },
+        {
+          quantity: after.availableQuantity === undefined ? row.availableQuantity : new Prisma.Decimal(after.availableQuantity),
+          threshold: after.lowStockThreshold === undefined ? row.lowStockThreshold : after.lowStockThreshold === null ? null : new Prisma.Decimal(after.lowStockThreshold),
+        },
+      ),
     });
 
     return toInventoryItemResponse(await this.findRow(actor.organizationId, row.id), this.storage.media);
@@ -172,6 +207,7 @@ export class InventoryService {
         safeBefore: { availableQuantity: row.availableQuantity.toString() },
         safeAfter: { availableQuantity: remaining },
       },
+      notify: lowStock(actor.organizationId, row, { quantity: row.availableQuantity, threshold: row.lowStockThreshold }, { quantity: new Prisma.Decimal(remaining), threshold: row.lowStockThreshold }),
     });
 
     return row;
