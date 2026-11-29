@@ -5,7 +5,7 @@ import { type OrgApplyDto } from "./dto/apply/apply-organization.dto.js";
 import type { OrgListPublicQueryDto } from "./dto/list-public/list-organizations.dto.js";
 import type { OrgListPublicResponseDto } from "./dto/list-public/list-organizations-response.dto.js";
 import { OrganizationRepository, type ApplicationView } from "./organization.repository.js";
-import { ActivityLogService } from "../activity-log/activity-log.service.js";
+import { DomainEventService } from "../domain-event/domain-event.service.js";
 import { Transactional } from "@nestjs-cls/transactional";
 import { Prisma, VerificationStatus } from "../../generated/prisma/client.js";
 import { MembershipService } from "./membership/membership.service.js";
@@ -27,7 +27,7 @@ function toApplicationResponse(application: ApplicationView): OrgApplicationResp
 export class OrganizationService {
   constructor(
     private readonly repository: OrganizationRepository,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
     private readonly membershipService: MembershipService,
     private readonly storage: StorageService,
     private readonly walletService: WalletService,
@@ -53,14 +53,16 @@ export class OrganizationService {
       throw e;
     }
 
-    await this.activityLogService.record({
-      action: 'ORGANIZATION_APPLIED',
-      actorId: applicantId,
-      subjectType: 'Organization',
-      subjectId: application.id,
-      safeAfter: {
-        type: application.type,
-        verificationStatus: 'PENDING',
+    await this.domainEvents.emit({
+      log: {
+        action: 'ORGANIZATION_APPLIED',
+        actorId: applicantId,
+        subjectType: 'Organization',
+        subjectId: application.id,
+        safeAfter: {
+          type: application.type,
+          verificationStatus: 'PENDING',
+        },
       },
     });
 
@@ -115,28 +117,32 @@ export class OrganizationService {
     // One id ties the approval to the membership it created.
     const correlationId = randomUUID();
 
-    await this.activityLogService.record({
-      action: 'ORGANIZATION_APPROVED',
-      actorId,
-      subjectType: 'Organization',
-      subjectId: orgId,
-      correlationId,
-      reason,
-      safeBefore: { verificationStatus: 'PENDING' },
-      safeAfter: { verificationStatus: 'VERIFIED' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'ORGANIZATION_APPROVED',
+        actorId,
+        subjectType: 'Organization',
+        subjectId: orgId,
+        correlationId,
+        reason,
+        safeBefore: { verificationStatus: 'PENDING' },
+        safeAfter: { verificationStatus: 'VERIFIED' },
+      },
     });
 
-    await this.activityLogService.record({
-      action: 'MEMBERSHIP_ADDED',
-      actorId,
-      subjectType: 'OrganizationMembership',
-      subjectId: membership.id,
-      correlationId,
-      safeAfter: {
-        organizationId: orgId,
-        accountId: application.applicantId,
-        role: 'ORG_ADMIN',
-        status: 'ACTIVE',
+    await this.domainEvents.emit({
+      log: {
+        action: 'MEMBERSHIP_ADDED',
+        actorId,
+        subjectType: 'OrganizationMembership',
+        subjectId: membership.id,
+        correlationId,
+        safeAfter: {
+          organizationId: orgId,
+          accountId: application.applicantId,
+          role: 'ORG_ADMIN',
+          status: 'ACTIVE',
+        },
       },
     });
   }
@@ -146,14 +152,16 @@ export class OrganizationService {
   async reject(actorId: string, orgId: string, reason: string): Promise<void> {
     await this.markReviewed(orgId, VerificationStatus.REJECTED, reason);
 
-    await this.activityLogService.record({
-      action: 'ORGANIZATION_REJECTED',
-      actorId,
-      subjectType: 'Organization',
-      subjectId: orgId,
-      reason,
-      safeBefore: { verificationStatus: 'PENDING' },
-      safeAfter: { verificationStatus: 'REJECTED' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'ORGANIZATION_REJECTED',
+        actorId,
+        subjectType: 'Organization',
+        subjectId: orgId,
+        reason,
+        safeBefore: { verificationStatus: 'PENDING' },
+        safeAfter: { verificationStatus: 'REJECTED' },
+      },
     });
   }
 

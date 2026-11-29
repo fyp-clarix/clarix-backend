@@ -3,7 +3,7 @@ import { Transactional } from '@nestjs-cls/transactional';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '../../generated/prisma/client.js';
 import { AidRequestStatus, EventStatus, ItemType, MembershipRole, RequestItemStatus } from '../../generated/prisma/enums.js';
-import { ActivityLogService } from '../activity-log/activity-log.service.js';
+import { DomainEventService } from '../domain-event/domain-event.service.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { LookupService } from '../lookup/lookup.service.js';
 import { MembershipService } from '../organization/membership/membership.service.js';
@@ -29,7 +29,7 @@ export class RequestService {
     private readonly repository: RequestRepository,
     private readonly lookupService: LookupService,
     private readonly membershipService: MembershipService,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
     private readonly storage: StorageService,
   ) {}
 
@@ -69,13 +69,15 @@ export class RequestService {
     const request = await this.repository.createRequest({ eventId, ...requester, locationId: dto.locationId, title: dto.title, description: dto.description, items });
 
     const correlationId = randomUUID();
-    await this.activityLogService.record({
-      action: 'AID_REQUEST_CREATED',
-      actorId: auth.accountId,
-      subjectType: 'AidRequest',
-      subjectId: request.id,
-      correlationId,
-      safeAfter: { eventId, requestingOrganizationId, locationId: dto.locationId, status: 'OPEN' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'AID_REQUEST_CREATED',
+        actorId: auth.accountId,
+        subjectType: 'AidRequest',
+        subjectId: request.id,
+        correlationId,
+        safeAfter: { eventId, requestingOrganizationId, locationId: dto.locationId, status: 'OPEN' },
+      },
     });
     for (const item of request.items) await this.logItemAdded(auth.accountId, request.id, item, correlationId);
 
@@ -124,13 +126,15 @@ export class RequestService {
       locationId: locationChanged ? dto.locationId : undefined,
     });
 
-    await this.activityLogService.record({
-      action: 'AID_REQUEST_UPDATED',
-      actorId: auth.accountId,
-      subjectType: 'AidRequest',
-      subjectId: request.id,
-      safeBefore: locationChanged ? { locationId: request.location.id } : {},
-      safeAfter: { ...(locationChanged ? { locationId: dto.locationId } : {}), ...(changedText.length ? { changedText } : {}) },
+    await this.domainEvents.emit({
+      log: {
+        action: 'AID_REQUEST_UPDATED',
+        actorId: auth.accountId,
+        subjectType: 'AidRequest',
+        subjectId: request.id,
+        safeBefore: locationChanged ? { locationId: request.location.id } : {},
+        safeAfter: { ...(locationChanged ? { locationId: dto.locationId } : {}), ...(changedText.length ? { changedText } : {}) },
+      },
     });
 
     return this.withProgress(updated);
@@ -203,13 +207,15 @@ export class RequestService {
     if (Object.keys(data).length === 0) return toRequestResponse.item(current, progress);
 
     const updated = await this.repository.updateItem(current.id, data);
-    await this.activityLogService.record({
-      action: 'REQUEST_ITEM_UPDATED',
-      actorId: auth.accountId,
-      subjectType: 'RequestItem',
-      subjectId: current.id,
-      safeBefore: before,
-      safeAfter: { ...after, ...(descriptionChanged ? { changedText: ['description' as const] } : {}) },
+    await this.domainEvents.emit({
+      log: {
+        action: 'REQUEST_ITEM_UPDATED',
+        actorId: auth.accountId,
+        subjectType: 'RequestItem',
+        subjectId: current.id,
+        safeBefore: before,
+        safeAfter: { ...after, ...(descriptionChanged ? { changedText: ['description' as const] } : {}) },
+      },
     });
 
     return toRequestResponse.item(updated, progress);
@@ -281,20 +287,22 @@ export class RequestService {
   }
 
   private async logItemAdded(actorId: string, requestId: string, item: ItemView, correlationId?: string): Promise<void> {
-    await this.activityLogService.record({
-      action: 'REQUEST_ITEM_ADDED',
-      actorId,
-      subjectType: 'RequestItem',
-      subjectId: item.id,
-      correlationId,
-      safeAfter: {
-        requestId,
-        categoryId: item.category.id,
-        type: item.type,
-        unit: item.unit,
-        targetQuantity: item.targetQuantity.toString(),
-        fundsRecipientWalletId: item.fundsRecipientWalletId,
-        status: 'OPEN',
+    await this.domainEvents.emit({
+      log: {
+        action: 'REQUEST_ITEM_ADDED',
+        actorId,
+        subjectType: 'RequestItem',
+        subjectId: item.id,
+        correlationId,
+        safeAfter: {
+          requestId,
+          categoryId: item.category.id,
+          type: item.type,
+          unit: item.unit,
+          targetQuantity: item.targetQuantity.toString(),
+          fundsRecipientWalletId: item.fundsRecipientWalletId,
+          status: 'OPEN',
+        },
       },
     });
   }

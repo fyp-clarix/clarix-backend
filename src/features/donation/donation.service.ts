@@ -4,11 +4,13 @@ import { Transactional } from '@nestjs-cls/transactional';
 import type { Env } from '../../config/index.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { EventStatus, ItemType, RequestItemStatus } from '../../generated/prisma/enums.js';
-import { ActivityLogService } from '../activity-log/activity-log.service.js';
+import { DomainEventService } from '../domain-event/domain-event.service.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { ChainService } from '../chain/chain.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { WalletService } from '../wallet/wallet.service.js';
+import type { NotifySpecInput } from '../notification/notification.service.js';
+import { leadRecipient, requesterRecipient, shortText } from '../request/request.notification.js';
 import type { CreateDonationDto } from './dto/create-donation.dto.js';
 import type { DonationResponseDto, ListMyDonationsQueryDto, ListMyDonationsResponseDto } from './dto/donation-response.dto.js';
 import { toDonationResponse } from './donation.mappers.js';
@@ -28,7 +30,7 @@ export class DonationService {
     private readonly repository: DonationRepository,
     private readonly chainService: ChainService,
     private readonly walletService: WalletService,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
     private readonly storageService: StorageService,
     config: ConfigService<Env, true>,
   ) {
@@ -131,12 +133,14 @@ export class DonationService {
       tokenAmount: amount,
     });
 
-    await this.activityLogService.record({
-      action: 'DONATION_CREATED',
-      actorId: auth.accountId,
-      subjectType: 'Donation',
-      subjectId: donation.id,
-      safeAfter: { itemId, tokenAmount: amount, status: 'PENDING' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'DONATION_CREATED',
+        actorId: auth.accountId,
+        subjectType: 'Donation',
+        subjectId: donation.id,
+        safeAfter: { itemId, tokenAmount: amount, status: 'PENDING' },
+      },
     });
 
     return {
@@ -153,13 +157,15 @@ export class DonationService {
   private async settle(actorId: string, pending: Pending, status: 'CONFIRMED' | 'FAILED', txHash: string | null): Promise<void> {
     if (status === 'FAILED') {
       if (!(await this.repository.fail(pending.donationId, pending.transferId))) return;
-      await this.activityLogService.record({
-        action: 'DONATION_FAILED',
-        actorId,
-        subjectType: 'Donation',
-        subjectId: pending.donationId,
-        safeBefore: { status: 'PENDING' },
-        safeAfter: { status: 'FAILED', chainTxHash: txHash },
+      await this.domainEvents.emit({
+        log: {
+          action: 'DONATION_FAILED',
+          actorId,
+          subjectType: 'Donation',
+          subjectId: pending.donationId,
+          safeBefore: { status: 'PENDING' },
+          safeAfter: { status: 'FAILED', chainTxHash: txHash },
+        },
       });
       return;
     }
@@ -167,14 +173,35 @@ export class DonationService {
     await this.repository.lockItem(pending.itemId);
     if (!(await this.repository.confirm(pending.donationId, pending.transferId, new Date()))) return;
     const { itemMet, requestMet } = await this.repository.markTargetMet(pending.itemId);
-    await this.activityLogService.record({
-      action: 'DONATION_CONFIRMED',
-      actorId,
-      subjectType: 'Donation',
-      subjectId: pending.donationId,
-      safeBefore: { status: 'PENDING' },
-      safeAfter: { status: 'CONFIRMED', chainTxHash: txHash!, itemTargetMet: itemMet, requestTargetMet: requestMet },
+    await this.domainEvents.emit({
+      log: {
+        action: 'DONATION_CONFIRMED',
+        actorId,
+        subjectType: 'Donation',
+        subjectId: pending.donationId,
+        safeBefore: { status: 'PENDING' },
+        safeAfter: { status: 'CONFIRMED', chainTxHash: txHash!, itemTargetMet: itemMet, requestTargetMet: requestMet },
+      },
+      notify: await this.notices(pending.donationId, itemMet, requestMet),
     });
+  }
+
+  // The recipient hears of the donation; it and the event lead hear when it met the item's or request's target.
+  private async notices(donationId: string, itemMet: boolean, requestMet: boolean): Promise<NotifySpecInput[]> {
+    const { tokenAmount, item } = await this.repository.findForNotice(donationId);
+    const { request } = item;
+    const requester = requesterRecipient(request);
+    const lead = request.event.participations[0];
+    const toBoth = lead ? [requester, leadRecipient(lead.organizationId)] : [requester];
+    const subject = { subjectType: 'AidRequest', subjectId: request.id } as const;
+    const names = { requestTitle: request.title, itemDescription: shortText(item.description) };
+
+    const notices: NotifySpecInput[] = [
+      { type: 'DONATION_RECEIVED', to: [requester], ...subject, params: { ...names, tokenAmount: tokenAmount.toFixed() } },
+    ];
+    if (itemMet) notices.push({ type: 'ITEM_TARGET_MET', to: toBoth, ...subject, params: names });
+    if (requestMet) notices.push({ type: 'REQUEST_TARGET_MET', to: toBoth, ...subject, params: { requestTitle: request.title } });
+    return notices;
   }
 
   private async view(donationId: string): Promise<DonationResponseDto> {

@@ -2,11 +2,11 @@ import { Module } from '@nestjs/common';
 import { AccountService } from './account.service.js';
 import { AccountRepository } from './account.repository.js';
 import { AdminAccountController } from './controllers/admin-account.controller.js';
-import { ActivityLogModule } from '../activity-log/activity-log.module.js';
+import { DomainEventModule } from '../domain-event/domain-event.module.js';
 import { SessionModule } from '../auth/session/session.module.js';
 
 @Module({
-  imports: [SessionModule, ActivityLogModule],
+  imports: [SessionModule, DomainEventModule],
   controllers: [AdminAccountController],
   providers: [AccountService, AccountRepository],
   exports: [AccountService],

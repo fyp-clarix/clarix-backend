@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ActivityLogModule } from '../activity-log/activity-log.module.js';
+import { DomainEventModule } from '../domain-event/domain-event.module.js';
 import { MembershipModule } from '../organization/membership/membership.module.js';
 import { EventAssignmentController } from './event-assignment/controllers/event-assignment.controller.js';
 import { EventAssignmentRepository } from './event-assignment/event-assignment.repository.js';
@@ -15,7 +15,7 @@ import { VolunteerAssignmentController } from './volunteer-assignment/controller
 import { VolunteerAssignmentService } from './volunteer-assignment/volunteer-assignment.service.js';
 
 @Module({
-  imports: [MembershipModule, ActivityLogModule],
+  imports: [MembershipModule, DomainEventModule],
   controllers: [
     EventAssignmentController,
     OwnerEventAssignmentController,

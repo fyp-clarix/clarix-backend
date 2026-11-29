@@ -12,7 +12,7 @@ import type { AddMemberDto } from "./dto/add-member/add-member.dto.js";
 import type { UpdateMemberDto } from "./dto/update-member/update-member.dto.js";
 import { AccountService } from "../../account/account.service.js";
 import { Prisma } from "../../../generated/prisma/client.js";
-import { ActivityLogService } from "../../activity-log/activity-log.service.js";
+import { DomainEventService } from "../../domain-event/domain-event.service.js";
 
 const CANNOT_ADD_MEMBER = "This account can't be added to the organization";
 const LAST_ORG_ADMIN = "An organization needs at least one active ORG_ADMIN";
@@ -35,7 +35,7 @@ export class MembershipService {
   constructor(
     private readonly repository: MembershipRepository,
     private readonly accountService: AccountService,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
     private readonly storage: StorageService,
   ) {}
 
@@ -105,16 +105,18 @@ export class MembershipService {
       throw e;
     }
 
-    await this.activityLogService.record({
-      action: 'MEMBERSHIP_ADDED',
-      actorId: actor.accountId,
-      subjectType: 'OrganizationMembership',
-      subjectId: member.id,
-      safeAfter: {
-        organizationId: actor.organizationId,
-        accountId: account.id,
-        role: member.role,
-        status: 'ACTIVE',
+    await this.domainEvents.emit({
+      log: {
+        action: 'MEMBERSHIP_ADDED',
+        actorId: actor.accountId,
+        subjectType: 'OrganizationMembership',
+        subjectId: member.id,
+        safeAfter: {
+          organizationId: actor.organizationId,
+          accountId: account.id,
+          role: member.role,
+          status: 'ACTIVE',
+        },
       },
     });
 
@@ -158,19 +160,23 @@ export class MembershipService {
     };
 
     if (roleChanged) {
-      await this.activityLogService.record({
-        ...base,
-        action: "MEMBERSHIP_ROLE_CHANGED",
-        safeBefore: { role: member.role },
-        safeAfter: { role },
+      await this.domainEvents.emit({
+        log: {
+          ...base,
+          action: "MEMBERSHIP_ROLE_CHANGED",
+          safeBefore: { role: member.role },
+          safeAfter: { role },
+        },
       });
     }
     if (volunteerChanged) {
-      await this.activityLogService.record({
-        ...base,
-        action: "MEMBERSHIP_VOLUNTEER_CHANGED",
-        safeBefore: { volunteerEnabled: member.volunteerEnabled },
-        safeAfter: { volunteerEnabled },
+      await this.domainEvents.emit({
+        log: {
+          ...base,
+          action: "MEMBERSHIP_VOLUNTEER_CHANGED",
+          safeBefore: { volunteerEnabled: member.volunteerEnabled },
+          safeAfter: { volunteerEnabled },
+        },
       });
     }
 
@@ -191,13 +197,15 @@ export class MembershipService {
 
     if (!(await this.repository.deactivateIfActive(member.id))) throw new ConflictException(NOT_ACTIVE);
 
-    await this.activityLogService.record({
-      action: "MEMBERSHIP_DEACTIVATED",
-      actorId: actor.accountId,
-      subjectType: "OrganizationMembership",
-      subjectId: member.id,
-      safeBefore: { status: "ACTIVE" },
-      safeAfter: { status: "INACTIVE" },
+    await this.domainEvents.emit({
+      log: {
+        action: "MEMBERSHIP_DEACTIVATED",
+        actorId: actor.accountId,
+        subjectType: "OrganizationMembership",
+        subjectId: member.id,
+        safeBefore: { status: "ACTIVE" },
+        safeAfter: { status: "INACTIVE" },
+      },
     });
   }
 

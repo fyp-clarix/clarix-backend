@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { Env } from '../../../config/env.schema.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { ProviderMode, ProviderOrderPurpose, ProviderOrderStatus } from '../../../generated/prisma/enums.js';
-import { ActivityLogService } from '../../activity-log/activity-log.service.js';
+import { DomainEventService } from '../../domain-event/domain-event.service.js';
 import type { AuthenticatedSession } from '../../auth/session/session.types.js';
 import { ChainService } from '../../chain/chain.service.js';
 import { toProviderOrder } from '../../wallet/wallet.mappers.js';
@@ -36,7 +36,7 @@ export class ProviderOrderService implements OnModuleDestroy {
   constructor(
     private readonly repository: ProviderOrderRepository,
     private readonly config: ConfigService<Env, true>,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
     private readonly chainService: ChainService,
     private readonly walletService: WalletService,
     @Inject(TRANSAK_CLIENT) private readonly transak: TransakClient,
@@ -190,17 +190,19 @@ export class ProviderOrderService implements OnModuleDestroy {
       tokenAmount: input.tokenAmount,
     });
 
-    await this.activityLogService.record({
-      action: 'PROVIDER_ORDER_CREATED',
-      actorId: accountId,
-      subjectType: 'ProviderOrder',
-      subjectId: order.id,
-      safeAfter: {
-        purpose: order.purpose,
-        status: 'PENDING',
-        fiatAmount: input.fiatAmount ?? null,
-        fiatCurrency: order.fiatCurrency,
-        tokenAmount: input.tokenAmount ?? null,
+    await this.domainEvents.emit({
+      log: {
+        action: 'PROVIDER_ORDER_CREATED',
+        actorId: accountId,
+        subjectType: 'ProviderOrder',
+        subjectId: order.id,
+        safeAfter: {
+          purpose: order.purpose,
+          status: 'PENDING',
+          fiatAmount: input.fiatAmount ?? null,
+          fiatCurrency: order.fiatCurrency,
+          tokenAmount: input.tokenAmount ?? null,
+        },
       },
     });
 
@@ -283,13 +285,15 @@ export class ProviderOrderService implements OnModuleDestroy {
     deliveryTxHash?: string,
   ): Promise<void> {
     if (!(await this.repository.settle(orderId, status, tokenAmount, deliveryTxHash))) return;
-    await this.activityLogService.record({
-      action: 'PROVIDER_ORDER_UPDATED',
-      actorId,
-      subjectType: 'ProviderOrder',
-      subjectId: orderId,
-      safeBefore: { status: 'PENDING' },
-      safeAfter: { status, providerStatus, tokenAmount: tokenAmount ?? null },
+    await this.domainEvents.emit({
+      log: {
+        action: 'PROVIDER_ORDER_UPDATED',
+        actorId,
+        subjectType: 'ProviderOrder',
+        subjectId: orderId,
+        safeBefore: { status: 'PENDING' },
+        safeAfter: { status, providerStatus, tokenAmount: tokenAmount ?? null },
+      },
     });
   }
 
@@ -320,12 +324,14 @@ export class ProviderOrderService implements OnModuleDestroy {
   @Transactional()
   private async recordDeposit(actorId: string, order: ProviderOrderDetail, txHash: string): Promise<void> {
     if (!(await this.repository.setDeposit(order.id, txHash))) return;
-    await this.activityLogService.record({
-      action: 'OFF_RAMP_DEPOSIT_SENT',
-      actorId,
-      subjectType: 'ProviderOrder',
-      subjectId: order.id,
-      safeAfter: { tokenAmount: this.chainService.fromUnits(this.chainService.toUnits(order.tokenAmount!.toFixed())), depositTxHash: txHash.toLowerCase() },
+    await this.domainEvents.emit({
+      log: {
+        action: 'OFF_RAMP_DEPOSIT_SENT',
+        actorId,
+        subjectType: 'ProviderOrder',
+        subjectId: order.id,
+        safeAfter: { tokenAmount: this.chainService.fromUnits(this.chainService.toUnits(order.tokenAmount!.toFixed())), depositTxHash: txHash.toLowerCase() },
+      },
     });
   }
 }

@@ -13,7 +13,7 @@ import type { PlatformRole } from '../../generated/prisma/enums.js';
 import type { BootstrapAdminDto } from './dto/bootstrap-admin/bootstrap-admin.dto.js';
 import { AccountService } from '../account/account.service.js';
 import type { CreateAccountInput } from '../account/account.types.js';
-import { ActivityLogService } from '../activity-log/activity-log.service.js';
+import { DomainEventService } from '../domain-event/domain-event.service.js';
 import type { RegisterDto } from './dto/register/register.dto.js';
 import type { RegisterResponseDto } from './dto/register/register-response.dto.js';
 import type { MeResponseDto } from './dto/me-response.dto.js';
@@ -32,7 +32,7 @@ export class AuthService {
     private readonly accountService: AccountService,
     private readonly passwordService: PasswordService,
     private readonly walletService: WalletService,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
     private readonly sessionService: SessionService,
     private readonly membershipService: MembershipService,
     private readonly storage: StorageService,
@@ -182,13 +182,15 @@ export class AuthService {
     account: Pick<Account, 'id' | 'platformRole'>,
     correlationId?: string,
   ) {
-    return this.activityLogService.record({
-      action: 'ACCOUNT_REGISTERED',
-      actorId: account.id,
-      subjectType: 'Account',
-      subjectId: account.id,
-      correlationId,
-      safeAfter: { platformRole: account.platformRole, status: 'ACTIVE' },
+    return this.domainEvents.emit({
+      log: {
+        action: 'ACCOUNT_REGISTERED',
+        actorId: account.id,
+        subjectType: 'Account',
+        subjectId: account.id,
+        correlationId,
+        safeAfter: { platformRole: account.platformRole, status: 'ACTIVE' },
+      },
     });
   }
 }

@@ -407,8 +407,8 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
       { activityId: missionCompleted.id, type: 'AGENT_JOB', safePayload: { job: 'recompute-urgency' }, createdAt: daysAgo(4) },
     ],
   });
-  // Notifications as the S8 dispatcher writes them: the text comes from `type` and `params`, and `sourceKey` makes
-  // each fire once. Entries above are history, marked handled so the dispatcher never notifies about them.
+  // Notifications as DomainEventService writes them: the text comes from `type` and `params`, and `sourceKey`
+  // makes each fire once.
   const fromActivity = (activity: { id: string }) => ({ activityId: activity.id, sourceKey: `activity:${activity.id}` });
   const leadName = 'Pertubuhan Bantuan Contoh Kelantan (demo)';
   await tx.notification.createMany({
@@ -420,7 +420,6 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
       { recipientId: id.rejected, sourceKey: 'seed:organization-rejected', kind: 'INFO', type: 'ORGANIZATION_REJECTED', subjectType: 'Organization', subjectId: refused.id, params: { organizationName: 'Persatuan Contoh Ditolak (demo)' }, createdAt: daysAgo(18), readAt: daysAgo(17) },
     ],
   });
-  await tx.$executeRaw`INSERT INTO "ActivityDispatch" ("activityId") SELECT "id" FROM "ActivityLog" ON CONFLICT DO NOTHING`;
 }
 
 await main();

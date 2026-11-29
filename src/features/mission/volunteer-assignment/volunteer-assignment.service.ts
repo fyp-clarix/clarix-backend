@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { Transactional } from '@nestjs-cls/transactional';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { MembershipStatus, MissionStatus, VolunteerAssignmentStatus } from '../../../generated/prisma/enums.js';
-import { ActivityLogService } from '../../activity-log/activity-log.service.js';
+import { DomainEventService } from '../../domain-event/domain-event.service.js';
 import type { AuthenticatedSession } from '../../auth/session/session.types.js';
 import type { ActiveMembership } from '../../organization/membership/membership.types.js';
 import type { MissionResponseDto } from '../dto/mission-response.dto.js';
@@ -25,7 +25,7 @@ export class VolunteerAssignmentService {
   constructor(
     private readonly repository: MissionRepository,
     private readonly missionService: MissionService,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
   ) {}
 
   /**
@@ -55,12 +55,14 @@ export class VolunteerAssignmentService {
       throw e;
     }
 
-    await this.activityLogService.record({
-      action: 'VOLUNTEER_OFFERED',
-      actorId: actor.accountId,
-      subjectType: 'VolunteerAssignment',
-      subjectId: offer.id,
-      safeAfter: { missionId, membershipId: dto.membershipId, status: 'OFFERED' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'VOLUNTEER_OFFERED',
+        actorId: actor.accountId,
+        subjectType: 'VolunteerAssignment',
+        subjectId: offer.id,
+        safeAfter: { missionId, membershipId: dto.membershipId, status: 'OFFERED' },
+      },
     });
 
     return this.missionService.getMissionAs(MissionService.viewerOf(actor), missionId);
@@ -94,13 +96,15 @@ export class VolunteerAssignmentService {
     if (!(await this.repository.acceptOfferIfOffered(offerId))) throw new ConflictException('This offer was already answered');
     const missionStarted = await this.repository.startIfCreated(offer.missionId);
 
-    await this.activityLogService.record({
-      action: 'VOLUNTEER_ACCEPTED',
-      actorId: auth.accountId,
-      subjectType: 'VolunteerAssignment',
-      subjectId: offerId,
-      safeBefore: { status: 'OFFERED' },
-      safeAfter: { status: 'ACCEPTED', missionStarted },
+    await this.domainEvents.emit({
+      log: {
+        action: 'VOLUNTEER_ACCEPTED',
+        actorId: auth.accountId,
+        subjectType: 'VolunteerAssignment',
+        subjectId: offerId,
+        safeBefore: { status: 'OFFERED' },
+        safeAfter: { status: 'ACCEPTED', missionStarted },
+      },
     });
 
     return this.view(offerId);
@@ -111,13 +115,15 @@ export class VolunteerAssignmentService {
     this.assertOpen(await this.findOwnOffer(auth, offerId));
     if (!(await this.repository.declineOfferIfOffered(offerId))) throw new ConflictException('This offer was already answered');
 
-    await this.activityLogService.record({
-      action: 'VOLUNTEER_DECLINED',
-      actorId: auth.accountId,
-      subjectType: 'VolunteerAssignment',
-      subjectId: offerId,
-      safeBefore: { status: 'OFFERED' },
-      safeAfter: { status: 'DECLINED' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'VOLUNTEER_DECLINED',
+        actorId: auth.accountId,
+        subjectType: 'VolunteerAssignment',
+        subjectId: offerId,
+        safeBefore: { status: 'OFFERED' },
+        safeAfter: { status: 'DECLINED' },
+      },
     });
 
     return this.view(offerId);

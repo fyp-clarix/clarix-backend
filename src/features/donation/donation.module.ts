@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ActivityLogModule } from '../activity-log/activity-log.module.js';
+import { DomainEventModule } from '../domain-event/domain-event.module.js';
 import { WalletModule } from '../wallet/wallet.module.js';
 import { DonationController } from './controllers/donation.controller.js';
 import { DonationRepository } from './donation.repository.js';
@@ -9,7 +9,7 @@ import { RequestDonationController } from './controllers/request-donation.contro
 
 // Donations to funds items (S6). Receipts are read by the request feature with each item's progress.
 @Module({
-  imports: [WalletModule, ActivityLogModule],
+  imports: [WalletModule, DomainEventModule],
   controllers: [RequestDonationController, DonationController],
   providers: [DonationService, DonationRepository, DonationSweeper],
   exports: [DonationService],

@@ -10,7 +10,7 @@ import { Transactional } from '@nestjs-cls/transactional';
 import { LookupService } from '../../lookup/lookup.service.js';
 import { ItemType } from '../../../generated/prisma/enums.js';
 import { Prisma } from '../../../generated/prisma/client.js';
-import { ActivityLogService } from '../../activity-log/activity-log.service.js';
+import { DomainEventService } from '../../domain-event/domain-event.service.js';
 import { MediaService } from '../../storage/media/media.service.js';
 import { StorageService, type MediaUrl } from '../../storage/storage.service.js';
 
@@ -35,7 +35,7 @@ export class InventoryService {
   constructor(
     private readonly repository: InventoryRepository,
     private readonly lookupService: LookupService,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
     private readonly mediaService: MediaService,
     private readonly storage: StorageService,
   ) {}
@@ -69,19 +69,21 @@ export class InventoryService {
       throw e;
     }
 
-    await this.activityLogService.record({
-      action: 'INVENTORY_CREATED',
-      actorId: actor.accountId,
-      subjectType: 'OrganizationInventory',
-      subjectId: row.id,
-      safeAfter: {
-        organizationId: actor.organizationId,
-        categoryId: dto.categoryId,
-        locationId: dto.locationId,
-        name: row.name,
-        unit: row.unit,
-        availableQuantity: row.availableQuantity.toString(),
-        lowStockThreshold: row.lowStockThreshold?.toString() ?? null,
+    await this.domainEvents.emit({
+      log: {
+        action: 'INVENTORY_CREATED',
+        actorId: actor.accountId,
+        subjectType: 'OrganizationInventory',
+        subjectId: row.id,
+        safeAfter: {
+          organizationId: actor.organizationId,
+          categoryId: dto.categoryId,
+          locationId: dto.locationId,
+          name: row.name,
+          unit: row.unit,
+          availableQuantity: row.availableQuantity.toString(),
+          lowStockThreshold: row.lowStockThreshold?.toString() ?? null,
+        },
       },
     });
 
@@ -117,13 +119,15 @@ export class InventoryService {
       throw new ConflictException('This inventory row was changed by someone else; reload and try again');
     }
 
-    await this.activityLogService.record({
-      action: 'INVENTORY_UPDATED',
-      actorId: actor.accountId,
-      subjectType: 'OrganizationInventory',
-      subjectId: row.id,
-      safeBefore: before,
-      safeAfter: after,
+    await this.domainEvents.emit({
+      log: {
+        action: 'INVENTORY_UPDATED',
+        actorId: actor.accountId,
+        subjectType: 'OrganizationInventory',
+        subjectId: row.id,
+        safeBefore: before,
+        safeAfter: after,
+      },
     });
 
     return toInventoryItemResponse(await this.findRow(actor.organizationId, row.id), this.storage.media);
@@ -158,14 +162,16 @@ export class InventoryService {
       throw new ConflictException('This inventory row was changed by someone else; reload and try again');
     }
 
-    await this.activityLogService.record({
-      action: 'INVENTORY_UPDATED',
-      actorId: actor.accountId,
-      subjectType: 'OrganizationInventory',
-      subjectId: row.id,
-      correlationId,
-      safeBefore: { availableQuantity: row.availableQuantity.toString() },
-      safeAfter: { availableQuantity: remaining },
+    await this.domainEvents.emit({
+      log: {
+        action: 'INVENTORY_UPDATED',
+        actorId: actor.accountId,
+        subjectType: 'OrganizationInventory',
+        subjectId: row.id,
+        correlationId,
+        safeBefore: { availableQuantity: row.availableQuantity.toString() },
+        safeAfter: { availableQuantity: remaining },
+      },
     });
 
     return row;
@@ -183,12 +189,14 @@ export class InventoryService {
   }
 
   private async logImage(actor: ActiveMembership, inventoryId: string, sha256: string | null): Promise<void> {
-    await this.activityLogService.record({
-      action: 'INVENTORY_IMAGE_CHANGED',
-      actorId: actor.accountId,
-      subjectType: 'OrganizationInventory',
-      subjectId: inventoryId,
-      safeAfter: { sha256 },
+    await this.domainEvents.emit({
+      log: {
+        action: 'INVENTORY_IMAGE_CHANGED',
+        actorId: actor.accountId,
+        subjectType: 'OrganizationInventory',
+        subjectId: inventoryId,
+        safeAfter: { sha256 },
+      },
     });
   }
 

@@ -8,7 +8,7 @@ import {
   type CreateAccountInput,
   type ListAccountsInput,
 } from "./account.types.js";
-import { ActivityLogService } from "../activity-log/activity-log.service.js";
+import { DomainEventService } from "../domain-event/domain-event.service.js";
 import { SessionService } from "../auth/session/session.service.js";
 import type { AccountCountsResponseDto } from "./dto/account-counts/account-counts-response.dto.js";
 import type { ListAccountsResponseDto } from "./dto/list-accounts/list-accounts-response.dto.js";
@@ -19,7 +19,7 @@ export class AccountService {
   constructor(
     private readonly repository: AccountRepository,
     private readonly sessionService: SessionService,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
     private readonly storage: StorageService,
   ) {}
 
@@ -110,13 +110,15 @@ export class AccountService {
 
     await this.sessionService.revokeAll(accountId);
 
-    await this.activityLogService.record({
-      action: 'ACCOUNT_SUSPENDED',
-      actorId,
-      subjectType: 'Account',
-      subjectId: accountId,
-      safeBefore: { status: 'ACTIVE' },
-      safeAfter: { status: 'SUSPENDED' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'ACCOUNT_SUSPENDED',
+        actorId,
+        subjectType: 'Account',
+        subjectId: accountId,
+        safeBefore: { status: 'ACTIVE' },
+        safeAfter: { status: 'SUSPENDED' },
+      },
     });
   }
 
@@ -135,13 +137,15 @@ export class AccountService {
       throw new ConflictException('Only a SUSPENDED account can be reactivated');
     }
 
-    await this.activityLogService.record({
-      action: 'ACCOUNT_REACTIVATED',
-      actorId,
-      subjectType: 'Account',
-      subjectId: accountId,
-      safeBefore: { status: 'SUSPENDED' },
-      safeAfter: { status: 'ACTIVE' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'ACCOUNT_REACTIVATED',
+        actorId,
+        subjectType: 'Account',
+        subjectId: accountId,
+        safeBefore: { status: 'SUSPENDED' },
+        safeAfter: { status: 'ACTIVE' },
+      },
     });
   }
 

@@ -1,6 +1,6 @@
 import { Controller, Delete, HttpCode, Put, UploadedFile } from '@nestjs/common';
 import { ApiForbiddenResponse, ApiNoContentResponse, ApiNotFoundResponse, ApiOkResponse, ApiParam, ApiUnauthorizedResponse } from '@nestjs/swagger';
-import { ActivityLogService } from '../../activity-log/activity-log.service.js';
+import { DomainEventService } from '../../domain-event/domain-event.service.js';
 import { type ImageUrlResponseDto, imageUrlResponseSchema } from '../../storage/dto/image-url-response.dto.js';
 import { ImageUpload, type UploadedImage, uploadedBytes } from '../../storage/decorators/image-upload.decorator.js';
 import { MediaService } from '../../storage/media/media.service.js';
@@ -18,7 +18,7 @@ import type { ActiveMembership } from '../membership/membership.types.js';
 export class OrganizationLogoController {
   constructor(
     private readonly mediaService: MediaService,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
   ) {}
 
   @Put()
@@ -38,12 +38,14 @@ export class OrganizationLogoController {
   }
 
   private async log(actor: ActiveMembership, sha256: string | null): Promise<void> {
-    await this.activityLogService.record({
-      action: 'ORGANIZATION_LOGO_CHANGED',
-      actorId: actor.accountId,
-      subjectType: 'Organization',
-      subjectId: actor.organizationId,
-      safeAfter: { sha256 },
+    await this.domainEvents.emit({
+      log: {
+        action: 'ORGANIZATION_LOGO_CHANGED',
+        actorId: actor.accountId,
+        subjectType: 'Organization',
+        subjectId: actor.organizationId,
+        safeAfter: { sha256 },
+      },
     });
   }
 }

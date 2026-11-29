@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ActivityLogModule } from '../activity-log/activity-log.module.js';
+import { DomainEventModule } from '../domain-event/domain-event.module.js';
 import { InventoryModule } from '../organization/inventory/inventory.module.js';
 import { MembershipModule } from '../organization/membership/membership.module.js';
 import { AdminEventController } from './controllers/admin-event.controller.js';
@@ -12,7 +12,7 @@ import { OrganizationEventController } from './controllers/organization-event.co
 // S2 official events. MembershipModule provides @OrgRoles and the named-lead check;
 // InventoryModule moves declared stock out of an organization's inventory.
 @Module({
-  imports: [MembershipModule, InventoryModule, ActivityLogModule],
+  imports: [MembershipModule, InventoryModule, DomainEventModule],
   controllers: [AdminEventController, EventController, OrganizationEventController],
   providers: [EventService, EventParticipationService, EventRepository],
 })

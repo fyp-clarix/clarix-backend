@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { CommitmentStatus, MembershipRole, MissionStatus, VolunteerAssignmentStatus } from '../../generated/prisma/enums.js';
-import { ActivityLogService } from '../activity-log/activity-log.service.js';
+import { DomainEventService } from '../domain-event/domain-event.service.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { MembershipService } from '../organization/membership/membership.service.js';
 import type { ActiveMembership } from '../organization/membership/membership.types.js';
@@ -47,7 +47,7 @@ export class MissionService {
     private readonly membershipService: MembershipService,
     private readonly proofStorageService: ProofStorageService,
     private readonly storageService: StorageService,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
   ) {}
 
   /** The viewer behind a session. */
@@ -164,14 +164,16 @@ export class MissionService {
     }
     await this.repository.closeOpenOffers(missionId);
 
-    await this.activityLogService.record({
-      action: 'COMMITMENT_CANCELLED',
-      actorId: auth.accountId,
-      subjectType: 'Commitment',
-      subjectId: commitment.id,
-      reason: dto.reason,
-      safeBefore: { status: 'ACTIVE' },
-      safeAfter: { status: 'CANCELLED', missionId, cancelledQuantity: commitment.acceptedQuantity.toString() },
+    await this.domainEvents.emit({
+      log: {
+        action: 'COMMITMENT_CANCELLED',
+        actorId: auth.accountId,
+        subjectType: 'Commitment',
+        subjectId: commitment.id,
+        reason: dto.reason,
+        safeBefore: { status: 'ACTIVE' },
+        safeAfter: { status: 'CANCELLED', missionId, cancelledQuantity: commitment.acceptedQuantity.toString() },
+      },
     });
 
     return this.getMissionAs(viewer, missionId);
@@ -207,18 +209,20 @@ export class MissionService {
     // The mission is over: offers nobody answered can't be accepted any more.
     await this.repository.closeOpenOffers(mission.id);
 
-    await this.activityLogService.record({
-      action: 'MISSION_COMPLETED',
-      actorId,
-      subjectType: 'Commitment',
-      subjectId: commitment.id,
-      safeBefore: { status: 'ACTIVE' },
-      safeAfter: {
-        status: 'COMPLETED',
-        missionId: mission.id,
-        claimedQuantity: commitment.acceptedQuantity.toString(),
-        proofSha256: proofs.map((proof) => proof.sha256),
-        itemTargetMet: itemMet,
+    await this.domainEvents.emit({
+      log: {
+        action: 'MISSION_COMPLETED',
+        actorId,
+        subjectType: 'Commitment',
+        subjectId: commitment.id,
+        safeBefore: { status: 'ACTIVE' },
+        safeAfter: {
+          status: 'COMPLETED',
+          missionId: mission.id,
+          claimedQuantity: commitment.acceptedQuantity.toString(),
+          proofSha256: proofs.map((proof) => proof.sha256),
+          itemTargetMet: itemMet,
+        },
       },
     });
   }

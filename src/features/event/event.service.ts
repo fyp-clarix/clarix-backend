@@ -7,7 +7,7 @@ import {
   ParticipationRole,
   VerificationStatus,
 } from '../../generated/prisma/enums.js';
-import { ActivityLogService } from '../activity-log/activity-log.service.js';
+import { DomainEventService } from '../domain-event/domain-event.service.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { MembershipService } from '../organization/membership/membership.service.js';
 import type { CreateEventDto } from './dto/create-event/create-event.dto.js';
@@ -30,7 +30,7 @@ export class EventService {
   constructor(
     private readonly repository: EventRepository,
     private readonly membershipService: MembershipService,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
     private readonly mediaService: MediaService,
     private readonly storageService: StorageService,
   ) {}
@@ -40,12 +40,14 @@ export class EventService {
   async createEvent(actorId: string, { title, description }: CreateEventDto): Promise<EventResponseDto> {
     const event = await this.repository.createEvent({ createdById: actorId, title, description: description || null });
 
-    await this.activityLogService.record({
-      action: 'EVENT_CREATED',
-      actorId,
-      subjectType: 'Event',
-      subjectId: event.id,
-      safeAfter: { status: 'AWAITING_LEAD' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'EVENT_CREATED',
+        actorId,
+        subjectType: 'Event',
+        subjectId: event.id,
+        safeAfter: { status: 'AWAITING_LEAD' },
+      },
     });
 
     return toEventResponse(event, this.storageService.media);
@@ -143,7 +145,7 @@ export class EventService {
     }
 
     const updated = await this.repository.setFeaturedAt(eventId, featured ? new Date() : null);
-    await this.activityLogService.record({ action: 'EVENT_FEATURE_CHANGED', actorId, subjectType: 'Event', subjectId: eventId, safeAfter: { featured } });
+    await this.domainEvents.emit({ log: { action: 'EVENT_FEATURE_CHANGED', actorId, subjectType: 'Event', subjectId: eventId, safeAfter: { featured } } });
     return toEventResponse(updated, this.storageService.media);
   }
 
@@ -157,7 +159,7 @@ export class EventService {
   }
 
   private async logCover(actorId: string, eventId: string, sha256: string | null): Promise<void> {
-    await this.activityLogService.record({ action: 'EVENT_COVER_CHANGED', actorId, subjectType: 'Event', subjectId: eventId, safeAfter: { sha256 } });
+    await this.domainEvents.emit({ log: { action: 'EVENT_COVER_CHANGED', actorId, subjectType: 'Event', subjectId: eventId, safeAfter: { sha256 } } });
   }
 
   // A body reference, so an unknown or unverified organization is a 400 rather than a 404.
@@ -182,12 +184,14 @@ export class EventService {
       throw e;
     }
 
-    await this.activityLogService.record({
-      action: 'EVENT_INVITATION_SENT',
-      actorId: data.invitedById,
-      subjectType: 'EventParticipation',
-      subjectId: participation.id,
-      safeAfter: { eventId: data.eventId, organizationId: data.organizationId, role: data.role, status: 'PENDING' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'EVENT_INVITATION_SENT',
+        actorId: data.invitedById,
+        subjectType: 'EventParticipation',
+        subjectId: participation.id,
+        safeAfter: { eventId: data.eventId, organizationId: data.organizationId, role: data.role, status: 'PENDING' },
+      },
     });
 
     return participation;

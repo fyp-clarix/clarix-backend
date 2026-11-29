@@ -792,7 +792,6 @@ model ActivityLog {
   auditSubmissions AuditSubmission[]
   notifications    Notification[]
   anchorLeaf       AnchorLeaf?
-  dispatch         ActivityDispatch?
 
   @@index([subjectType, subjectId, occurredAt])
   @@index([actorId, occurredAt])
@@ -871,9 +870,10 @@ model AnchorLeaf {
   @@unique([batchId, leafIndex])
 }
 
-/// S8. One notification fired for one recipient. `type` names what happened and the text is built from it
-/// and `params` (safe display values only). `sourceKey` ("activity:<id>", or a key of its own for an event the
-/// log doesn't record) makes it fire once. `readAt` is set when read. Unread index: partial, in the migration.
+/// S8. One notification fired for one recipient, written with its action by DomainEventService. `type` names
+/// what happened and the text is built from it and `params` (safe display values only). `sourceKey`
+/// ("activity:<id>", or a key of its own for an event the log doesn't record) makes it fire once. `readAt` is
+/// set when read. Unread index: partial, in the migration.
 model Notification {
   id          String           @id @default(uuid(7)) @db.Uuid
   activityId  String?          @db.Uuid
@@ -893,12 +893,4 @@ model Notification {
   @@unique([recipientId, type, sourceKey])
   @@index([recipientId, createdAt(sort: Desc)])
   @@index([activityId])
-}
-
-/// S8. An activity-log entry the dispatcher has turned into notifications and live updates, once.
-model ActivityDispatch {
-  activityId   String   @id @db.Uuid
-  dispatchedAt DateTime @default(now()) @db.Timestamptz(3)
-
-  activity ActivityLog @relation(fields: [activityId], references: [id], onDelete: Restrict)
 }

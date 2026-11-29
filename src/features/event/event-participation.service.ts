@@ -3,7 +3,7 @@ import { Transactional } from '@nestjs-cls/transactional';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '../../generated/prisma/client.js';
 import { EventStatus, MembershipRole, ParticipationRole, ParticipationStatus } from '../../generated/prisma/enums.js';
-import { ActivityLogService } from '../activity-log/activity-log.service.js';
+import { DomainEventService } from '../domain-event/domain-event.service.js';
 import { InventoryService } from '../organization/inventory/inventory.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import type { ActiveMembership } from '../organization/membership/membership.types.js';
@@ -21,7 +21,7 @@ export class EventParticipationService {
   constructor(
     private readonly repository: EventRepository,
     private readonly inventoryService: InventoryService,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
     private readonly storage: StorageService,
   ) {}
 
@@ -78,25 +78,29 @@ export class EventParticipationService {
       throw new ConflictException('This event already has a lead');
     }
 
-    await this.activityLogService.record({
-      action: 'EVENT_INVITATION_ACCEPTED',
-      actorId: actor.accountId,
-      subjectType: 'EventParticipation',
-      subjectId: invitation.id,
-      correlationId,
-      safeBefore: { status: 'PENDING' },
-      safeAfter: { status: 'ACTIVE', role: invitation.role },
+    await this.domainEvents.emit({
+      log: {
+        action: 'EVENT_INVITATION_ACCEPTED',
+        actorId: actor.accountId,
+        subjectType: 'EventParticipation',
+        subjectId: invitation.id,
+        correlationId,
+        safeBefore: { status: 'PENDING' },
+        safeAfter: { status: 'ACTIVE', role: invitation.role },
+      },
     });
 
     if (isLead) {
-      await this.activityLogService.record({
-        action: 'EVENT_ACTIVATED',
-        actorId: actor.accountId,
-        subjectType: 'Event',
-        subjectId: invitation.eventId,
-        correlationId,
-        safeBefore: { status: 'AWAITING_LEAD' },
-        safeAfter: { status: 'ACTIVE', leadOrganizationId: actor.organizationId, leadAccountId: actor.accountId },
+      await this.domainEvents.emit({
+        log: {
+          action: 'EVENT_ACTIVATED',
+          actorId: actor.accountId,
+          subjectType: 'Event',
+          subjectId: invitation.eventId,
+          correlationId,
+          safeBefore: { status: 'AWAITING_LEAD' },
+          safeAfter: { status: 'ACTIVE', leadOrganizationId: actor.organizationId, leadAccountId: actor.accountId },
+        },
       });
     }
 
@@ -105,13 +109,15 @@ export class EventParticipationService {
       const contributedQuantity = new Prisma.Decimal(quantity).toString();
       const contribution = await this.repository.createContribution({ participationId: invitation.id, inventoryId, quantity: contributedQuantity });
 
-      await this.activityLogService.record({
-        action: 'EVENT_STOCK_CONTRIBUTED',
-        actorId: actor.accountId,
-        subjectType: 'EventStockContribution',
-        subjectId: contribution.id,
-        correlationId,
-        safeAfter: { participationId: invitation.id, inventoryId, contributedQuantity },
+      await this.domainEvents.emit({
+        log: {
+          action: 'EVENT_STOCK_CONTRIBUTED',
+          actorId: actor.accountId,
+          subjectType: 'EventStockContribution',
+          subjectId: contribution.id,
+          correlationId,
+          safeAfter: { participationId: invitation.id, inventoryId, contributedQuantity },
+        },
       });
     }
 
@@ -125,13 +131,15 @@ export class EventParticipationService {
     const invitation = await this.findPendingInvitation(actor, participationId);
     if (!(await this.repository.declineIfPending(invitation.id))) throw new ConflictException('This invitation was already answered');
 
-    await this.activityLogService.record({
-      action: 'EVENT_INVITATION_DECLINED',
-      actorId: actor.accountId,
-      subjectType: 'EventParticipation',
-      subjectId: invitation.id,
-      safeBefore: { status: 'PENDING' },
-      safeAfter: { status: 'DECLINED', role: invitation.role },
+    await this.domainEvents.emit({
+      log: {
+        action: 'EVENT_INVITATION_DECLINED',
+        actorId: actor.accountId,
+        subjectType: 'EventParticipation',
+        subjectId: invitation.id,
+        safeBefore: { status: 'PENDING' },
+        safeAfter: { status: 'DECLINED', role: invitation.role },
+      },
     });
 
     return toParticipationResponse(await this.repository.findParticipation(invitation.id), this.storage.media);

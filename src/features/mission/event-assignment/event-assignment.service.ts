@@ -10,7 +10,7 @@ import {
   RequestItemStatus,
   StockContributionStatus,
 } from '../../../generated/prisma/enums.js';
-import { ActivityLogService } from '../../activity-log/activity-log.service.js';
+import { DomainEventService } from '../../domain-event/domain-event.service.js';
 import type { ActiveMembership } from '../../organization/membership/membership.types.js';
 import { StorageService } from '../../storage/storage.service.js';
 import type { EventAssignmentResponseDto, ListEventAssignmentsQueryDto, ListEventAssignmentsResponseDto } from './dto/event-assignment-response.dto.js';
@@ -22,7 +22,7 @@ import { EventAssignmentRepository, type EventAssignmentView } from './event-ass
 export class EventAssignmentService {
   constructor(
     private readonly repository: EventAssignmentRepository,
-    private readonly activityLogService: ActivityLogService,
+    private readonly domainEvents: DomainEventService,
     private readonly storageService: StorageService,
   ) {}
 
@@ -61,12 +61,14 @@ export class EventAssignmentService {
       quantity: dto.quantity,
     });
 
-    await this.activityLogService.record({
-      action: 'ASSIGNMENT_PROPOSED',
-      actorId: actor.accountId,
-      subjectType: 'EventAssignment',
-      subjectId: assignment.id,
-      safeAfter: { stockContributionId: contribution.id, itemId: item.id, quantity: dto.quantity, status: 'PROPOSED' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'ASSIGNMENT_PROPOSED',
+        actorId: actor.accountId,
+        subjectType: 'EventAssignment',
+        subjectId: assignment.id,
+        safeAfter: { stockContributionId: contribution.id, itemId: item.id, quantity: dto.quantity, status: 'PROPOSED' },
+      },
     });
 
     return toEventAssignmentResponse(assignment, this.storageService.media);
@@ -80,13 +82,15 @@ export class EventAssignmentService {
     if (!assignment || assignment.item.request.eventId !== eventId) throw new NotFoundException('Assignment not found');
     if (!(await this.repository.withdrawIfProposed(assignmentId))) throw new ConflictException('This proposal was already decided or withdrawn');
 
-    await this.activityLogService.record({
-      action: 'ASSIGNMENT_WITHDRAWN',
-      actorId: actor.accountId,
-      subjectType: 'EventAssignment',
-      subjectId: assignmentId,
-      safeBefore: { status: 'PROPOSED' },
-      safeAfter: { status: 'CANCELLED' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'ASSIGNMENT_WITHDRAWN',
+        actorId: actor.accountId,
+        subjectType: 'EventAssignment',
+        subjectId: assignmentId,
+        safeBefore: { status: 'PROPOSED' },
+        safeAfter: { status: 'CANCELLED' },
+      },
     });
 
     return this.view(assignmentId);
@@ -142,14 +146,16 @@ export class EventAssignmentService {
     // Throwing rolls back whatever accept already wrote.
     if (!created) throw new ConflictException('This proposal was already decided, or not enough stock is left');
 
-    await this.activityLogService.record({
-      action: 'ASSIGNMENT_ACCEPTED',
-      actorId: actor.accountId,
-      subjectType: 'EventAssignment',
-      subjectId: assignmentId,
-      correlationId: randomUUID(),
-      safeBefore: { status: 'PROPOSED' },
-      safeAfter: { status: 'OWNER_ACCEPTED', commitmentId: created.commitmentId, missionId: created.missionId, quantity: assignment.quantity.toString() },
+    await this.domainEvents.emit({
+      log: {
+        action: 'ASSIGNMENT_ACCEPTED',
+        actorId: actor.accountId,
+        subjectType: 'EventAssignment',
+        subjectId: assignmentId,
+        correlationId: randomUUID(),
+        safeBefore: { status: 'PROPOSED' },
+        safeAfter: { status: 'OWNER_ACCEPTED', commitmentId: created.commitmentId, missionId: created.missionId, quantity: assignment.quantity.toString() },
+      },
     });
 
     return this.view(assignmentId);
@@ -161,13 +167,15 @@ export class EventAssignmentService {
     await this.findOwnProposal(actor, assignmentId);
     if (!(await this.repository.rejectIfProposed(assignmentId, actor.accountId))) throw new ConflictException('This proposal was already decided or withdrawn');
 
-    await this.activityLogService.record({
-      action: 'ASSIGNMENT_REJECTED',
-      actorId: actor.accountId,
-      subjectType: 'EventAssignment',
-      subjectId: assignmentId,
-      safeBefore: { status: 'PROPOSED' },
-      safeAfter: { status: 'OWNER_REJECTED' },
+    await this.domainEvents.emit({
+      log: {
+        action: 'ASSIGNMENT_REJECTED',
+        actorId: actor.accountId,
+        subjectType: 'EventAssignment',
+        subjectId: assignmentId,
+        safeBefore: { status: 'PROPOSED' },
+        safeAfter: { status: 'OWNER_REJECTED' },
+      },
     });
 
     return this.view(assignmentId);
