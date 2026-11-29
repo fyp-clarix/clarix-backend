@@ -407,17 +407,20 @@ async function seed(tx: Tx, prepared: { person: Person; passwordHash: string; wa
       { activityId: missionCompleted.id, type: 'AGENT_JOB', safePayload: { job: 'recompute-urgency' }, createdAt: daysAgo(4) },
     ],
   });
+  // Notifications as the S8 dispatcher writes them: the text comes from `type` and `params`, and `sourceKey` makes
+  // each fire once. Entries above are history, marked handled so the dispatcher never notifies about them.
+  const fromActivity = (activity: { id: string }) => ({ activityId: activity.id, sourceKey: `activity:${activity.id}` });
+  const leadName = 'Pertubuhan Bantuan Contoh Kelantan (demo)';
   await tx.notification.createMany({
     data: [
-      { recipientId: id.requester, activityId: allocationApproved.id, type: 'REQUEST_STATUS', status: 'SUCCEEDED', createdAt: daysAgo(8), readAt: daysAgo(7) },
-      { recipientId: id.leadVolunteer, activityId: allocationApproved.id, type: 'VOLUNTEER_ASSIGNMENT', status: 'SUCCEEDED', createdAt: daysAgo(8) },
-      { recipientId: id.requester, activityId: missionCompleted.id, type: 'MISSION_PROGRESS', status: 'SUCCEEDED', createdAt: daysAgo(4) },
-      { recipientId: id.partnerAdmin, type: 'EVENT_INVITATION', status: 'SUCCEEDED', createdAt: daysAgo(1) },
-      { recipientId: id.leadCoordinator, type: 'EVENT_LEAD', status: 'SUCCEEDED', createdAt: daysAgo(13), readAt: daysAgo(13) },
-      { recipientId: id.rejected, type: 'ORGANIZATION_REVIEW', status: 'SUCCEEDED', createdAt: daysAgo(18), readAt: daysAgo(17) },
-      { recipientId: id.requester, type: 'ITEM_EDIT', status: 'PENDING', createdAt: daysAgo(1) },
+      { recipientId: id.requester, ...fromActivity(allocationApproved), kind: 'INFO', type: 'ASSIGNMENT_ACCEPTED', subjectType: 'Mission', subjectId: foodLead.missionId, params: { organizationName: leadName, quantity: '40', unit: 'pack', itemDescription: 'Family food packs' }, createdAt: daysAgo(8), readAt: daysAgo(7) },
+      { recipientId: id.leadVolunteer, sourceKey: 'seed:volunteer-offer', kind: 'ACTION', type: 'VOLUNTEER_OFFERED', subjectType: 'Mission', subjectId: foodLead.missionId, params: { organizationName: leadName, quantity: '40', unit: 'pack', itemDescription: 'Family food packs' }, createdAt: daysAgo(8) },
+      { recipientId: id.requester, ...fromActivity(missionCompleted), kind: 'INFO', type: 'MISSION_COMPLETED', subjectType: 'Mission', subjectId: foodLead.missionId, params: { itemDescription: 'Family food packs', photoCount: 1 }, createdAt: daysAgo(4) },
+      { recipientId: id.partnerAdmin, sourceKey: 'seed:lead-invitation', kind: 'ACTION', type: 'EVENT_INVITATION_SENT', subjectType: 'Event', subjectId: waiting.id, params: { eventTitle: 'Simulated flood relief: Kuantan', role: 'LEAD' }, createdAt: daysAgo(1) },
+      { recipientId: id.rejected, sourceKey: 'seed:organization-rejected', kind: 'INFO', type: 'ORGANIZATION_REJECTED', subjectType: 'Organization', subjectId: refused.id, params: { organizationName: 'Persatuan Contoh Ditolak (demo)' }, createdAt: daysAgo(18), readAt: daysAgo(17) },
     ],
   });
+  await tx.$executeRaw`INSERT INTO "ActivityDispatch" ("activityId") SELECT "id" FROM "ActivityLog" ON CONFLICT DO NOTHING`;
 }
 
 await main();

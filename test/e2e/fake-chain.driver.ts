@@ -1,11 +1,11 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, ServiceUnavailableException } from '@nestjs/common';
 import { Wallet, keccak256, toUtf8Bytes } from 'ethers';
 import type { ChainDriver, ReceiptStatus } from '../../src/features/chain/chain.types.js';
 
 type Transfer = { to: string; amount: bigint; status: ReceiptStatus };
 
 // An in-memory chain for the e2e suite, which replaces CHAIN_DRIVER with it (helpers.ts). No network, no
-// keys: tests fund wallets directly and can force a revert or hold receipts back.
+// keys: tests fund wallets directly and can force a revert, hold receipts back or take the network away.
 export class FakeChainDriver implements ChainDriver {
   readonly decimals = 18;
   private readonly tokens = new Map<string, bigint>();
@@ -13,6 +13,7 @@ export class FakeChainDriver implements ChainDriver {
   private sent = 0;
   private failNextSend = false;
   private holdingReceipts = false;
+  private down = false;
 
   async init(): Promise<void> {}
 
@@ -39,11 +40,17 @@ export class FakeChainDriver implements ChainDriver {
     this.holdingReceipts = hold;
   }
 
+  /** Sends fail before anything is broadcast, as when Sepolia is unreachable. */
+  unavailable(down = true): void {
+    this.down = down;
+  }
+
   reset(): void {
     this.tokens.clear();
     this.transfers.clear();
     this.failNextSend = false;
     this.holdingReceipts = false;
+    this.down = false;
   }
 
   async balances(address: string): Promise<{ token: bigint; eth: bigint }> {
@@ -51,6 +58,7 @@ export class FakeChainDriver implements ChainDriver {
   }
 
   async sendToken(fromPrivateKey: string, to: string, amount: bigint): Promise<string> {
+    if (this.down) throw new ServiceUnavailableException('The Sepolia network is unreachable; try again');
     const from = new Wallet(fromPrivateKey).address;
     if (this.balanceOf(from) < amount) throw new ConflictException('Not enough TRNSK in this wallet');
 

@@ -1103,10 +1103,6 @@
                             "type": "string",
                             "pattern": "^0x[0-9a-f]{64}$"
                           },
-                          "depositReady": {
-                            "type": "boolean",
-                            "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
-                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -1124,7 +1120,6 @@
                           "tokenAmount",
                           "depositTxHash",
                           "deliveryTxHash",
-                          "depositReady",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -1415,10 +1410,6 @@
                             "type": "string",
                             "pattern": "^0x[0-9a-f]{64}$"
                           },
-                          "depositReady": {
-                            "type": "boolean",
-                            "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
-                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -1436,7 +1427,6 @@
                           "tokenAmount",
                           "depositTxHash",
                           "deliveryTxHash",
-                          "depositReady",
                           "createdAt"
                         ],
                         "additionalProperties": false
@@ -15075,10 +15065,6 @@
                           "type": "string",
                           "pattern": "^0x[0-9a-f]{64}$"
                         },
-                        "depositReady": {
-                          "type": "boolean",
-                          "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
-                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time",
@@ -15096,7 +15082,6 @@
                         "tokenAmount",
                         "depositTxHash",
                         "deliveryTxHash",
-                        "depositReady",
                         "createdAt"
                       ],
                       "additionalProperties": false
@@ -15236,10 +15221,6 @@
                           "type": "string",
                           "pattern": "^0x[0-9a-f]{64}$"
                         },
-                        "depositReady": {
-                          "type": "boolean",
-                          "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
-                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time",
@@ -15257,7 +15238,6 @@
                         "tokenAmount",
                         "depositTxHash",
                         "deliveryTxHash",
-                        "depositReady",
                         "createdAt"
                       ],
                       "additionalProperties": false
@@ -15408,10 +15388,6 @@
                           "type": "string",
                           "pattern": "^0x[0-9a-f]{64}$"
                         },
-                        "depositReady": {
-                          "type": "boolean",
-                          "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
-                        },
                         "createdAt": {
                           "type": "string",
                           "format": "date-time",
@@ -15429,7 +15405,6 @@
                         "tokenAmount",
                         "depositTxHash",
                         "deliveryTxHash",
-                        "depositReady",
                         "createdAt"
                       ],
                       "additionalProperties": false
@@ -15473,136 +15448,6 @@
         },
         "tags": [
           "OrganizationWalletRamp"
-        ]
-      }
-    },
-    "/api/v1/provider-orders/{orderId}/deposit": {
-      "post": {
-        "operationId": "ProviderOrderController_sendDeposit_v1",
-        "parameters": [
-          {
-            "name": "orderId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            }
-          }
-        ],
-        "responses": {
-          "201": {
-            "description": "The order with depositTxHash set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object",
-                  "properties": {
-                    "id": {
-                      "type": "string",
-                      "format": "uuid",
-                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                    },
-                    "purpose": {
-                      "type": "string",
-                      "enum": [
-                        "ON_RAMP",
-                        "OFF_RAMP"
-                      ]
-                    },
-                    "mode": {
-                      "type": "string",
-                      "enum": [
-                        "SANDBOX",
-                        "SIMULATED_FALLBACK"
-                      ]
-                    },
-                    "status": {
-                      "type": "string",
-                      "enum": [
-                        "PENDING",
-                        "CONFIRMED",
-                        "FAILED",
-                        "CANCELLED"
-                      ]
-                    },
-                    "providerStatus": {
-                      "nullable": true,
-                      "type": "string"
-                    },
-                    "fiatAmount": {
-                      "nullable": true,
-                      "example": "700.00",
-                      "type": "string"
-                    },
-                    "fiatCurrency": {
-                      "type": "string",
-                      "minLength": 3,
-                      "maxLength": 3
-                    },
-                    "tokenAmount": {
-                      "nullable": true,
-                      "type": "string",
-                      "example": "150.5"
-                    },
-                    "depositTxHash": {
-                      "nullable": true,
-                      "type": "string",
-                      "pattern": "^0x[0-9a-f]{64}$"
-                    },
-                    "deliveryTxHash": {
-                      "nullable": true,
-                      "type": "string",
-                      "pattern": "^0x[0-9a-f]{64}$"
-                    },
-                    "depositReady": {
-                      "type": "boolean",
-                      "description": "An off-ramp whose TRNSK can be sent to Transak now: Transak has given its deposit address and nothing was sent yet"
-                    },
-                    "createdAt": {
-                      "type": "string",
-                      "format": "date-time",
-                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-                    }
-                  },
-                  "required": [
-                    "id",
-                    "purpose",
-                    "mode",
-                    "status",
-                    "providerStatus",
-                    "fiatAmount",
-                    "fiatCurrency",
-                    "tokenAmount",
-                    "depositTxHash",
-                    "deliveryTxHash",
-                    "depositReady",
-                    "createdAt"
-                  ],
-                  "additionalProperties": false
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "No valid session"
-          },
-          "403": {
-            "description": "A bad Origin/CSRF token"
-          },
-          "404": {
-            "description": "Order not found, or not one the caller may act on"
-          },
-          "409": {
-            "description": "Not an off-ramp, no deposit address yet, no longer pending, already sent, or not enough TRNSK"
-          },
-          "503": {
-            "description": "The Sepolia network is unreachable, or the gas wallet is empty"
-          }
-        },
-        "tags": [
-          "ProviderOrder"
         ]
       }
     },

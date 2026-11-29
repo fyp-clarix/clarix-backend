@@ -3,6 +3,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { ChainService } from '../src/features/chain/chain.service.js';
 import { CHAIN_DRIVER } from '../src/features/chain/chain.types.js';
+import { ProviderOrderService } from '../src/features/payment/provider-order/provider-order.service.js';
 import { TRANSAK_CLIENT } from '../src/features/payment/transak/transak.types.js';
 import { WalletService } from '../src/features/wallet/wallet.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
@@ -21,6 +22,7 @@ describe('Money trail (e2e)', () => {
   let transak: FakeTransakClient;
   let chainService: ChainService;
   let wallets: WalletService;
+  let providerOrders: ProviderOrderService;
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -29,6 +31,7 @@ describe('Money trail (e2e)', () => {
     transak = app.get<FakeTransakClient>(TRANSAK_CLIENT);
     chainService = app.get(ChainService);
     wallets = app.get(WalletService);
+    providerOrders = app.get(ProviderOrderService);
   });
 
   beforeEach(async () => {
@@ -51,12 +54,12 @@ describe('Money trail (e2e)', () => {
     request(app.getHttpServer()).post(`${API}${path}`).set('Cookie', who.cookie).set('Origin', ORIGIN).set('X-CSRF-Token', who.csrfToken).send(body);
   const trail = (query = '') => request(app.getHttpServer()).get(`${API}/public/money-trail${query}`).expect(200);
 
-  // Starts an off-ramp and sends its deposit, as after the user entered bank details in Transak.
+  // Starts an off-ramp; its deposit goes out once Transak reports the address, as after the user entered bank details.
   async function cashOut(who: Person, tokenAmount: string, ref: string) {
     const { body } = await post('/wallets/me/off-ramp', who, { tokenAmount }).expect(201);
-    const remote = transak.setOrder({ id: ref, partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: `0x${ref.slice(-1).repeat(40)}`, fiatAmount: '200.5' });
+    const remote = transak.setOrder({ id: ref, partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: `0x${ref.slice(-1).repeat(40)}`, cryptoAmount: tokenAmount, fiatAmount: '200.5' });
     await request(app.getHttpServer()).post(`${API}/webhooks/transak`).send(transak.webhook('ORDER_CREATED', remote)).expect(200);
-    await post(`/provider-orders/${body.order.id}/deposit`, who).expect(201);
+    await providerOrders.depositsSent();
     return body.order.id as string;
   }
 

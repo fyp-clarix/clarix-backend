@@ -1,5 +1,5 @@
 import { Transactional } from '@nestjs-cls/transactional';
-import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { isAddress } from 'ethers';
 import { z } from 'zod';
@@ -9,7 +9,6 @@ import { ProviderMode, ProviderOrderPurpose, ProviderOrderStatus } from '../../.
 import { ActivityLogService } from '../../activity-log/activity-log.service.js';
 import type { AuthenticatedSession } from '../../auth/session/session.types.js';
 import { ChainService } from '../../chain/chain.service.js';
-import type { ProviderOrderDto } from '../../wallet/dto/wallet-response.dto.js';
 import { toProviderOrder } from '../../wallet/wallet.mappers.js';
 import { WalletService } from '../../wallet/wallet.service.js';
 import { TRANSAK_CLIENT, type TransakClient, type TransakOrder, type WidgetUrlRequest } from '../transak/transak.types.js';
@@ -29,8 +28,10 @@ type SettledStatus = Exclude<ProviderOrderStatus, 'PENDING'>;
 export type OffRampWalletOwner = { accountId: string } | { organizationId: string };
 
 @Injectable()
-export class ProviderOrderService {
+export class ProviderOrderService implements OnModuleDestroy {
   private readonly logger = new Logger(ProviderOrderService.name);
+  // Deposits started after a webhook was answered; awaited on shutdown so none is cut off mid-send.
+  private readonly deposits = new Set<Promise<void>>();
 
   constructor(
     private readonly repository: ProviderOrderRepository,
@@ -52,8 +53,9 @@ export class ProviderOrderService {
 
   /**
    * Sell TRNSK from the caller's personal wallet or an organization's wallet; the route has checked the
-   * caller may (@Roles('MEMBER'), or @OrgRoles('ORG_ADMIN', 'LEAD_COORDINATOR')). The TRNSK is sent later,
-   * by sendDeposit, once Transak gives its deposit address.
+   * caller may (@Roles('MEMBER'), or @OrgRoles('ORG_ADMIN', 'LEAD_COORDINATOR')). Confirming the withdrawal is
+   * the caller's authorisation of the transfer (2026-11-30): the TRNSK is sent by sendDeposit, without another
+   * request, once Transak gives its deposit address and asks for exactly this amount.
    */
   async startOffRamp(auth: AuthenticatedSession, owner: OffRampWalletOwner, dto: StartOffRampDto, userIp: string): Promise<RampSessionResponseDto> {
     const wallet = 'organizationId' in owner
@@ -71,49 +73,28 @@ export class ProviderOrderService {
   }
 
   /**
-   * Sends an off-ramp's TRNSK to Transak's deposit address, exactly once: the claim is committed before
-   * signing, so a retry, a double click or a crash after broadcasting never sends it again.
-   */
-  async sendDeposit(auth: AuthenticatedSession, orderId: string): Promise<ProviderOrderDto> {
-    const order = await this.repository.findById(z.uuid().parse(orderId));
-    if (!order || !(await this.mayActOn(auth, order))) throw new NotFoundException('Order not found');
-    if (order.purpose !== ProviderOrderPurpose.OFF_RAMP) throw new ConflictException('Only an off-ramp order takes a deposit');
-    if (!order.depositAddress || !order.tokenAmount) throw new ConflictException('Transak has not given a deposit address yet');
-
-    if (!(await this.claimDeposit(order.id))) throw new ConflictException('This order is no longer pending, or its deposit was already sent');
-
-    let txHash: string;
-    try {
-      txHash = await this.walletService.sendFrom(order.wallet.id, order.depositAddress, order.tokenAmount.toFixed());
-    } catch (error) {
-      // Nearly every failure comes before the broadcast (balance, gas, estimate), so the claim is given back.
-      // A network failure during the broadcast itself could hide a sent transfer; Transak's status shows it.
-      await this.repository.releaseDeposit(order.id);
-      throw error;
-    }
-
-    await this.recordDeposit(auth.accountId, order, txHash);
-    return toProviderOrder((await this.repository.findById(order.id))!);
-  }
-
-  /**
    * A Transak webhook. Its body only says which order to look at: the order is re-read with getOrder before
-   * anything changes. An order we don't know is ignored (Transak is still answered 200).
+   * anything changes. An order we don't know is ignored (Transak is still answered 200). A deposit it makes
+   * ready is sent after Transak is answered, since signing can wait a block or more for a gas top-up.
    */
   async handleWebhook(dto: TransakWebhookDto): Promise<void> {
     const { order: reported } = await this.transak.verifyWebhook(dto.data);
     const ourId = z.uuid().safeParse(reported.partnerOrderId);
     if (!ourId.success) return;
-    await this.refresh(ourId.data, reported.id);
+    const remote = await this.refresh(ourId.data, reported.id);
+    if (remote) this.depositInBackground(ourId.data, remote);
   }
 
-  /** Brings one order up to date with Transak's view of it. Used by the webhook and the sweep. */
-  async refresh(orderId: string, transakOrderId: string): Promise<void> {
+  /**
+   * Brings one order up to date with Transak's view of it. Used by the webhook and the sweep. Returns
+   * Transak's order when it is this order's, for the deposit to check against.
+   */
+  async refresh(orderId: string, transakOrderId: string): Promise<TransakOrder | null> {
     const remote = await this.transak.getOrder(transakOrderId);
     const order = await this.repository.findById(orderId);
     // Transak's order must be the one we handed this id to, for the same direction.
-    if (!order || remote.partnerOrderId !== order.id) return;
-    if (remote.isBuyOrSell !== (order.purpose === ProviderOrderPurpose.ON_RAMP ? 'BUY' : 'SELL')) return;
+    if (!order || remote.partnerOrderId !== order.id) return null;
+    if (remote.isBuyOrSell !== (order.purpose === ProviderOrderPurpose.ON_RAMP ? 'BUY' : 'SELL')) return null;
 
     let status = toProviderOrderStatus(remote.status);
     let received: string | undefined;
@@ -126,16 +107,64 @@ export class ProviderOrderService {
     // Kept only with a verified delivery, so the hash always names the transfer that confirmed the order.
     const delivery = received !== undefined && status === ProviderOrderStatus.CONFIRMED ? { tokenAmount: received, txHash: remote.transactionHash! } : undefined;
     await this.applyReport(order, remote, status, delivery);
+    return remote;
   }
 
   /**
-   * The periodic check, since Transak sends each webhook once: every linked PENDING order is refreshed, and an
-   * on-ramp never linked within the hour is cancelled.
+   * Sends an off-ramp's TRNSK to Transak's deposit address, exactly once: the claim is committed before
+   * signing, so a webhook and the sweep arriving together, or a crash after broadcasting, never send it twice.
+   * Only the amount the user confirmed goes, and only to the address taken from Transak's own order.
+   */
+  private async sendDeposit(orderId: string, remote: TransakOrder): Promise<void> {
+    const order = await this.repository.findById(orderId);
+    if (!order || order.purpose !== ProviderOrderPurpose.OFF_RAMP || order.status !== ProviderOrderStatus.PENDING) return;
+    if (!order.depositAddress || !order.tokenAmount || order.depositStartedAt || remote.cryptoAmount === null) return;
+
+    const amount = order.tokenAmount.toFixed();
+    if (!this.sameAmount(remote.cryptoAmount, amount)) {
+      this.logger.warn(`Off-ramp ${order.id}: Transak asks for ${remote.cryptoAmount} TRNSK, not the ${amount} confirmed; refused`);
+      await this.settle(order.accountId, order.id, ProviderOrderStatus.FAILED, remote.status);
+      return;
+    }
+
+    if (!(await this.claimDeposit(order.id))) return;
+
+    let txHash: string;
+    try {
+      txHash = await this.walletService.sendFrom(order.wallet.id, order.depositAddress, amount);
+    } catch (error) {
+      // Nearly every failure comes before the broadcast (balance, gas, estimate), so the claim is given back.
+      // A network failure during the broadcast itself could hide a sent transfer; Transak's status shows it.
+      await this.repository.releaseDeposit(order.id);
+      // Not enough TRNSK, or the token refused it: retrying won't help. Anything else is retried by the sweep.
+      if (!(error instanceof ConflictException)) throw error;
+      this.logger.warn(`Off-ramp ${order.id}: deposit refused (${error.message}); order failed`);
+      await this.settle(order.accountId, order.id, ProviderOrderStatus.FAILED, remote.status);
+      return;
+    }
+
+    // The account that confirmed the withdrawal authorised this transfer.
+    await this.recordDeposit(order.accountId, order, txHash);
+  }
+
+  /** Waits for deposits started after webhooks: before shutdown, and in tests. */
+  async depositsSent(): Promise<void> {
+    await Promise.all(this.deposits);
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    await this.depositsSent();
+  }
+
+  /**
+   * The periodic check, since Transak sends each webhook once: every linked PENDING order is refreshed (and a
+   * ready deposit sent, or retried), and an on-ramp never linked within the hour is cancelled.
    */
   async sweep(now = new Date()): Promise<void> {
     for (const { id, externalOrderRef } of await this.repository.findPendingLinked()) {
       try {
-        await this.refresh(id, externalOrderRef!);
+        const remote = await this.refresh(id, externalOrderRef!);
+        if (remote) await this.sendDeposit(id, remote);
       } catch (error) {
         this.logger.warn(`Provider order ${id} could not be refreshed: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -266,10 +295,20 @@ export class ProviderOrderService {
 
   // ── Deposit ──
 
-  /** The order's own account, or for an organization wallet any of its active ORG_ADMINs or LEAD_COORDINATORs. */
-  private async mayActOn(auth: AuthenticatedSession, order: ProviderOrderDetail): Promise<boolean> {
-    if (order.wallet.organizationId) return this.repository.canManageOrganizationWallet(auth.accountId, order.wallet.organizationId);
-    return order.wallet.accountId === auth.accountId;
+  private depositInBackground(orderId: string, remote: TransakOrder): void {
+    const run = this.sendDeposit(orderId, remote)
+      .catch((error: unknown) => this.logger.warn(`Off-ramp ${orderId}: deposit not sent yet: ${error instanceof Error ? error.message : String(error)}`))
+      .finally(() => this.deposits.delete(run));
+    this.deposits.add(run);
+  }
+
+  // Transak may write 40 as "40.0"; anything not a TRNSK amount at all is not ours.
+  private sameAmount(asked: string, confirmed: string): boolean {
+    try {
+      return this.chainService.toUnits(asked) === this.chainService.toUnits(confirmed);
+    } catch {
+      return false;
+    }
   }
 
   @Transactional()

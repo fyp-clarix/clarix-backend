@@ -191,14 +191,10 @@ enum AuditEventType {
   MISSION_COMPLETED
 }
 
-enum NotificationType {
-  REQUEST_STATUS
-  ITEM_EDIT
-  MISSION_PROGRESS
-  EVENT_INVITATION
-  EVENT_LEAD
-  ORGANIZATION_REVIEW
-  VOLUNTEER_ASSIGNMENT
+/// S8. ACTION asks the recipient to do something (answer an invitation or proposal, allocate, restock).
+enum NotificationKind {
+  INFO
+  ACTION
 }
 
 enum DeliveryStatus {
@@ -796,6 +792,7 @@ model ActivityLog {
   auditSubmissions AuditSubmission[]
   notifications    Notification[]
   anchorLeaf       AnchorLeaf?
+  dispatch         ActivityDispatch?
 
   @@index([subjectType, subjectId, occurredAt])
   @@index([actorId, occurredAt])
@@ -874,19 +871,34 @@ model AnchorLeaf {
   @@unique([batchId, leafIndex])
 }
 
-/// In-app notification. `status` is delivery state; `readAt` is set when opened.
+/// S8. One notification fired for one recipient. `type` names what happened and the text is built from it
+/// and `params` (safe display values only). `sourceKey` ("activity:<id>", or a key of its own for an event the
+/// log doesn't record) makes it fire once. `readAt` is set when read. Unread index: partial, in the migration.
 model Notification {
   id          String           @id @default(uuid(7)) @db.Uuid
   activityId  String?          @db.Uuid
   recipientId String           @db.Uuid
-  type        NotificationType
-  status      DeliveryStatus   @default(PENDING)
+  kind        NotificationKind
+  type        String           @db.VarChar(60)
+  subjectType String           @db.VarChar(50)
+  subjectId   String           @db.Uuid
+  params      Json             @default("{}")
+  sourceKey   String           @db.VarChar(200)
   createdAt   DateTime         @default(now()) @db.Timestamptz(3)
   readAt      DateTime?        @db.Timestamptz(3)
 
   activity  ActivityLog? @relation(fields: [activityId], references: [id], onDelete: Restrict)
   recipient Account      @relation(fields: [recipientId], references: [id], onDelete: Restrict)
 
-  @@index([recipientId, readAt])
+  @@unique([recipientId, type, sourceKey])
+  @@index([recipientId, createdAt(sort: Desc)])
   @@index([activityId])
+}
+
+/// S8. An activity-log entry the dispatcher has turned into notifications and live updates, once.
+model ActivityDispatch {
+  activityId   String   @id @db.Uuid
+  dispatchedAt DateTime @default(now()) @db.Timestamptz(3)
+
+  activity ActivityLog @relation(fields: [activityId], references: [id], onDelete: Restrict)
 }

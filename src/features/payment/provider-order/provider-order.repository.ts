@@ -3,8 +3,6 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.js';
 import {
-  MembershipRole,
-  MembershipStatus,
   ProviderMode,
   ProviderOrderPurpose,
   ProviderOrderStatus,
@@ -15,10 +13,7 @@ import { PrismaService } from '../../../prisma/prisma.service.js';
 export const TRANSAK_PROVIDER = 'TRANSAK';
 const THROUGH_TRANSAK = { provider: TRANSAK_PROVIDER, mode: ProviderMode.SANDBOX } as const;
 
-// Who may move an organization wallet's tokens (2026-11-26).
-const ORG_WALLET_ROLES: MembershipRole[] = [MembershipRole.ORG_ADMIN, MembershipRole.LEAD_COORDINATOR];
-
-// Everything the order's lifecycle needs: its wallet (to check who may act and where tokens go) and the
+// Everything the order's lifecycle needs: its wallet (where tokens come from) and the
 // provider's side. Responses use the wallet feature's providerOrderView, which omits the wallet.
 export const providerOrderDetail = {
   id: true,
@@ -57,7 +52,7 @@ export type ProviderReport = {
 export class ProviderOrderRepository {
   constructor(private readonly txHost: TransactionHost<TransactionalAdapterPrisma<PrismaService>>) {}
 
-  // ── Wallets and permissions ──
+  // ── Wallets ──
 
   findPersonalWallet(accountId: string): Promise<OrderWallet | null> {
     return this.txHost.tx.wallet.findUnique({ where: { accountId }, select: { id: true, address: true } });
@@ -65,14 +60,6 @@ export class ProviderOrderRepository {
 
   findOrganizationWallet(organizationId: string): Promise<OrderWallet | null> {
     return this.txHost.tx.wallet.findUnique({ where: { organizationId }, select: { id: true, address: true } });
-  }
-
-  /** Whether the account is an active ORG_ADMIN or LEAD_COORDINATOR of the organization. */
-  async canManageOrganizationWallet(accountId: string, organizationId: string): Promise<boolean> {
-    const count = await this.txHost.tx.organizationMembership.count({
-      where: { accountId, organizationId, status: MembershipStatus.ACTIVE, role: { in: ORG_WALLET_ROLES } },
-    });
-    return count > 0;
   }
 
   // ── Creating ──
@@ -101,7 +88,7 @@ export class ProviderOrderRepository {
     return this.txHost.tx.providerOrder.findUnique({ where: { externalOrderRef }, select: providerOrderDetail });
   }
 
-  /** Serialises work on one order (webhook, status check and deposit may arrive together). */
+  /** Serialises work on one order (a webhook and the status check may arrive together). */
   async lock(id: string): Promise<void> {
     await this.txHost.tx.$queryRaw`SELECT "id" FROM "ProviderOrder" WHERE "id" = ${id}::uuid FOR UPDATE`;
   }
