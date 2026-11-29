@@ -795,6 +795,7 @@ model ActivityLog {
   outboxEvents     OutboxEvent[]
   auditSubmissions AuditSubmission[]
   notifications    Notification[]
+  anchorLeaf       AnchorLeaf?
 
   @@index([subjectType, subjectId, occurredAt])
   @@index([actorId, occurredAt])
@@ -833,6 +834,44 @@ model AuditSubmission {
 
   @@unique([activityId, eventType])
   @@index([status])
+}
+
+/// A batch of activity-log entries anchored on Sepolia as one Merkle root (ClarixAnchor v2, S7). Numbers are
+/// consecutive per contract; PENDING covers built, sent and awaiting its receipt.
+model AnchorBatch {
+  id              String         @id @default(uuid(7)) @db.Uuid
+  contractAddress String         @db.VarChar(42)
+  number          Int
+  root            String         @db.Char(66)
+  leafCount       Int
+  status          DeliveryStatus @default(PENDING)
+  chainTxHash     String?        @unique @db.Char(66)
+  attempts        Int            @default(0)
+  lastError       String?        @db.VarChar(500)
+  nextAttemptAt   DateTime       @default(now()) @db.Timestamptz(3)
+  createdAt       DateTime       @default(now()) @db.Timestamptz(3)
+  anchoredAt      DateTime?      @db.Timestamptz(3)
+
+  leaves AnchorLeaf[]
+
+  @@unique([contractAddress, number])
+  @@index([status])
+}
+
+/// Which batch holds an activity-log entry, and the values that rebuild its leaf. The salt is published only
+/// for public entries.
+model AnchorLeaf {
+  activityId    String @id @db.Uuid
+  batchId       String @db.Uuid
+  leafIndex     Int
+  salt          String @db.Char(66)
+  privateDigest String @db.Char(66)
+  leafHash      String @db.Char(66)
+
+  activity ActivityLog @relation(fields: [activityId], references: [id], onDelete: Restrict)
+  batch    AnchorBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+
+  @@unique([batchId, leafIndex])
 }
 
 /// In-app notification. `status` is delivery state; `readAt` is set when opened.

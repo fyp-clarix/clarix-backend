@@ -88,20 +88,20 @@ export const envSchema = z.object({
   // MYR first; switch to another staging currency, labelled as such, if staging refuses MYR.
   TRANSAK_FIAT_CURRENCY: z.string().regex(/^[A-Z]{3}$/).default('MYR'),
 
-  // Audit records (S7). "sepolia" submits to the ClarixAudit contract over SEPOLIA_RPC_URL; "test" is for the
-  // e2e suite only, which supplies an in-memory audit chain. Separate from CHAIN_DRIVER: token transfers and
-  // audit records are different contracts and keys.
+  // Activity-log anchoring (S7). "sepolia" anchors batches on the ClarixAnchor contract over SEPOLIA_RPC_URL;
+  // "test" is for the e2e suite only, which supplies an in-memory chain. Separate from CHAIN_DRIVER: token
+  // transfers and anchors are different contracts and keys.
   AUDIT_CHAIN_DRIVER: z.enum(['sepolia', 'test']).default('sepolia'),
   // The contract's only recorder. Sepolia ETH for gas only; never the gas wallet's key, never holds TRNSK.
   AUDIT_SIGNER_PRIVATE_KEY: privateKeySchema('AUDIT_SIGNER_PRIVATE_KEY').optional(),
-  // ClarixAudit v1 on Sepolia (clarix-contracts/deployments/11155111.json). A new version is a new address.
+  // ClarixAnchor v2 on Sepolia (clarix-contracts/deployments/11155111-v2.json). A new version is a new address,
+  // and its batches count from 0 again.
   AUDIT_CONTRACT_ADDRESS: z
     .string()
     .regex(/^0x[0-9a-fA-F]{40}$/)
-    .default('0x7a4e879Bb946d7f8301F6E82e8366151FF4e48b0'),
-  // How often the worker submits and confirms pending audit records, and how many tries before FAILED.
-  AUDIT_SUBMIT_INTERVAL_MS: z.coerce.number().int().min(5000).default(30_000),
-  AUDIT_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(50).default(10),
+    .default('0xCB042b9Ef8C4A9b3DdF49EC6F825462FDD8f6bd0'),
+  // How often a new batch is anchored (one Sepolia transaction each); a failed one is retried sooner, with backoff.
+  AUDIT_ANCHOR_INTERVAL_MS: z.coerce.number().int().min(60_000).default(600_000),
 }).superRefine((env, ctx) => {
   const requireAll = (keys: readonly (keyof typeof env)[], when: string) => {
     for (const key of keys) {

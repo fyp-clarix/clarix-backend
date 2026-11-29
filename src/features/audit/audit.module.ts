@@ -1,16 +1,21 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/index.js';
+import { AnchorRepository } from './anchor/anchor.repository.js';
+import { AnchorService } from './anchor/anchor.service.js';
+import { AnchorWorker } from './anchor/anchor.worker.js';
 import { AUDIT_CHAIN_DRIVER, type AuditChainDriver } from './audit-chain.types.js';
+import { PublicAuditController } from './controllers/public-audit.controller.js';
 import { SepoliaAuditChainDriver } from './drivers/sepolia-audit-chain.driver.js';
 
-// Audit records on the ClarixAudit contract (S7). The e2e suite overrides AUDIT_CHAIN_DRIVER with its fake.
+// The activity log anchored on the ClarixAnchor contract (S7). The e2e suite overrides AUDIT_CHAIN_DRIVER with its fake.
 @Module({
+  controllers: [PublicAuditController],
   providers: [
     {
       provide: AUDIT_CHAIN_DRIVER,
       inject: [ConfigService],
-      // Connects at start-up, so a wrong key, address or chain stops the app here, not on the first record.
+      // Connects at start-up, so a wrong key, address or chain stops the app here, not on the first anchor.
       useFactory: async (config: ConfigService<Env, true>): Promise<AuditChainDriver> => {
         switch (config.get('AUDIT_CHAIN_DRIVER', { infer: true })) {
           case 'sepolia': {
@@ -27,7 +32,10 @@ import { SepoliaAuditChainDriver } from './drivers/sepolia-audit-chain.driver.js
         }
       },
     },
+    AnchorRepository,
+    AnchorService,
+    AnchorWorker,
   ],
-  exports: [AUDIT_CHAIN_DRIVER],
+  exports: [AUDIT_CHAIN_DRIVER, AnchorService],
 })
 export class AuditModule {}
