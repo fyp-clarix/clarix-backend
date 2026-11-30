@@ -23,6 +23,7 @@ import { PaymentModule } from './features/payment/payment.module.js';
 import { AuditModule } from './features/audit/audit.module.js';
 import { SystemHealthModule } from './features/system-health/system-health.module.js';
 import { LiveStreamModule } from './features/live/stream/live-stream.module.js';
+import { ReportModule } from './features/report/report.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
@@ -69,6 +70,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AuditModule,
     SystemHealthModule,
     LiveStreamModule,
+    ReportModule,
   ],
   controllers: [AppController],
   providers: [AppService],
