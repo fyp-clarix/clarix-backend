@@ -120,7 +120,8 @@ export class TransakApiClient implements TransakClient {
 
     // Exact match is Transak's filter; checked again so another order can never be taken for ours.
     const found = response === NOT_FOUND ? null : (ordersResponseSchema.parse(response).data.find((order) => order.partnerOrderId === partnerOrderId) ?? null);
-    this.logger.log(`Order ${partnerOrderId} (${product}) on Transak: ${found ? `${found.id}, ${found.isBuyOrSell}, ${found.status}` : 'not submitted yet'}`);
+    // An order still not submitted (often a closed widget) is checked every sweep, so only a found one is logged.
+    if (found) this.logger.log(`Order ${partnerOrderId} (${product}) on Transak: ${found.id}, ${found.isBuyOrSell}, ${found.status}`);
     return found;
   }
 
@@ -164,8 +165,10 @@ export class TransakApiClient implements TransakClient {
       throw new ServiceUnavailableException('Transak is unreachable; try again');
     }
     if (notFound && (response.status === 404 || response.status === 400)) {
-      const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
-      if (typeof body?.message === 'string' && /not found/i.test(body.message)) return notFound;
+      // The message arrives nested: { error: { statusCode: 400, message: "Invalid partnerOrderId or order not found" } }.
+      const body = (await response.json().catch(() => null)) as { message?: unknown; error?: { message?: unknown } } | null;
+      const message = body?.error?.message ?? body?.message;
+      if (typeof message === 'string' && /not found/i.test(message)) return notFound;
     }
     if (!response.ok) {
       this.logger.warn(`Transak answered ${response.status} (${new URL(url).pathname})`);
