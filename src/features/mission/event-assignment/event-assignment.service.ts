@@ -22,6 +22,7 @@ import type { EventAssignmentResponseDto, ListEventAssignmentsQueryDto, ListEven
 import type { ProposeEventAssignmentDto } from './dto/propose-event-assignment.dto.js';
 import { toEventAssignmentResponse } from './event-assignment.mappers.js';
 import { EventAssignmentRepository, type EventAssignmentView } from './event-assignment.repository.js';
+import { eventOf } from '../../request/request-event.js';
 
 @Injectable()
 export class EventAssignmentService {
@@ -228,7 +229,7 @@ export class EventAssignmentService {
     const assignment = membership && (await this.repository.findAssignment(assignmentId));
     if (!membership || !assignment) return null;
     const owner = assignment.stockContribution.participation.organization.id;
-    const lead = (await this.repository.findEventLead(assignment.item.request.eventId))?.leadOrganizationId;
+    const lead = (await this.repository.findEventLead(eventOf(assignment.item.request.eventId)))?.leadOrganizationId;
     if (membership.organizationId !== owner && membership.organizationId !== lead) return null;
     return toEventAssignmentResponse(assignment, this.storageService.media);
   }

@@ -11,6 +11,7 @@ import { NotificationService } from '../../notification/notification.service.js'
 import { MembershipService } from '../../organization/membership/membership.service.js';
 import { OrganizationService } from '../../organization/organization.service.js';
 import { ProviderOrderService } from '../../payment/provider-order/provider-order.service.js';
+import { PublicAppealService } from '../../request/public-appeal/public-appeal.service.js';
 import { PublicEventService } from '../../request/public-event/public-event.service.js';
 import { RequestService } from '../../request/request.service.js';
 import { WalletService } from '../../wallet/wallet.service.js';
@@ -30,6 +31,7 @@ export class LiveResolvers {
     private readonly memberships: MembershipService,
     private readonly requests: RequestService,
     private readonly publicEvents: PublicEventService,
+    private readonly publicAppeals: PublicAppealService,
     private readonly events: EventService,
     private readonly participations: EventParticipationService,
     private readonly missions: MissionService,
@@ -53,6 +55,7 @@ export class LiveResolvers {
   private async build(resource: LiveResource, id: string, viewer: Viewer): Promise<unknown> {
     // Signed out: public data only.
     if (resource === 'public-event') return this.publicEvents.getEvent(id);
+    if (resource === 'public-appeal') return this.publicAppeals.getAppeal(id);
     if (resource === 'money-trail') return this.moneyTrail.entry(id);
     if (!viewer) return null;
     const admin = viewer.platformRole === PlatformRole.SYSTEM_ADMIN;

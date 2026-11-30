@@ -29,7 +29,8 @@ export const requestActivityLogActions = {
     action: z.literal('AID_REQUEST_CREATED'),
     subjectType: z.literal('AidRequest'),
     safeAfter: z.strictObject({
-      eventId: z.uuid(),
+      // null for an appeal (2026-12-01).
+      eventId: z.uuid().nullable(),
       requestingOrganizationId: z.uuid().nullable(),
       locationId: z.uuid(),
       status: z.literal('OPEN'),

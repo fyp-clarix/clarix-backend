@@ -38,12 +38,15 @@ export class RequestService {
   ) {}
 
   // A member's own request, or (asOrganization) a request for the caller's organization's shortfall.
-  // Only inside an ACTIVE event; no administrator approval before it is public (2026-11-22 defaults).
+  // Inside an ACTIVE event, or with eventId null an appeal: funds only, outside any event (2026-12-01).
+  // No administrator approval before it is public (2026-11-22 defaults).
   @Transactional()
-  async createRequest(auth: AuthenticatedSession, eventId: string, dto: CreateRequestDto): Promise<RequestResponseDto> {
-    const event = await this.repository.findEventStatus(eventId);
-    if (!event) throw new NotFoundException('Event not found');
-    if (event.status !== EventStatus.ACTIVE) throw new ConflictException('Requests can only be created in an active event');
+  async createRequest(auth: AuthenticatedSession, eventId: string | null, dto: CreateRequestDto): Promise<RequestResponseDto> {
+    if (eventId) {
+      const event = await this.repository.findEventStatus(eventId);
+      if (!event) throw new NotFoundException('Event not found');
+      if (event.status !== EventStatus.ACTIVE) throw new ConflictException('Requests can only be created in an active event');
+    }
 
     let requestingOrganizationId: string | null = null;
     if (dto.asOrganization) {
@@ -51,7 +54,7 @@ export class RequestService {
       if (!membership || !REQUESTER_ROLES.includes(membership.role)) {
         throw new ForbiddenException('Only an org admin, lead coordinator or coordinator can request for an organization');
       }
-      if (!(await this.repository.hasActiveParticipation(eventId, membership.organizationId))) {
+      if (eventId && !(await this.repository.hasActiveParticipation(eventId, membership.organizationId))) {
         throw new ForbiddenException("Your organization isn't taking part in this event");
       }
       requestingOrganizationId = membership.organizationId;
@@ -62,6 +65,7 @@ export class RequestService {
     const items = [];
     for (const [index, item] of dto.items.entries()) {
       const resolved = await this.resolveItem(item.categoryId, item.unit, `Item ${index + 1}: `);
+      if (!eventId) requireFunds(resolved, `Item ${index + 1}: `);
       items.push({
         ...resolved,
         description: item.description,
@@ -84,7 +88,7 @@ export class RequestService {
       },
       notify: await this.toLead(request.id, (context) => ({
         type: 'REQUEST_SUBMITTED',
-        params: { requestTitle: context.requestTitle, eventTitle: context.eventTitle, itemCount: request.items.length },
+        params: { requestTitle: context.requestTitle, eventTitle: context.eventTitle ?? '', itemCount: request.items.length },
       })),
     });
     for (const item of request.items) await this.logItemAdded(auth.accountId, request.id, item, correlationId);
@@ -152,6 +156,7 @@ export class RequestService {
   async addItem(auth: AuthenticatedSession, requestId: string, dto: RequestItemInputDto): Promise<RequestItemResponseDto> {
     const request = await this.findEditableRequest(auth, requestId);
     const resolved = await this.resolveItem(dto.categoryId, dto.unit);
+    if (!request.event) requireFunds(resolved);
 
     const item = await this.repository.createItem({
       requestId: request.id,
@@ -196,6 +201,7 @@ export class RequestService {
 
     if (categoryChanged || unitChanged) {
       const resolved = await this.resolveItem(dto.categoryId ?? current.category.id, dto.unit ?? current.unit);
+      if (!request.event) requireFunds(resolved);
       const recipient = resolved.type === current.type ? current.fundsRecipientWalletId : await this.fundsRecipient(resolved.type, request);
       const changes = { categoryId: [current.category.id, resolved.categoryId], type: [current.type, resolved.type], unit: [current.unit, resolved.unit], fundsRecipientWalletId: [current.fundsRecipientWalletId, recipient] } as const;
       for (const [field, [was, now]] of Object.entries(changes)) {
@@ -266,10 +272,13 @@ export class RequestService {
     if (access === 'none') throw new NotFoundException('Request not found');
     if (access === 'view') throw new ForbiddenException("Your role can't edit this request");
 
-    if (request.requestingOrganizationId && !(await this.repository.hasActiveParticipation(request.event.id, request.requestingOrganizationId))) {
-      throw new ForbiddenException('Your organization is no longer taking part in this event');
+    // An appeal has no event, so only its own status limits edits.
+    if (request.event) {
+      if (request.requestingOrganizationId && !(await this.repository.hasActiveParticipation(request.event.id, request.requestingOrganizationId))) {
+        throw new ForbiddenException('Your organization is no longer taking part in this event');
+      }
+      if (request.event.status !== EventStatus.ACTIVE) throw new ConflictException('Requests can only be edited while the event is active');
     }
-    if (request.event.status !== EventStatus.ACTIVE) throw new ConflictException('Requests can only be edited while the event is active');
     if (request.status !== AidRequestStatus.OPEN) throw new ConflictException('A request whose target is met can no longer be edited');
     return request;
   }
@@ -341,6 +350,11 @@ export class RequestService {
     const progress = await this.repository.findProgress(request.items.map((item) => item.id));
     return toRequestResponse.request(request, progress, this.storage.media);
   }
+}
+
+// An appeal takes funds only: stock needs someone to allocate them, and only an event has a lead (2026-12-01).
+function requireFunds(item: ResolvedItem, prefix = ''): void {
+  if (item.type !== ItemType.FUNDS) throw new BadRequestException(`${prefix}An appeal can only ask for funds`);
 }
 
 // "100.500" and "100.5" are the same target; store and log one spelling.

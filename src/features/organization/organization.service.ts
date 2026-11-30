@@ -81,10 +81,30 @@ export class OrganizationService {
     return toApplicationResponse(application);
   }
 
+  // The public directory (2026-12-01): verified organizations with their public counts, sorted and paged.
   async listVerified(query: OrgListPublicQueryDto): Promise<OrgListPublicResponseDto> {
-    const { items, total } = await this.repository.findManyVerified(query);
+    const [orgs, counts, everyone] = await Promise.all([
+      this.repository.findAllVerified({ type: query.type, q: query.q || undefined }),
+      this.repository.directoryCounts(),
+      this.repository.findAllVerified({}),
+    ]);
+    const none = { eventsLed: 0, eventsJoined: 0, activeEvents: 0, missionsCompleted: 0 };
+    const rows = orgs.map(({ logoKey, reviewedAt, ...org }) => ({
+      ...org,
+      logoUrl: this.storage.mediaUrl(logoKey),
+      verifiedAt: reviewedAt?.toISOString() ?? null,
+      ...(counts.get(org.id) ?? none),
+    }));
+    if (query.sort === "ACTIVE") rows.sort((a, b) => b.activeEvents - a.activeEvents || b.missionsCompleted - a.missionsCompleted || a.name.localeCompare(b.name));
+    if (query.sort === "NEWEST") rows.sort((a, b) => (b.verifiedAt ?? "").localeCompare(a.verifiedAt ?? ""));
 
-    return { items: items.map(({ logoKey, ...org }) => ({ ...org, logoUrl: this.storage.mediaUrl(logoKey) })), total, limit: query.limit, offset: query.offset };
+    const totals = { verified: everyone.length, activeNow: 0, missionsCompleted: 0 };
+    for (const org of everyone) {
+      const row = counts.get(org.id);
+      if (row?.activeEvents) totals.activeNow++;
+      totals.missionsCompleted += row?.missionsCompleted ?? 0;
+    }
+    return { items: rows.slice(query.offset, query.offset + query.limit), total: rows.length, limit: query.limit, offset: query.offset, totals };
   }
 
   async listForReview(query: OrgListApplicationsQueryDto): Promise<OrgListApplicationsResponseDto> {

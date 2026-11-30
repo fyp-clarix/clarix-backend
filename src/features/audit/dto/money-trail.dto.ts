@@ -20,7 +20,7 @@ export const moneyTrailDonationSchema = z.strictObject({
   chainTxHash: hash,
   item: z.strictObject({ id: z.uuid(), description: z.string() }),
   request: z.strictObject({ id: z.uuid(), title: z.string() }),
-  event: z.strictObject({ id: z.uuid(), title: z.string() }),
+  event: z.strictObject({ id: z.uuid(), title: z.string() }).nullable().meta({ description: 'null for an appeal' }),
   recipient: partySchema,
   // The donation's DONATION_CONFIRMED activity-log entry: its anchor proof is at /public/audit/activities/{id}.
   activityId: z.uuid().nullable(),

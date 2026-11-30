@@ -1,5 +1,6 @@
 import type { MyVolunteerAssignmentView } from '../mission.repository.js';
 import type { MyVolunteerAssignmentDto } from './dto/my-volunteer-assignments.dto.js';
+import { eventOf } from '../../request/request-event.js';
 
 // One offer as the volunteer sees it: enough of the mission to decide, without the other volunteers or proof.
 export function toMyVolunteerAssignment(view: MyVolunteerAssignmentView): MyVolunteerAssignmentDto {
@@ -18,7 +19,7 @@ export function toMyVolunteerAssignment(view: MyVolunteerAssignmentView): MyVolu
       quantity: mission.commitment.acceptedQuantity.toString(),
       item: { description: item.description, unit: item.unit },
       request: { title: request.title, location: request.location },
-      event: request.event,
+      event: eventOf(request.event),
     },
   };
 }

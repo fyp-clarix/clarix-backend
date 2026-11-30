@@ -36,8 +36,9 @@ export type ItemNotice = {
   requestId: string;
   requestTitle: string;
   requester: { submittedById: string; requestingOrganizationId: string | null };
-  eventId: string;
-  eventTitle: string;
+  // null for an appeal (no event, no lead).
+  eventId: string | null;
+  eventTitle: string | null;
   leadOrganizationId: string | null;
 };
 
@@ -64,9 +65,10 @@ export class NoticeContext {
       requestId: request.id,
       requestTitle: request.title,
       requester: { submittedById: request.submittedById, requestingOrganizationId: request.requestingOrganizationId },
-      eventId: request.event.id,
-      eventTitle: request.event.title,
-      leadOrganizationId: request.event.participations[0]?.organizationId ?? null,
+      // An appeal has no event and no lead.
+      eventId: request.event?.id ?? null,
+      eventTitle: request.event?.title ?? null,
+      leadOrganizationId: request.event?.participations[0]?.organizationId ?? null,
     };
   }
 
@@ -171,8 +173,8 @@ function toItem(item: ItemRow): ItemNotice {
     requestId: request.id,
     requestTitle: request.title,
     requester: { submittedById: request.submittedById, requestingOrganizationId: request.requestingOrganizationId },
-    eventId: request.event.id,
-    eventTitle: request.event.title,
-    leadOrganizationId: request.event.participations[0]?.organizationId ?? null,
+    eventId: request.event?.id ?? null,
+    eventTitle: request.event?.title ?? null,
+    leadOrganizationId: request.event?.participations[0]?.organizationId ?? null,
   };
 }

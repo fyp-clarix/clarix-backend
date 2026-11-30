@@ -453,7 +453,8 @@ model EventStockContribution {
 model AidRequest {
   id                       String           @id @default(uuid(7)) @db.Uuid
   submittedById            String           @db.Uuid
-  eventId                  String           @db.Uuid
+  /// Null for an appeal: a funds-only request outside any event (2026-12-01). Service-enforced: an appeal has only FUNDS items.
+  eventId                  String?          @db.Uuid
   requestingOrganizationId String?          @db.Uuid
   locationId               String           @db.Uuid
   title                    String           @db.VarChar(200)
@@ -463,7 +464,7 @@ model AidRequest {
   updatedAt                DateTime         @updatedAt @db.Timestamptz(3)
 
   submittedBy            Account       @relation("RequestSubmitter", fields: [submittedById], references: [id], onDelete: Restrict)
-  event                  Event         @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  event                  Event?        @relation(fields: [eventId], references: [id], onDelete: Restrict)
   requestingOrganization Organization? @relation(fields: [requestingOrganizationId], references: [id], onDelete: Restrict)
   location               Location      @relation(fields: [locationId], references: [id], onDelete: Restrict)
 
@@ -471,6 +472,7 @@ model AidRequest {
   urgencyAssessments UrgencyAssessment[]
 
   @@index([eventId, status])
+  @@index([status, createdAt])
   @@index([submittedById])
   @@index([requestingOrganizationId])
 }

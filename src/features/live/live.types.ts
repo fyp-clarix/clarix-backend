@@ -12,6 +12,8 @@ export const LIVE_RESOURCES = [
   'request',
   'event',
   'public-event',
+  // An appeal: a funds-only request outside any event, public like an event (2026-12-01).
+  'public-appeal',
   'mission',
   'assignment',
   'participation',

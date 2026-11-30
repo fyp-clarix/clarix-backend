@@ -113,6 +113,8 @@ export class EventAssignmentRepository {
       where: { id },
       select: { id: true, type: true, status: true, unit: true, categoryId: true, targetQuantity: true, request: { select: { eventId: true, status: true } } },
     });
+    // An appeal's item has no event, so it can't be proposed: the same as a missing item.
+    if (!row?.request.eventId) return null;
     return (
       row && {
         id: row.id,

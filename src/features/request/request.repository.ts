@@ -3,6 +3,7 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import {
+  type AidRequestStatus,
   CommitmentStatus,
   EventStatus,
   ItemType,
@@ -70,6 +71,14 @@ export type ItemProgress = {
 };
 
 type Page = { limit: number; offset: number };
+
+/** The most appeals one list reads before sorting by funding; far above what the demo holds. */
+const MAX_APPEALS = 500;
+
+function appealSearch(q?: string): Prisma.AidRequestWhereInput {
+  if (!q) return {};
+  return { OR: [{ title: { contains: q, mode: 'insensitive' } }, { requestingOrganization: { name: { contains: q, mode: 'insensitive' } } }] };
+}
 const ZERO = new Prisma.Decimal(0);
 
 // Events the public can see: any event that has its lead. One still awaiting its lead is not yet public.
@@ -148,7 +157,7 @@ export class RequestRepository {
   // ── Requests ──
 
   createRequest(data: {
-    eventId: string;
+    eventId: string | null;
     submittedById: string;
     requestingOrganizationId: string | null;
     locationId: string;
@@ -310,6 +319,27 @@ export class RequestRepository {
       take: MAX_MAP_REQUESTS,
       select: { ...needsView, event: { select: { id: true, title: true } }, location: { select: { id: true, name: true, area: true, latitude: true, longitude: true } } },
     });
+  }
+
+  // ── Appeals: funds-only requests without an event (2026-12-01) ──
+
+  /** Every appeal matching the search, newest first; sorting by funding happens on the caller, so the list is capped. */
+  findAppeals(filter: { status?: AidRequestStatus; q?: string }): Promise<PublicRequestView[]> {
+    return this.txHost.tx.aidRequest.findMany({
+      where: { eventId: null, status: filter.status, ...appealSearch(filter.q) },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: MAX_APPEALS,
+      select: publicRequestView,
+    });
+  }
+
+  async countAppealsByStatus(q?: string): Promise<Map<AidRequestStatus, number>> {
+    const rows = await this.txHost.tx.aidRequest.groupBy({ by: ['status'], where: { eventId: null, ...appealSearch(q) }, _count: { _all: true } });
+    return new Map(rows.map((row) => [row.status, row._count._all]));
+  }
+
+  findAppeal(id: string): Promise<PublicRequestView | null> {
+    return this.txHost.tx.aidRequest.findFirst({ where: { id, eventId: null }, select: publicRequestView });
   }
 
   findPublicEvent(id: string) {

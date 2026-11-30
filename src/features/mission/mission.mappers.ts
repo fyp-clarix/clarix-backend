@@ -1,6 +1,7 @@
 import type { MediaUrl } from '../storage/storage.service.js';
 import type { MissionResponseDto, MissionViewerDto } from './dto/mission-response.dto.js';
 import { volunteerCapOf, type MissionView } from './mission.repository.js';
+import { eventOf } from '../request/request-event.js';
 
 const proofUrl = (missionId: string, proofId: string) => `/api/v1/missions/${missionId}/proofs/${proofId}`;
 
@@ -12,8 +13,8 @@ export function toMissionResponse(view: MissionView, media: MediaUrl, viewer: Mi
   return {
     id: view.id,
     status: view.status,
-    eventId: request.eventId,
-    event: request.event,
+    eventId: eventOf(request.eventId),
+    event: eventOf(request.event),
     contributor: {
       id: org.id,
       name: org.name,

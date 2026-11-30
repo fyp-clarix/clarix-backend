@@ -8,6 +8,7 @@ import {
   type LiveResource,
   topic,
 } from '../live.types.js';
+import { eventOf } from '../../request/request-event.js';
 
 /**
  * Which pages a committed action changes. Runs after the commit, so it reads what the action wrote. Only ids and
@@ -119,15 +120,14 @@ export class LiveRouter {
       },
     });
     if (!request) return;
-    const topics = [
-      topic.account(request.submittedById),
-      topic.event(request.eventId),
-      topic.admin,
-    ];
+    const topics = [topic.account(request.submittedById), topic.admin];
+    if (request.eventId) topics.push(topic.event(request.eventId));
     if (request.requestingOrganizationId)
       topics.push(topic.organization(request.requestingOrganizationId));
     out.add('request', requestId, topics);
-    await this.event(request.eventId, out);
+    // An appeal (no event) is public on its own page and the appeals list.
+    if (request.eventId) await this.event(request.eventId, out);
+    else out.add('public-appeal', requestId, [topic.publicEvents]);
   }
 
   private async event(eventId: string, out: Messages): Promise<void> {
@@ -156,7 +156,7 @@ export class LiveRouter {
     if (!mission) return;
     const { request } = mission.commitment.item;
     out.add('mission', missionId, [
-      topic.event(request.eventId),
+      topic.event(eventOf(request.eventId)),
       topic.account(request.submittedById),
       topic.admin,
     ]);
@@ -175,7 +175,7 @@ export class LiveRouter {
     });
     if (!assignment) return;
     out.add('assignment', assignmentId, [
-      topic.event(assignment.item.request.eventId),
+      topic.event(eventOf(assignment.item.request.eventId)),
     ]);
     const missionId = assignment.commitment?.mission?.id;
     if (missionId) await this.mission(missionId, out);

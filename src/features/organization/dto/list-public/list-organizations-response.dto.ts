@@ -11,11 +11,23 @@ export const orgPublicSchema = z.strictObject({
   logoUrl: z.string().nullable(),
 });
 
+// Public counts for the directory (2026-12-01): only facts the public profile already shows.
+export const orgDirectoryEntrySchema = orgPublicSchema.extend({
+  verifiedAt: z.iso.datetime().nullable(),
+  eventsLed: z.number().int(),
+  eventsJoined: z.number().int(),
+  // Events with status ACTIVE this organization is taking part in, as lead or participant.
+  activeEvents: z.number().int(),
+  missionsCompleted: z.number().int(),
+});
+
 export const orgListPublicResponseSchema = z.strictObject({
-  items: z.array(orgPublicSchema),
+  items: z.array(orgDirectoryEntrySchema),
   total: z.number().int(),
   limit: z.number().int(),
   offset: z.number().int(),
+  // Across every verified organization, for the directory header.
+  totals: z.strictObject({ verified: z.number().int(), activeNow: z.number().int(), missionsCompleted: z.number().int() }),
 });
 
 export type OrgListPublicResponseDto = z.output<typeof orgListPublicResponseSchema>;

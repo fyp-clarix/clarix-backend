@@ -278,7 +278,7 @@ describe('Organizations (e2e)', () => {
       expect(res.body.total).toBe(2);
       expect(res.body.items.map((o: { name: string }) => o.name)).toEqual(['Verified A', 'Verified B']);
       for (const item of res.body.items) {
-        expect(Object.keys(item).sort()).toEqual(['id', 'logoUrl', 'name', 'type']);
+        expect(Object.keys(item).sort()).toEqual(['activeEvents', 'eventsJoined', 'eventsLed', 'id', 'logoUrl', 'missionsCompleted', 'name', 'type', 'verifiedAt']);
       }
       expect(JSON.stringify(res.body)).not.toMatch(/private|applicant|evidence/);
     });
@@ -291,6 +291,32 @@ describe('Organizations (e2e)', () => {
 
       const res = await request(app.getHttpServer()).get(`${API}/organizations?limit=1&offset=1`).expect(200);
       expect(res.body).toMatchObject({ total: 3, limit: 1, offset: 1, items: [{ name: 'B' }] });
+    });
+
+    it('counts events and active events, sorts the most active first and filters by type', async () => {
+      const member = await signedInMember();
+      const [busy, quiet, agency] = await Promise.all(
+        [
+          { name: 'Busy', type: 'NGO' as const },
+          { name: 'Quiet', type: 'NGO' as const },
+          { name: 'Agency', type: 'GOVERNMENT_AGENCY' as const },
+        ].map((org) => prisma.organization.create({ data: { ...org, applicantId: member.accountId, verificationStatus: 'VERIFIED', reviewedAt: new Date() } })),
+      );
+      const live = await prisma.event.create({ data: { createdById: member.accountId, title: 'Flood', status: 'ACTIVE' } });
+      const closed = await prisma.event.create({ data: { createdById: member.accountId, title: 'Old flood', status: 'CLOSED' } });
+      const join = (eventId: string, organizationId: string, role: 'LEAD' | 'PARTICIPANT') =>
+        prisma.eventParticipation.create({ data: { eventId, organizationId, invitedById: member.accountId, role, status: 'ACTIVE', acceptedAt: new Date() } });
+      await join(live.id, busy.id, 'LEAD');
+      await join(closed.id, busy.id, 'PARTICIPANT');
+      await join(closed.id, quiet.id, 'LEAD');
+
+      const res = await request(app.getHttpServer()).get(`${API}/organizations?sort=ACTIVE`).expect(200);
+      expect(res.body.items.map((o: { name: string }) => o.name)).toEqual(['Busy', 'Agency', 'Quiet']);
+      expect(res.body.items[0]).toMatchObject({ id: busy.id, eventsLed: 1, eventsJoined: 1, activeEvents: 1, missionsCompleted: 0, verifiedAt: expect.any(String) });
+      expect(res.body.totals).toEqual({ verified: 3, activeNow: 1, missionsCompleted: 0 });
+
+      const agencies = await request(app.getHttpServer()).get(`${API}/organizations?type=GOVERNMENT_AGENCY`).expect(200);
+      expect(agencies.body).toMatchObject({ total: 1, items: [{ id: agency.id }], totals: { verified: 3 } });
     });
   });
 });

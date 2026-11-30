@@ -22,6 +22,7 @@ import type {
 } from './dto/mission-response.dto.js';
 import { toMissionResponse } from './mission.mappers.js';
 import { MissionRepository, type MissionView } from './mission.repository.js';
+import { eventOf } from '../request/request-event.js';
 
 const MAX_PROOF_PHOTOS = 5;
 const OPEN_MISSION: MissionStatus[] = [MissionStatus.CREATED, MissionStatus.IN_PROGRESS];
@@ -302,7 +303,7 @@ export class MissionService {
     const isContributor = inOrganization(contributorId);
 
     // Only an organization member can belong to the lead, so a viewer without one skips the lookup.
-    const leadId = membership ? await this.leadOf(request.eventId, leads) : null;
+    const leadId = membership ? await this.leadOf(eventOf(request.eventId), leads) : null;
     const isLead = inOrganization(leadId);
 
     return {

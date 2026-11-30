@@ -21,7 +21,7 @@ export const donationResponseSchema = z.strictObject({
   item: z.strictObject({
     id: z.uuid(),
     description: z.string(),
-    request: z.strictObject({ id: z.uuid(), title: z.string(), eventId: z.uuid() }),
+    request: z.strictObject({ id: z.uuid(), title: z.string(), eventId: z.uuid().nullable().meta({ description: 'null for an appeal' }) }),
   }),
   recipient: donationRecipientSchema,
   createdAt: z.iso.datetime(),

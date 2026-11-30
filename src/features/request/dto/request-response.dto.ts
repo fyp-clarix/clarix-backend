@@ -58,7 +58,8 @@ export const requesterSchema = z.strictObject({
 // and the system admin.
 export const requestResponseSchema = z.strictObject({
   id: z.uuid(),
-  event: z.strictObject({ id: z.uuid(), title: z.string(), status: z.enum(EventStatus) }),
+  // null for an appeal: a funds-only request outside any event (2026-12-01).
+  event: z.strictObject({ id: z.uuid(), title: z.string(), status: z.enum(EventStatus) }).nullable(),
   title: z.string(),
   description: z.string(),
   status: z.enum(AidRequestStatus),

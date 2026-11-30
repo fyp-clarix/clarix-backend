@@ -343,4 +343,43 @@ describe('Aid requests and the public event view (e2e)', () => {
       expect(JSON.stringify(places.body)).not.toContain('publicAddress');
     });
   });
+
+  // Appeals (2026-12-01): funds-only requests outside any event.
+  describe('appeals', () => {
+    const appeal = (who: Session, overrides: object = {}) => send('post', '/appeals', who, body({ title: 'Wheelchair after the flood', items: [funds('1500')], ...overrides }));
+
+    it('lets a member start a funds appeal with no event, and refuses stock items', async () => {
+      const member = await person('member');
+
+      const res = await appeal(member).expect(201);
+      expect(res.body).toMatchObject({ event: null, requester: { type: 'MEMBER' }, items: [{ type: 'FUNDS', unit: 'TRNSK', targetQuantity: '1500' }] });
+      const log = await prisma.activityLog.findFirstOrThrow({ where: { action: 'AID_REQUEST_CREATED' } });
+      expect(log.safeAfter).toMatchObject({ eventId: null });
+
+      await appeal(member, { items: [food()] }).expect(400);
+      // Editing keeps it funds only, and an appeal has no event to be inactive.
+      await send('post', `/requests/${res.body.id}/items`, member, food()).expect(400);
+      await send('patch', `/requests/${res.body.id}`, member, { title: 'Wheelchair and cushion' }).expect(200);
+    });
+
+    it('lists appeals publicly with their funding, sorted, without event requests or private fields', async () => {
+      const { member, coordinator, active } = await world();
+      const small = await appeal(member, { title: 'Small', items: [funds('100')] }).expect(201);
+      const big = await appeal(coordinator, { title: 'Big', items: [funds('900'), funds('100')] }).expect(201);
+      await create(active.id, member, { items: [funds()] }).expect(201);
+
+      const list = await request(app.getHttpServer()).get(`${API}/public/appeals?sort=MOST_NEEDED`).expect(200);
+      expect(list.body).toMatchObject({ total: 2, statusCounts: { OPEN: 2, TARGET_MET: 0 }, raised: '0' });
+      expect(list.body.items.map((a: { id: string }) => a.id)).toEqual([big.body.id, small.body.id]);
+      expect(list.body.items[0]).toMatchObject({ funding: { raised: '0', target: '1000' }, requester: { type: 'MEMBER' } });
+      expect(JSON.stringify(list.body)).not.toMatch(/submittedBy|walletId|hasContribution/);
+
+      const search = await request(app.getHttpServer()).get(`${API}/public/appeals?q=sma`).expect(200);
+      expect(search.body.items.map((a: { id: string }) => a.id)).toEqual([small.body.id]);
+
+      await request(app.getHttpServer()).get(`${API}/public/appeals/${small.body.id}`).expect(200);
+      const eventRequest = await prisma.aidRequest.findFirstOrThrow({ where: { eventId: active.id } });
+      await request(app.getHttpServer()).get(`${API}/public/appeals/${eventRequest.id}`).expect(404);
+    });
+  });
 });

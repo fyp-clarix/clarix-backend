@@ -2,7 +2,7 @@ import { TransactionHost } from "@nestjs-cls/transactional";
 import { TransactionalAdapterPrisma } from "@nestjs-cls/transactional-adapter-prisma";
 import { Injectable } from "@nestjs/common";
 import { Prisma } from "../../generated/prisma/client.js";
-import { VerificationStatus } from "../../generated/prisma/enums.js";
+import { EventStatus, MissionStatus, type OrganizationType, ParticipationRole, ParticipationStatus, VerificationStatus } from "../../generated/prisma/enums.js";
 import { PrismaService } from "../../prisma/prisma.service.js";
 
 // The applicant's own view of an application.
@@ -38,6 +38,9 @@ export const publicView = {
 export type PublicView = Prisma.OrganizationGetPayload<{ select: typeof publicView }>;
 
 type Page = { limit: number; offset: number };
+
+/** The most organizations the directory reads at once; far above the demo. */
+const MAX_DIRECTORY = 1000;
 
 @Injectable()
 export class OrganizationRepository {
@@ -91,20 +94,38 @@ export class OrganizationRepository {
     return { items, total };
   }
 
-  async findManyVerified(page: Page): Promise<{ items: PublicView[]; total: number }> {
-    const where = { verificationStatus: VerificationStatus.VERIFIED } satisfies Prisma.OrganizationWhereInput;
-    const [items, total] = await Promise.all([
-      this.txHost.tx.organization.findMany({
-        where,
-        orderBy: [{ name: "asc" }, { id: "asc" }],
-        take: page.limit,
-        skip: page.offset,
-        select: publicView,
-      }),
-      this.txHost.tx.organization.count({ where }),
-    ]);
+  /** Every verified organization with its review time; the directory sorts and pages them in memory (demo scale). */
+  findAllVerified(filter: { type?: OrganizationType; q?: string }) {
+    return this.txHost.tx.organization.findMany({
+      where: {
+        verificationStatus: VerificationStatus.VERIFIED,
+        type: filter.type,
+        ...(filter.q ? { name: { contains: filter.q, mode: "insensitive" as const } } : {}),
+      },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+      take: MAX_DIRECTORY,
+      select: { ...publicView, reviewedAt: true },
+    });
+  }
 
-    return { items, total };
+  /** Per organization: events led and joined, active events taken part in, and missions completed. One query each. */
+  async directoryCounts() {
+    const db = this.txHost.tx;
+    const [roles, active, missions] = await Promise.all([
+      db.eventParticipation.groupBy({ by: ["organizationId", "role"], where: { status: ParticipationStatus.ACTIVE }, _count: { _all: true } }),
+      db.eventParticipation.groupBy({ by: ["organizationId"], where: { status: ParticipationStatus.ACTIVE, event: { status: EventStatus.ACTIVE } }, _count: { _all: true } }),
+      db.commitment.groupBy({ by: ["contributorOrganizationId"], where: { mission: { status: MissionStatus.COMPLETED } }, _count: { _all: true } }),
+    ]);
+    const counts = new Map<string, { eventsLed: number; eventsJoined: number; activeEvents: number; missionsCompleted: number }>();
+    const of = (id: string) => {
+      const row = counts.get(id) ?? { eventsLed: 0, eventsJoined: 0, activeEvents: 0, missionsCompleted: 0 };
+      counts.set(id, row);
+      return row;
+    };
+    for (const row of roles) of(row.organizationId)[row.role === ParticipationRole.LEAD ? "eventsLed" : "eventsJoined"] += row._count._all;
+    for (const row of active) of(row.organizationId).activeEvents = row._count._all;
+    for (const row of missions) of(row.contributorOrganizationId).missionsCompleted = row._count._all;
+    return counts;
   }
 
   // Conditional so concurrent reviews cannot both succeed.

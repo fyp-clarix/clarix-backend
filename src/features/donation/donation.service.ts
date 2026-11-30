@@ -169,7 +169,7 @@ export class DonationService {
       throw new NotFoundException('Item not found');
     if (item.type !== ItemType.FUNDS || !item.fundsRecipientWallet)
       throw new BadRequestException('Only a funds item takes donations');
-    if (item.request.event.status !== EventStatus.ACTIVE)
+    if (item.request.event && item.request.event.status !== EventStatus.ACTIVE)
       throw new ConflictException('This event is not active');
     if (item.status !== RequestItemStatus.OPEN)
       throw new ConflictException('This item no longer needs donations');

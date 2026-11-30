@@ -12,6 +12,7 @@ import {
 import { toRequestResponse } from '../request.mappers.js';
 import { type ItemProgress, type NeedsView, type PublicEventSummaryView, RequestRepository } from '../request.repository.js';
 import { StorageService } from '../../storage/storage.service.js';
+import { eventOf } from '../request-event.js';
 
 // The signed-out transparency view (FR-07): events that have their lead, the organizations taking part,
 // and every request's needs and progress. Publication is not verification of the needs.
@@ -51,7 +52,7 @@ export class PublicEventService {
     const rows = new Map<string, { request: (typeof requests)[number]; requestCount: number; openRequestCount: number; needed: Map<string, number> }>();
 
     for (const request of requests) {
-      const key = `${request.event.id}:${request.location.id}`;
+      const key = `${eventOf(request.event).id}:${request.location.id}`;
       const row = rows.get(key) ?? { request, requestCount: 0, openRequestCount: 0, needed: new Map<string, number>() };
       row.requestCount++;
       if (request.status === 'OPEN') row.openRequestCount++;
@@ -62,7 +63,7 @@ export class PublicEventService {
     return {
       items: [...rows.values()].map(({ request: { event, location }, requestCount, openRequestCount, needed }) => ({
         location: { id: location.id, name: location.name, area: location.area, latitude: location.latitude.toNumber(), longitude: location.longitude.toNumber() },
-        event,
+        event: eventOf(event),
         requestCount,
         openRequestCount,
         needsHelp: needed.size > 0,
@@ -76,7 +77,10 @@ export class PublicEventService {
     const requests = await this.repository.findEventNeeds(events.map((event) => event.id));
     const progress = await this.repository.findProgress(requests.flatMap((request) => request.items.map((item) => item.id)));
     const byEvent = new Map<string, NeedsView[]>();
-    for (const request of requests) byEvent.set(request.eventId, [...(byEvent.get(request.eventId) ?? []), request]);
+    for (const request of requests) {
+      const eventId = eventOf(request.eventId);
+      byEvent.set(eventId, [...(byEvent.get(eventId) ?? []), request]);
+    }
 
     return events.map(({ participations, _count, createdAt, coverKey, featuredAt, ...event }) => {
       const own = byEvent.get(event.id) ?? [];
