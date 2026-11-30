@@ -3,6 +3,8 @@ import { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-pr
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '../../../generated/prisma/client.js';
 import {
+  MembershipRole,
+  MembershipStatus,
   ProviderMode,
   ProviderOrderPurpose,
   ProviderOrderStatus,
@@ -52,7 +54,7 @@ export type ProviderReport = {
 export class ProviderOrderRepository {
   constructor(private readonly txHost: TransactionHost<TransactionalAdapterPrisma<PrismaService>>) {}
 
-  // ── Wallets ──
+  // ── Wallets and permissions ──
 
   findPersonalWallet(accountId: string): Promise<OrderWallet | null> {
     return this.txHost.tx.wallet.findUnique({ where: { accountId }, select: { id: true, address: true } });
@@ -60,6 +62,14 @@ export class ProviderOrderRepository {
 
   findOrganizationWallet(organizationId: string): Promise<OrderWallet | null> {
     return this.txHost.tx.wallet.findUnique({ where: { organizationId }, select: { id: true, address: true } });
+  }
+
+  /** Whether the account is an active ORG_ADMIN or LEAD_COORDINATOR of the organization (2026-11-26). */
+  async canManageOrganizationWallet(accountId: string, organizationId: string): Promise<boolean> {
+    const count = await this.txHost.tx.organizationMembership.count({
+      where: { accountId, organizationId, status: MembershipStatus.ACTIVE, role: { in: [MembershipRole.ORG_ADMIN, MembershipRole.LEAD_COORDINATOR] } },
+    });
+    return count > 0;
   }
 
   // ── Creating ──
@@ -88,7 +98,7 @@ export class ProviderOrderRepository {
     return this.txHost.tx.providerOrder.findUnique({ where: { externalOrderRef }, select: providerOrderDetail });
   }
 
-  /** Serialises work on one order (a webhook and the status check may arrive together). */
+  /** Serialises work on one order (two checks, on two instances, may reach it together). */
   async lock(id: string): Promise<void> {
     await this.txHost.tx.$queryRaw`SELECT "id" FROM "ProviderOrder" WHERE "id" = ${id}::uuid FOR UPDATE`;
   }
@@ -185,13 +195,21 @@ export class ProviderOrderRepository {
     });
   }
 
-  /** PENDING on-ramp orders created before the cutoff and never linked to a Transak order: the widget was closed or never used. */
-  findUnlinkedOnRamp(before: Date, limit = 50) {
+  /**
+   * PENDING Transak orders not yet linked to Transak's order, oldest first: created after the cutoff, to look up;
+   * before it, abandoned in the widget.
+   */
+  findUnlinked(created: { createdAfter: Date } | { createdBefore: Date }, limit = 50) {
     return this.txHost.tx.providerOrder.findMany({
-      where: { ...THROUGH_TRANSAK, status: ProviderOrderStatus.PENDING, purpose: ProviderOrderPurpose.ON_RAMP, externalOrderRef: null, createdAt: { lt: before } },
+      where: {
+        ...THROUGH_TRANSAK,
+        status: ProviderOrderStatus.PENDING,
+        externalOrderRef: null,
+        createdAt: 'createdAfter' in created ? { gte: created.createdAfter } : { lt: created.createdBefore },
+      },
       orderBy: { createdAt: 'asc' },
       take: limit,
-      select: { id: true, accountId: true },
+      select: { id: true, accountId: true, purpose: true, createdAt: true },
     });
   }
 }

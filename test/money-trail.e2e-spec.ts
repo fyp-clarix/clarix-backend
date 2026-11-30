@@ -54,12 +54,11 @@ describe('Money trail (e2e)', () => {
     request(app.getHttpServer()).post(`${API}${path}`).set('Cookie', who.cookie).set('Origin', ORIGIN).set('X-CSRF-Token', who.csrfToken).send(body);
   const trail = (query = '') => request(app.getHttpServer()).get(`${API}/public/money-trail${query}`).expect(200);
 
-  // Starts an off-ramp; its deposit goes out once Transak reports the address, as after the user entered bank details.
+  // Starts an off-ramp; the next check finds Transak's order and sends the deposit, as after the user entered bank details.
   async function cashOut(who: Person, tokenAmount: string, ref: string) {
     const { body } = await post('/wallets/me/off-ramp', who, { tokenAmount }).expect(201);
-    const remote = transak.setOrder({ id: ref, partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: `0x${ref.slice(-1).repeat(40)}`, cryptoAmount: tokenAmount, fiatAmount: '200.5' });
-    await request(app.getHttpServer()).post(`${API}/webhooks/transak`).send(transak.webhook('ORDER_CREATED', remote)).expect(200);
-    await providerOrders.depositsSent();
+    transak.setOrder({ id: ref, partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: `0x${ref.slice(-1).repeat(40)}`, cryptoAmount: tokenAmount, fiatAmount: '200.5' });
+    await providerOrders.sweep(new Date());
     return body.order.id as string;
   }
 
@@ -80,7 +79,7 @@ describe('Money trail (e2e)', () => {
     // The donor's on-ramp: delivered and confirmed, but private.
     const onRamp = await post('/wallets/me/on-ramp', donor, { fiatAmount: '500' }).expect(201);
     const delivered = transak.setOrder({ id: 'tk-buy', partnerOrderId: onRamp.body.order.id, isBuyOrSell: 'BUY', status: 'COMPLETED', transactionHash: chain.deliver(donorWallet.address, chainService.toUnits('300')) });
-    await request(app.getHttpServer()).post(`${API}/webhooks/transak`).send(transak.webhook('ORDER_COMPLETED', delivered)).expect(200);
+    await providerOrders.sweep(new Date());
 
     const confirmed = await post(donations, donor, { amount: '100' }).expect(201);
     chain.failNext();

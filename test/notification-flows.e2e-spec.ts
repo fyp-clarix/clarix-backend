@@ -305,9 +305,8 @@ describe('Notification flows (e2e)', () => {
     expect(await types(leadCoordinator)).toEqual([]);
     expect(await types(coordinator)).toEqual([]);
 
-    const remote = transak.setOrder({ id: 'tk-org', partnerOrderId: started.body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: '0x' + 'ab'.repeat(20), cryptoAmount: '40' });
-    await request(app.getHttpServer()).post(`${API}/webhooks/transak`).send(transak.webhook('ORDER_CREATED', remote)).expect(200);
-    await app.get(ProviderOrderService).depositsSent();
+    transak.setOrder({ id: 'tk-org', partnerOrderId: started.body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: '0x' + 'ab'.repeat(20), cryptoAmount: '40' });
+    await app.get(ProviderOrderService).sweep(new Date());
     transak.setOrder({ id: 'tk-org', isBuyOrSell: 'SELL', status: 'COMPLETED' });
     await app.get(ProviderOrderService).sweep(new Date());
     expect(await types(orgAdmin)).toEqual(['ORGANIZATION_WITHDRAWAL_STARTED', 'ORGANIZATION_WITHDRAWAL_PAID_OUT']);

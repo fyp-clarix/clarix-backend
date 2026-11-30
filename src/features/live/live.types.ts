@@ -7,6 +7,8 @@ export const LIVE_RESOURCES = [
   'unread-count',
   'wallet',
   'organization-wallet',
+  // One top-up or withdrawal, for the page waiting on it (a top-up isn't in the wallet until confirmed).
+  'provider-order',
   'request',
   'event',
   'public-event',

@@ -12,7 +12,7 @@ export type TransakProduct = 'BUY' | 'SELL';
 // What we ask a widget URL for. No email, name or account data is sent to Transak.
 export type WidgetUrlRequest = {
   product: TransakProduct;
-  /** Our ProviderOrder id; Transak echoes it back on the order and in webhooks. */
+  /** Our ProviderOrder id; Transak echoes it back on the order, which is how the check finds it. */
   partnerOrderId: string;
   /** BUY: where Transak delivers the TRNSK. SELL: the custodied wallet we send it from. */
   walletAddress: string;
@@ -45,19 +45,27 @@ export const transakOrderSchema = z.object({
 });
 export type TransakOrder = z.infer<typeof transakOrderSchema>;
 
-// A verified webhook. Its status only tells us to look: the order is re-read with getOrder before we act.
-export type TransakWebhookEvent = {
-  eventId: string;
-  order: TransakOrder;
-};
+// Every order status Transak documents, for Get Orders, which otherwise returns COMPLETED orders only.
+export const TRANSAK_ORDER_STATUSES = [
+  'AWAITING_PAYMENT_FROM_USER',
+  'PAYMENT_DONE_MARKED_BY_USER',
+  'PROCESSING',
+  'PENDING_DELIVERY_FROM_TRANSAK',
+  'ON_HOLD_PENDING_DELIVERY_FROM_TRANSAK',
+  'COMPLETED',
+  'CANCELLED',
+  'FAILED',
+  'REFUNDED',
+  'EXPIRED',
+];
 
 export interface TransakClient {
   /** A single-use widget link, valid for 5 minutes. Create it when the user clicks, never store it. */
   createWidgetUrl(request: WidgetUrlRequest): Promise<string>;
   /** Transak's current view of an order, by Transak's order id. */
   getOrder(transakOrderId: string): Promise<TransakOrder>;
-  /** Verifies the webhook's HS256 JWT (body field `data`) and returns its event; throws if it does not verify. */
-  verifyWebhook(token: string): Promise<TransakWebhookEvent>;
+  /** Transak's order for one of ours, by our partnerOrderId; null until the user submits it in the widget. */
+  findOrder(partnerOrderId: string, product: TransakProduct, since: Date): Promise<TransakOrder | null>;
 }
 
 export const TRANSAK_CLIENT = Symbol('TRANSAK_CLIENT');

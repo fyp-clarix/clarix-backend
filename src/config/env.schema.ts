@@ -80,7 +80,8 @@ export const envSchema = z.object({
     .default('0x0c86a754a29714c4fe9c6f1359fa7099ed174c0b'),
   // How long a donate request waits for its receipt; a transfer still pending is left to the sweep.
   DONATION_RECEIPT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60_000),
-  // How often pending donations and provider orders are checked again.
+  // How often pending donations and provider orders are checked again. Transak orders move only through this
+  // check (no webhook, 2026-11-30): a top-up or withdrawal shows up to one interval after Transak finishes.
   PENDING_SWEEP_INTERVAL_MS: z.coerce.number().int().min(5000).default(60_000),
 
   // On-ramp and off-ramp. "transak" calls Transak's staging API. Production is refused: the project moves

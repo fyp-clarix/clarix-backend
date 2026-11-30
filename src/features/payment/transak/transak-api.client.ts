@@ -1,13 +1,13 @@
-import { Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { Logger, ServiceUnavailableException } from '@nestjs/common';
 import { z } from 'zod';
 import {
+  TRANSAK_ORDER_STATUSES,
   TRANSAK_STAGING,
   transakOrderSchema,
   widgetResponseSchema,
   type TransakClient,
   type TransakOrder,
-  type TransakWebhookEvent,
+  type TransakProduct,
   type WidgetUrlRequest,
 } from './transak.types.js';
 
@@ -26,7 +26,9 @@ const refreshResponseSchema = z.object({
   data: z.object({ accessToken: z.string().min(1), expiresAt: z.number() }),
 });
 const orderResponseSchema = z.object({ data: transakOrderSchema });
-const webhookPayloadSchema = z.object({ eventID: z.string().min(1), webhookData: transakOrderSchema });
+const ordersResponseSchema = z.object({ data: z.array(transakOrderSchema) });
+// Get Orders answers 400 "Invalid partnerOrderId or order not found" until the user submits the order.
+const NOT_FOUND = Symbol('not-found');
 
 type AccessToken = { value: string; expiresAt: number };
 
@@ -34,9 +36,6 @@ type AccessToken = { value: string; expiresAt: number };
 export class TransakApiClient implements TransakClient {
   private readonly logger = new Logger(TransakApiClient.name);
   private token: AccessToken | null = null;
-  // Webhooks are signed with the token current when Transak sent them; one in flight across a refresh
-  // still verifies against the previous token.
-  private previousToken: AccessToken | null = null;
   private refreshing: Promise<AccessToken> | null = null;
 
   constructor(
@@ -45,6 +44,26 @@ export class TransakApiClient implements TransakClient {
 
   async createWidgetUrl(request: WidgetUrlRequest): Promise<string> {
     const isBuy = request.product === 'BUY';
+    const widgetParams = {
+      apiKey: this.options.apiKey,
+      referrerDomain: this.options.referrerDomain,
+      environment: this.options.environment,
+      productsAvailed: request.product,
+      partnerOrderId: request.partnerOrderId,
+      walletAddress: request.walletAddress,
+      disableWalletAddressForm: true,
+      fiatCurrency: request.fiatCurrency,
+      cryptoCurrencyCode: 'USDC',
+      network: 'ethereum',
+      // Amounts go as JSON numbers: the widget ignores a string amount and shows its own default (2026-12-01).
+      // They only prefill the widget; what moves is still our stored decimal.
+      ...(isBuy
+        ? { fiatAmount: Number(request.fiatAmount) }
+        : { cryptoAmount: Number(request.cryptoAmount), walletRedirection: true }),
+    };
+    // What Transak is asked to open, without the API key; the wallet address is public on Sepolia anyway.
+    const { apiKey: _apiKey, ...shown } = widgetParams;
+    this.logger.log(`Widget requested: ${JSON.stringify(shown)}`);
 
     const response = await this.call(`${TRANSAK_STAGING.gatewayUrl}/api/v2/auth/session`, {
       method: 'POST',
@@ -55,30 +74,11 @@ export class TransakApiClient implements TransakClient {
         'x-api-key': this.options.apiKey,
         'x-user-ip': request.userIp,
       },
-      body: JSON.stringify({
-        widgetParams: {
-          apiKey: this.options.apiKey,
-          referrerDomain: this.options.referrerDomain,
-          environment: this.options.environment,
-          productsAvailed: request.product,
-          partnerOrderId: request.partnerOrderId,
-          walletAddress: request.walletAddress,
-          disableWalletAddressForm: true,
-          fiatCurrency: request.fiatCurrency,
-          cryptoCurrencyCode: 'USDC',
-          network: 'ethereum',
-          ...(isBuy ? {
-            fiatAmount: request.fiatAmount,
-          } : {
-            cryptoAmount: request.cryptoAmount,
-            walletRedirection: true,
-          }),
-        }
-      }),
+      body: JSON.stringify({ widgetParams }),
     });
 
     const { data } = widgetResponseSchema.parse(response);
-
+    this.logger.log(`Widget created for ${request.product} order ${request.partnerOrderId}`);
     return data.widgetUrl;
   }
 
@@ -96,29 +96,32 @@ export class TransakApiClient implements TransakClient {
     return data;
   }
 
-  // The body's `data` is a JWT signed HS256 with the access token current when Transak sent it.
-  async verifyWebhook(token: string): Promise<TransakWebhookEvent> {
-    const [header, payload, signature] = token.split('.');
-    if (!header || !payload || !signature) throw new UnauthorizedException('Malformed webhook');
-
-    // Only HS256: a token naming another algorithm (or "none") is refused before any signature check.
-    const jwtHeader = z.object({ alg: z.literal('HS256') }).safeParse(decodeSegment(header));
-    if (!jwtHeader.success) throw new UnauthorizedException('Unexpected webhook algorithm');
-
-    // After a restart no token is cached yet; fetching one gives the token Transak now signs with.
-    await this.accessToken();
-    const candidates = [this.token, this.previousToken].filter((t): t is AccessToken => t !== null);
-    const given = Buffer.from(signature, 'base64url');
-    const verified = candidates.some(({ value }) => {
-      const expected = createHmac('sha256', value).update(`${header}.${payload}`).digest();
-      return given.length === expected.length && timingSafeEqual(given, expected);
+  /**
+   * Finds Transak's order for one of ours by the partnerOrderId we gave the widget; null while the user hasn't
+   * submitted it in the widget. Transak sends webhooks only to URLs its team registers, so this is how our orders
+   * get linked (2026-11-30). Get Orders returns only COMPLETED orders unless asked: every status is listed.
+   */
+  async findOrder(partnerOrderId: string, product: TransakProduct, since: Date): Promise<TransakOrder | null> {
+    const query = new URLSearchParams({
+      'filter[partnerOrderId]': partnerOrderId,
+      'filter[productsAvailed]': JSON.stringify([product]),
+      'filter[status]': JSON.stringify(TRANSAK_ORDER_STATUSES),
+      // Get Orders looks back 90 days by default; a day before ours covers time zones.
+      startDate: new Date(since.getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
+      limit: '5',
     });
-    if (!verified) throw new UnauthorizedException('Webhook signature does not verify');
+    const response = await this.call(`${TRANSAK_STAGING.partnerApiUrl}/partners/api/v2/orders?${query}`, {
+      headers: {
+        accept: 'application/json',
+        'access-token': await this.accessToken(),
+        'x-api-key': this.options.apiKey,
+      },
+    }, NOT_FOUND);
 
-    const parsed = webhookPayloadSchema.safeParse(decodeSegment(payload));
-    if (!parsed.success) throw new UnauthorizedException('Unexpected webhook payload');
-
-    return { eventId: parsed.data.eventID, order: parsed.data.webhookData };
+    // Exact match is Transak's filter; checked again so another order can never be taken for ours.
+    const found = response === NOT_FOUND ? null : (ordersResponseSchema.parse(response).data.find((order) => order.partnerOrderId === partnerOrderId) ?? null);
+    this.logger.log(`Order ${partnerOrderId} (${product}) on Transak: ${found ? `${found.id}, ${found.isBuyOrSell}, ${found.status}` : 'not submitted yet'}`);
+    return found;
   }
 
   /** The partner access token, refreshed when near expiry. Concurrent callers share one refresh. */
@@ -143,20 +146,26 @@ export class TransakApiClient implements TransakClient {
       body: JSON.stringify({ apiKey: this.options.apiKey }),
     });
     const { data } = refreshResponseSchema.parse(response);
-    this.previousToken = this.token;
     this.token = { value: data.accessToken, expiresAt: data.expiresAt * 1000 };
     this.logger.log(`Transak access token refreshed; valid until ${new Date(this.token.expiresAt).toISOString()}`);
     return this.token;
   }
 
-  /** JSON fetch; a network error or non-2xx answer is an outage to the caller. Logs the status only. */
-  private async call(url: string, init: RequestInit): Promise<unknown> {
+  /**
+   * JSON fetch; a network error or non-2xx answer is an outage to the caller. Logs the status only. With notFound,
+   * Transak's "not found" answer (a 400 saying so, for an unknown partnerOrderId) returns it instead.
+   */
+  private async call(url: string, init: RequestInit, notFound?: typeof NOT_FOUND): Promise<unknown> {
     let response: Response;
     try {
       response = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
     } catch {
       this.logger.warn(`Transak unreachable (${new URL(url).pathname})`);
       throw new ServiceUnavailableException('Transak is unreachable; try again');
+    }
+    if (notFound && (response.status === 404 || response.status === 400)) {
+      const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
+      if (typeof body?.message === 'string' && /not found/i.test(body.message)) return notFound;
     }
     if (!response.ok) {
       this.logger.warn(`Transak answered ${response.status} (${new URL(url).pathname})`);
@@ -166,11 +175,3 @@ export class TransakApiClient implements TransakClient {
   }
 }
 
-// One base64url JWT segment, as JSON; anything undecodable is a refused webhook.
-function decodeSegment(segment: string): unknown {
-  try {
-    return JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
-  } catch {
-    throw new UnauthorizedException('Malformed webhook');
-  }
-}

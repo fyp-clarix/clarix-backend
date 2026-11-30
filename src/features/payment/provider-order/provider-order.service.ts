@@ -1,41 +1,37 @@
 import { Transactional } from '@nestjs-cls/transactional';
-import { ConflictException, Inject, Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { isAddress } from 'ethers';
-import { z } from 'zod';
 import type { Env } from '../../../config/env.schema.js';
 import { Prisma } from '../../../generated/prisma/client.js';
 import { ProviderMode, ProviderOrderPurpose, ProviderOrderStatus } from '../../../generated/prisma/enums.js';
 import { DomainEventService } from '../../domain-event/domain-event.service.js';
-import { LivePublisher } from '../../live/bus/live-publisher.js';
 import { NoticeContext } from '../../notification/notice-context.js';
 import type { NotifySpecInput } from '../../notification/notification.service.js';
 import { recipients } from '../../notification/recipients.js';
 import type { AuthenticatedSession } from '../../auth/session/session.types.js';
 import { ChainService } from '../../chain/chain.service.js';
+import type { ProviderOrderDto } from '../../wallet/dto/wallet-response.dto.js';
 import { toProviderOrder } from '../../wallet/wallet.mappers.js';
 import { WalletService } from '../../wallet/wallet.service.js';
 import { TRANSAK_CLIENT, type TransakClient, type TransakOrder, type WidgetUrlRequest } from '../transak/transak.types.js';
 import type { RampSessionResponseDto } from './dto/ramp-session-response.dto.js';
 import type { StartOffRampDto, StartOnRampDto } from './dto/start-ramp.dto.js';
-import type { TransakWebhookDto } from './dto/transak-webhook.dto.js';
 import { toProviderOrderStatus } from './provider-order.mappers.js';
 import { type OrderWallet, type ProviderOrderDetail, type ProviderReport, ProviderOrderRepository, TRANSAK_PROVIDER } from './provider-order.repository.js';
 
 // Transak's widget link is single-use and expires 5 minutes after it is created.
 const WIDGET_URL_TTL_MS = 5 * 60 * 1000;
-// An on-ramp never linked to a Transak order by then was abandoned in the widget.
-const UNLINKED_ON_RAMP_TTL_MS = 60 * 60 * 1000;
+// An order Transak still doesn't know by then was abandoned in the widget (closed, or never submitted).
+const UNLINKED_ORDER_TTL_MS = 60 * 60 * 1000;
 
 type NewOrder = { purpose: ProviderOrderPurpose; fiatAmount?: string; tokenAmount?: string };
 type SettledStatus = Exclude<ProviderOrderStatus, 'PENDING'>;
 export type OffRampWalletOwner = { accountId: string } | { organizationId: string };
 
 @Injectable()
-export class ProviderOrderService implements OnModuleDestroy {
+export class ProviderOrderService {
   private readonly logger = new Logger(ProviderOrderService.name);
-  // Deposits started after a webhook was answered; awaited on shutdown so none is cut off mid-send.
-  private readonly deposits = new Set<Promise<void>>();
 
   constructor(
     private readonly repository: ProviderOrderRepository,
@@ -44,7 +40,6 @@ export class ProviderOrderService implements OnModuleDestroy {
     private readonly chainService: ChainService,
     private readonly walletService: WalletService,
     private readonly notices: NoticeContext,
-    private readonly live: LivePublisher,
     @Inject(TRANSAK_CLIENT) private readonly transak: TransakClient,
   ) {}
 
@@ -79,20 +74,7 @@ export class ProviderOrderService implements OnModuleDestroy {
   }
 
   /**
-   * A Transak webhook. Its body only says which order to look at: the order is re-read with getOrder before
-   * anything changes. An order we don't know is ignored (Transak is still answered 200). A deposit it makes
-   * ready is sent after Transak is answered, since signing can wait a block or more for a gas top-up.
-   */
-  async handleWebhook(dto: TransakWebhookDto): Promise<void> {
-    const { order: reported } = await this.transak.verifyWebhook(dto.data);
-    const ourId = z.uuid().safeParse(reported.partnerOrderId);
-    if (!ourId.success) return;
-    const remote = await this.refresh(ourId.data, reported.id);
-    if (remote) this.depositInBackground(ourId.data, remote);
-  }
-
-  /**
-   * Brings one order up to date with Transak's view of it. Used by the webhook and the sweep. Returns
+   * Brings one order up to date with Transak's view of it. Used by the sweep. Returns
    * Transak's order when it is this order's, for the deposit to check against.
    */
   async refresh(orderId: string, transakOrderId: string): Promise<TransakOrder | null> {
@@ -102,6 +84,7 @@ export class ProviderOrderService implements OnModuleDestroy {
     if (!order || remote.partnerOrderId !== order.id) return null;
     if (remote.isBuyOrSell !== (order.purpose === ProviderOrderPurpose.ON_RAMP ? 'BUY' : 'SELL')) return null;
 
+    this.logger.log(`${order.purpose} ${order.id}: Transak ${remote.id} is ${remote.isBuyOrSell} ${remote.status}`);
     let status = toProviderOrderStatus(remote.status);
     let received: string | undefined;
     // A completed on-ramp counts only once its TRNSK is seen on-chain in this order's wallet.
@@ -118,7 +101,7 @@ export class ProviderOrderService implements OnModuleDestroy {
 
   /**
    * Sends an off-ramp's TRNSK to Transak's deposit address, exactly once: the claim is committed before
-   * signing, so a webhook and the sweep arriving together, or a crash after broadcasting, never send it twice.
+   * signing, so two checks arriving together, or a crash after broadcasting, never send it twice.
    * Only the amount the user confirmed goes, and only to the address taken from Transak's own order.
    */
   private async sendDeposit(orderId: string, remote: TransakOrder): Promise<void> {
@@ -151,33 +134,56 @@ export class ProviderOrderService implements OnModuleDestroy {
 
     // The account that confirmed the withdrawal authorised this transfer.
     await this.recordDeposit(order.accountId, order, txHash);
-  }
-
-  /** Waits for deposits started after webhooks: before shutdown, and in tests. */
-  async depositsSent(): Promise<void> {
-    await Promise.all(this.deposits);
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    await this.depositsSent();
+    this.logger.log(`Off-ramp ${order.id}: deposit of ${amount} sent to Transak (${txHash})`);
   }
 
   /**
-   * The periodic check, since Transak sends each webhook once: every linked PENDING order is refreshed (and a
-   * ready deposit sent, or retried), and an on-ramp never linked within the hour is cancelled.
+   * The periodic check, every PENDING_SWEEP_INTERVAL_MS, and the only way orders move: Transak sends webhooks only
+   * to URLs its team registers, which it won't for this project (2026-11-30). A linked PENDING order is refreshed
+   * (and a ready deposit sent, or retried); an unlinked one is looked up by its partnerOrderId and linked once the
+   * user has submitted it in the widget; one still unknown to Transak after an hour is cancelled.
    */
   async sweep(now = new Date()): Promise<void> {
     for (const { id, externalOrderRef } of await this.repository.findPendingLinked()) {
-      try {
+      await this.step(id, async () => {
         const remote = await this.refresh(id, externalOrderRef!);
         if (remote) await this.sendDeposit(id, remote);
-      } catch (error) {
-        this.logger.warn(`Provider order ${id} could not be refreshed: ${error instanceof Error ? error.message : String(error)}`);
-      }
+      });
     }
 
-    for (const { id, accountId } of await this.repository.findUnlinkedOnRamp(new Date(now.getTime() - UNLINKED_ON_RAMP_TTL_MS))) {
+    const cutoff = new Date(now.getTime() - UNLINKED_ORDER_TTL_MS);
+    for (const order of await this.repository.findUnlinked({ createdAfter: cutoff })) {
+      await this.step(order.id, async () => {
+        const found = await this.transak.findOrder(order.id, order.purpose === ProviderOrderPurpose.ON_RAMP ? 'BUY' : 'SELL', order.createdAt);
+        const remote = found && (await this.refresh(order.id, found.id));
+        if (remote) await this.sendDeposit(order.id, remote);
+      });
+    }
+
+    for (const { id, accountId } of await this.repository.findUnlinked({ createdBefore: cutoff })) {
       await this.settle(accountId, id, ProviderOrderStatus.CANCELLED, null);
+    }
+  }
+
+  /** One of the caller's orders, for the page waiting on it; anyone else's is 404. */
+  async getForViewer(accountId: string, orderId: string): Promise<ProviderOrderDto> {
+    const order = await this.repository.findById(orderId);
+    if (!order || !(await this.mayView(accountId, order))) throw new NotFoundException('Order not found');
+    return toProviderOrder(order);
+  }
+
+  // The order's own account, or for an organization wallet its active ORG_ADMINs and LEAD_COORDINATORs.
+  private async mayView(accountId: string, order: ProviderOrderDetail): Promise<boolean> {
+    if (order.accountId === accountId) return true;
+    return order.wallet.organizationId !== null && this.repository.canManageOrganizationWallet(accountId, order.wallet.organizationId);
+  }
+
+  // One order's step; a failure is logged and the next check tries again.
+  private async step(orderId: string, work: () => Promise<void>): Promise<void> {
+    try {
+      await work();
+    } catch (error) {
+      this.logger.warn(`Provider order ${orderId} could not be refreshed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -227,12 +233,13 @@ export class ProviderOrderService implements OnModuleDestroy {
     return order;
   }
 
-  // Outside any transaction: the order is committed before Transak hears of it, so a webhook always finds it.
+  // Outside any transaction: the order is committed before Transak hears of it, so the check can always find it.
   private async openWidget(
     actorId: string,
     order: ProviderOrderDetail,
     request: Omit<WidgetUrlRequest, 'partnerOrderId' | 'fiatCurrency'>,
   ): Promise<RampSessionResponseDto> {
+    this.logger.log(`${order.purpose} ${order.id} created (${order.tokenAmount ? `${order.tokenAmount.toFixed()} USDC` : `${order.fiatAmount?.toFixed(2)} ${order.fiatCurrency}`}); opening a ${request.product} widget`);
     let widgetUrl: string;
     try {
       widgetUrl = await this.transak.createWidgetUrl({ ...request, partnerOrderId: order.id, fiatCurrency: order.fiatCurrency });
@@ -333,15 +340,6 @@ export class ProviderOrderService implements OnModuleDestroy {
   }
 
   // ── Deposit ──
-
-  private depositInBackground(orderId: string, remote: TransakOrder): void {
-    // Its own live scope: the request that started it has already been answered.
-    const run = this.live
-      .scope(() => this.sendDeposit(orderId, remote))
-      .catch((error: unknown) => this.logger.warn(`Off-ramp ${orderId}: deposit not sent yet: ${error instanceof Error ? error.message : String(error)}`))
-      .finally(() => this.deposits.delete(run));
-    this.deposits.add(run);
-  }
 
   // Transak may write 40 as "40.0"; anything not a TRNSK amount at all is not ours.
   private sameAmount(asked: string, confirmed: string): boolean {

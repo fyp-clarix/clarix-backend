@@ -7,14 +7,14 @@ import { OrganizationWalletRampController } from './controllers/organization-wal
 import { ProviderOrderRepository } from './provider-order.repository.js';
 import { ProviderOrderService } from './provider-order.service.js';
 import { ProviderOrderSweeper } from './provider-order.sweeper.js';
-import { TransakWebhookController } from './controllers/transak-webhook.controller.js';
+import { ProviderOrderController } from './controllers/provider-order.controller.js';
 import { WalletRampController } from './controllers/wallet-ramp.controller.js';
 
-// On-ramp and off-ramp orders: creating them, Transak's reports, and the off-ramp deposit.
+// On-ramp and off-ramp orders: creating them, following them on Transak, and the off-ramp deposit.
 // MembershipModule for @OrgRoles on the organization route.
 @Module({
   imports: [TransakModule, DomainEventModule, WalletModule, MembershipModule],
-  controllers: [WalletRampController, OrganizationWalletRampController, TransakWebhookController],
+  controllers: [WalletRampController, OrganizationWalletRampController, ProviderOrderController],
   providers: [ProviderOrderRepository, ProviderOrderService, ProviderOrderSweeper],
   exports: [ProviderOrderService],
 })

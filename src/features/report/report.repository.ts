@@ -184,7 +184,8 @@ export class ReportRepository {
 
   findProviderOrders(walletId: string, take = 200) {
     return this.db.providerOrder.findMany({
-      where: { walletId },
+      // As the wallet page: an order only once it completed.
+      where: { walletId, status: 'CONFIRMED' },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take,
       select: {

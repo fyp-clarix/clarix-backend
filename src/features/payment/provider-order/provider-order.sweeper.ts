@@ -4,7 +4,7 @@ import type { Env } from '../../../config/index.js';
 import { ProviderOrderService } from './provider-order.service.js';
 import { LivePublisher } from '../../live/bus/live-publisher.js';
 
-// Asks Transak again about pending orders, since its webhooks are sent once and may be missed. A plain
+// Asks Transak about pending orders: the only way they move, since Transak sends no webhook here. A plain
 // interval, so no scheduler dependency; off under e2e tests, which call ProviderOrderService.sweep themselves.
 @Injectable()
 export class ProviderOrderSweeper implements OnModuleInit, OnModuleDestroy {

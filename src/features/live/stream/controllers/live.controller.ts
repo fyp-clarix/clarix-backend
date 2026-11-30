@@ -7,7 +7,7 @@ import { LiveHub } from '../live-hub.js';
 
 const STREAM = [
   'Server-sent events. Each event is named after what changed (notification, unread-count, wallet,',
-  'organization-wallet, request, event, public-event, mission, assignment, participation, volunteer-assignment,',
+  'organization-wallet, provider-order, request, event, public-event, mission, assignment, participation, volunteer-assignment,',
   'money-trail, organization-application, admin-event; plus ready and ping) and carries { id, data }, where data',
   'is that resource as its REST read returns it to this viewer. Reconnecting with Last-Event-ID replays missed',
   'notifications.',

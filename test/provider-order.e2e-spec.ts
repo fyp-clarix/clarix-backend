@@ -64,8 +64,8 @@ describe('Provider orders (e2e)', () => {
       .send(body)
       .expect((res) => void bodies.push(res.body));
 
-  // Transak calls this from its servers: no cookie, Origin or CSRF token.
-  const webhook = (body: { data: string }) => request(app.getHttpServer()).post(`${API}/webhooks/transak`).send(body);
+  // The minute-by-minute check, the only way orders move (Transak won't register a webhook for this project).
+  const sweep = () => service.sweep(new Date());
 
   async function personalWallet(who: Person, balance = '0') {
     const wallet = (await wallets.findByAccountId(who.accountId))!;
@@ -113,41 +113,46 @@ describe('Provider orders (e2e)', () => {
     });
 
     // 7.
-    it('webhook: refuses a bad signature, confirms a verified delivery once even when replayed, ignores unknown orders', async () => {
+    it('the check links an order once the user submits it, confirms a verified delivery once, and leaves other orders alone', async () => {
       const member = await person('member');
+      const other = await person('other');
       const wallet = await personalWallet(member);
       const { body } = await post('/wallets/me/on-ramp', member, { fiatAmount: '100' }).expect(201);
       const orderId = body.order.id as string;
+      const myOrders = async () => (await request(app.getHttpServer()).get(`${API}/wallets/me`).set('Cookie', member.cookie).expect(200)).body.providerOrders as { id: string }[];
 
-      // Transak's order before delivery: linked, still PENDING.
-      const created = transak.setOrder({ id: 'tk-buy', partnerOrderId: orderId, isBuyOrSell: 'BUY', status: 'AWAITING_PAYMENT_FROM_USER' });
-      await webhook(transak.webhook('ORDER_CREATED', created)).expect(200);
+      // Not submitted in the widget yet: Transak has no order to find, so nothing changes.
+      await sweep();
+      expect(transak.searches).toEqual([orderId]);
+      await expect(order(orderId)).resolves.toMatchObject({ status: 'PENDING', externalOrderRef: null });
+
+      // Submitted: the check finds it by our partnerOrderId and links it, still PENDING.
+      transak.setOrder({ id: 'tk-buy', partnerOrderId: orderId, isBuyOrSell: 'BUY', status: 'AWAITING_PAYMENT_FROM_USER' });
+      await sweep();
       await expect(order(orderId)).resolves.toMatchObject({ status: 'PENDING', externalOrderRef: 'tk-buy', providerStatus: 'AWAITING_PAYMENT_FROM_USER' });
+      // A top-up is no transaction until it is confirmed: not in the wallet list, but the waiting page can read it.
+      expect(await myOrders()).toEqual([]);
+      const waiting = await request(app.getHttpServer()).get(`${API}/provider-orders/${orderId}`).set('Cookie', member.cookie).expect(200);
+      expect(waiting.body).toMatchObject({ id: orderId, status: 'PENDING', providerStatus: 'AWAITING_PAYMENT_FROM_USER' });
+      await request(app.getHttpServer()).get(`${API}/provider-orders/${orderId}`).set('Cookie', other.cookie).expect(404);
 
-      // Transak delivers 99.5 TRNSK although its quote said 100: the chain's amount is recorded.
+      // Transak delivers 99.5 TRNSK although its quote said 100: the chain's amount is recorded, once.
       const hash = chain.deliver(wallet.address, chainService.toUnits('99.5'));
-      const completed = transak.setOrder({ id: 'tk-buy', isBuyOrSell: 'BUY', status: 'COMPLETED', cryptoAmount: '100', transactionHash: hash });
-
-      await webhook(transak.webhook('ORDER_COMPLETED', completed, 'not-the-access-token')).expect(401);
-      await webhook({ data: 'not-a-jwt' }).expect(401);
-      await expect(order(orderId)).resolves.toMatchObject({ status: 'PENDING' });
-
-      await webhook(transak.webhook('ORDER_COMPLETED', completed)).expect(200);
-      await webhook(transak.webhook('ORDER_COMPLETED', completed)).expect(200);
+      transak.setOrder({ id: 'tk-buy', isBuyOrSell: 'BUY', status: 'COMPLETED', cryptoAmount: '100', transactionHash: hash });
+      await sweep();
+      await sweep();
       const confirmed = await order(orderId);
       expect(confirmed).toMatchObject({ status: 'CONFIRMED', providerStatus: 'COMPLETED' });
       expect(confirmed.tokenAmount?.toString()).toBe('99.5');
       expect(confirmed.deliveryTxHash).toBe(hash.toLowerCase());
       await expect(updates(orderId)).resolves.toBe(1);
-      // The buyer's own wallet links Transak's delivery transaction.
-      const mine = await request(app.getHttpServer()).get(`${API}/wallets/me`).set('Cookie', member.cookie).expect(200);
-      expect(mine.body.providerOrders).toMatchObject([{ id: orderId, status: 'CONFIRMED', tokenAmount: '99.5', deliveryTxHash: hash.toLowerCase(), depositTxHash: null }]);
+      // Now it is in the wallet, with Transak's delivery transaction.
+      expect(await myOrders()).toMatchObject([{ id: orderId, status: 'CONFIRMED', tokenAmount: '99.5', deliveryTxHash: hash.toLowerCase(), depositTxHash: null }]);
 
-      // Orders we never created: answered 200, nothing stored.
-      const stranger = transak.setOrder({ id: 'tk-unknown', partnerOrderId: randomUUID(), isBuyOrSell: 'BUY', status: 'COMPLETED' });
-      await webhook(transak.webhook('ORDER_COMPLETED', stranger)).expect(200);
-      const notOurs = transak.setOrder({ id: 'tk-other', partnerOrderId: 'their-own-id', isBuyOrSell: 'BUY', status: 'COMPLETED' });
-      await webhook(transak.webhook('ORDER_COMPLETED', notOurs)).expect(200);
+      // Transak orders that aren't ours are never linked to anything.
+      transak.setOrder({ id: 'tk-unknown', partnerOrderId: randomUUID(), isBuyOrSell: 'BUY', status: 'COMPLETED' });
+      transak.setOrder({ id: 'tk-other', partnerOrderId: 'their-own-id', isBuyOrSell: 'BUY', status: 'COMPLETED' });
+      await sweep();
       await expect(prisma.providerOrder.count({ where: { externalOrderRef: { in: ['tk-unknown', 'tk-other'] } } })).resolves.toBe(0);
     });
 
@@ -158,27 +163,26 @@ describe('Provider orders (e2e)', () => {
 
       // The delivery went to someone else's wallet.
       const elsewhere = chain.deliver((await personalWallet(other)).address, chainService.toUnits('50'));
-      const remote = transak.setOrder({ id: 'tk-buy', partnerOrderId: body.order.id, isBuyOrSell: 'BUY', status: 'COMPLETED', transactionHash: elsewhere });
-      await webhook(transak.webhook('ORDER_COMPLETED', remote)).expect(200);
+      transak.setOrder({ id: 'tk-buy', partnerOrderId: body.order.id, isBuyOrSell: 'BUY', status: 'COMPLETED', transactionHash: elsewhere });
+      await sweep();
       await expect(order(body.order.id)).resolves.toMatchObject({ status: 'PENDING', providerStatus: 'COMPLETED', deliveryTxHash: null });
 
-      // A webhook for a sell order can't settle a buy.
+      // A sell order can't settle a buy.
       transak.setOrder({ id: 'tk-sell', partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'COMPLETED' });
       await service.refresh(body.order.id, 'tk-sell');
       await expect(order(body.order.id)).resolves.toMatchObject({ status: 'PENDING', externalOrderRef: 'tk-buy' });
     });
 
-    it('sweep: catches a missed webhook, maps failures, and cancels an on-ramp never started within the hour', async () => {
+    it('sweep: maps failures, and cancels an order Transak never saw within the hour', async () => {
       const member = await person('member');
       const wallet = await personalWallet(member);
       const missed = (await post('/wallets/me/on-ramp', member, { fiatAmount: '20' }).expect(201)).body.order.id as string;
       const refunded = (await post('/wallets/me/on-ramp', member, { fiatAmount: '30' }).expect(201)).body.order.id as string;
       const abandoned = (await post('/wallets/me/on-ramp', member, { fiatAmount: '40' }).expect(201)).body.order.id as string;
 
-      // Both were linked by an early webhook; their final webhooks never arrived.
-      for (const [id, ref] of [[missed, 'tk-1'], [refunded, 'tk-2']]) {
-        await webhook(transak.webhook('ORDER_CREATED', transak.setOrder({ id: ref, partnerOrderId: id, isBuyOrSell: 'BUY', status: 'PROCESSING' }))).expect(200);
-      }
+      // Both were submitted and linked while processing; the third was never submitted.
+      for (const [id, ref] of [[missed, 'tk-1'], [refunded, 'tk-2']]) transak.setOrder({ id: ref, partnerOrderId: id, isBuyOrSell: 'BUY', status: 'PROCESSING' });
+      await sweep();
       transak.setOrder({ id: 'tk-1', isBuyOrSell: 'BUY', status: 'COMPLETED', transactionHash: chain.deliver(wallet.address, chainService.toUnits('20')) });
       transak.setOrder({ id: 'tk-2', isBuyOrSell: 'BUY', status: 'REFUNDED' });
 
@@ -201,18 +205,18 @@ describe('Provider orders (e2e)', () => {
 
     await service.sweep(new Date(Date.now() + 61 * 60_000));
     expect(transak.lookups).toEqual([]);
+    expect(transak.searches).toEqual([]);
     await expect(order(offRamp.id)).resolves.toMatchObject({ status: 'PENDING', providerStatus: 'AWAITING_PAYMENT_FROM_USER' });
     await expect(order(onRamp.id)).resolves.toMatchObject({ status: 'PENDING' });
   });
 
   describe('off-ramp', () => {
     // Starts an off-ramp and has Transak report its deposit address and the amount it expects, as after the
-    // user enters bank details; the deposit the webhook starts is awaited.
+    // user enters bank details; the next check links it and sends the deposit.
     async function readyOffRamp(path: string, who: Person, tokenAmount: string, ref: string, asked = tokenAmount) {
       const { body } = await post(path, who, { tokenAmount }).expect(201);
-      const remote = transak.setOrder({ id: ref, partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: depositAddress, cryptoAmount: asked, fiatAmount: '160.555' });
-      await webhook(transak.webhook('ORDER_CREATED', remote)).expect(200);
-      await service.depositsSent();
+      transak.setOrder({ id: ref, partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: depositAddress, cryptoAmount: asked, fiatAmount: '160.555' });
+      await sweep();
       return body.order.id as string;
     }
     const deposits = (orderId: string) => prisma.activityLog.findMany({ where: { subjectId: orderId, action: 'OFF_RAMP_DEPOSIT_SENT' } });
@@ -230,15 +234,13 @@ describe('Provider orders (e2e)', () => {
       });
 
       // Transak echoing our own wallet back is never taken as the deposit address.
-      const echoed = transak.setOrder({ id: 'tk-sell', partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: wallet.address, cryptoAmount: '40' });
-      await webhook(transak.webhook('ORDER_CREATED', echoed)).expect(200);
-      await service.depositsSent();
+      transak.setOrder({ id: 'tk-sell', partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: wallet.address, cryptoAmount: '40' });
+      await sweep();
       await expect(order(body.order.id)).resolves.toMatchObject({ depositAddress: null, depositTxHash: null });
 
       // An address without the amount Transak expects: kept, but nothing is sent yet.
-      const ready = transak.setOrder({ id: 'tk-sell', isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: depositAddress, cryptoAmount: null, fiatAmount: '160.555' });
-      await webhook(transak.webhook('ORDER_CREATED', ready)).expect(200);
-      await service.depositsSent();
+      transak.setOrder({ id: 'tk-sell', isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: depositAddress, cryptoAmount: null, fiatAmount: '160.555' });
+      await sweep();
       const stored = await order(body.order.id);
       expect(stored).toMatchObject({ depositAddress, depositTxHash: null });
       expect(stored.fiatAmount?.toFixed(2)).toBe('160.56');
@@ -252,11 +254,10 @@ describe('Provider orders (e2e)', () => {
       const { body } = await post('/wallets/me/off-ramp', owner, { tokenAmount: '40' }).expect(201);
       const orderId = body.order.id as string;
 
-      // Transak's webhook arrives twice while the sweep runs: one transfer.
-      const remote = transak.setOrder({ id: 'tk-sell', partnerOrderId: orderId, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: depositAddress, cryptoAmount: '40.0' });
-      await Promise.all([webhook(transak.webhook('ORDER_CREATED', remote)).expect(200), webhook(transak.webhook('ORDER_UPDATED', remote)).expect(200), service.sweep(new Date())]);
-      await service.depositsSent();
-      await service.sweep(new Date());
+      // Two checks at once (two backend instances, say): one transfer.
+      transak.setOrder({ id: 'tk-sell', partnerOrderId: orderId, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: depositAddress, cryptoAmount: '40.0' });
+      await Promise.all([sweep(), sweep(), sweep()]);
+      await sweep();
 
       await expect(chainService.balances(depositAddress)).resolves.toMatchObject({ trnsk: '40' });
       await expect(chainService.balances(wallet.address)).resolves.toMatchObject({ trnsk: '60' });
@@ -265,10 +266,12 @@ describe('Provider orders (e2e)', () => {
       // The account that confirmed the withdrawal is the one who authorised the transfer.
       expect(logged[0].actorId).toBe(owner.accountId);
 
-      // The wallet page shows the deposit's hash, never the address.
-      const mine = (await request(app.getHttpServer()).get(`${API}/wallets/me`).set('Cookie', owner.cookie).expect(200)).body.providerOrders as { id: string }[];
-      expect(mine.find((o) => o.id === orderId)).toMatchObject({ status: 'PENDING', depositTxHash: expect.stringMatching(/^0x[0-9a-f]{64}$/) });
-      expect(JSON.stringify(mine)).not.toContain(depositAddress);
+      // Not a transaction until paid out: the waiting page reads the order itself, with the deposit's hash.
+      const myOrders = async () => (await request(app.getHttpServer()).get(`${API}/wallets/me`).set('Cookie', owner.cookie).expect(200)).body.providerOrders as { id: string }[];
+      expect(await myOrders()).toEqual([]);
+      const waiting = await request(app.getHttpServer()).get(`${API}/provider-orders/${orderId}`).set('Cookie', owner.cookie).expect(200);
+      expect(waiting.body).toMatchObject({ status: 'PENDING', depositTxHash: expect.stringMatching(/^0x[0-9a-f]{64}$/) });
+      expect(JSON.stringify(waiting.body)).not.toContain(depositAddress);
       // The manual route is gone.
       await post(`/provider-orders/${orderId}/deposit`, owner).expect(404);
 
@@ -276,6 +279,10 @@ describe('Provider orders (e2e)', () => {
       await service.sweep(new Date());
       await expect(order(orderId)).resolves.toMatchObject({ status: 'CONFIRMED' });
       await expect(deposits(orderId)).resolves.toHaveLength(1);
+      // Paid out: now it is in the wallet, never with the address.
+      const listed = await myOrders();
+      expect(listed).toMatchObject([{ id: orderId, status: 'CONFIRMED' }]);
+      expect(JSON.stringify(listed)).not.toContain(depositAddress);
     });
 
     it('refuses an amount other than the one confirmed, and fails the order when the wallet can’t cover it', async () => {
@@ -289,9 +296,8 @@ describe('Provider orders (e2e)', () => {
       const { body } = await post('/wallets/me/off-ramp', owner, { tokenAmount: '30' }).expect(201);
       const elsewhere = await personalWallet(await person('elsewhere'));
       await wallets.sendFrom(wallet.id, elsewhere.address, '100');
-      const emptied = transak.setOrder({ id: 'tk-empty', partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: depositAddress, cryptoAmount: '30' });
-      await webhook(transak.webhook('ORDER_CREATED', emptied)).expect(200);
-      await service.depositsSent();
+      transak.setOrder({ id: 'tk-empty', partnerOrderId: body.order.id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: depositAddress, cryptoAmount: '30' });
+      await sweep();
       await expect(order(body.order.id)).resolves.toMatchObject({ status: 'FAILED', depositStartedAt: null, depositTxHash: null });
       await expect(chainService.balances(depositAddress)).resolves.toMatchObject({ trnsk: '0' });
       await expect(prisma.activityLog.count({ where: { action: 'OFF_RAMP_DEPOSIT_SENT' } })).resolves.toBe(0);
@@ -345,15 +351,15 @@ describe('Provider orders (e2e)', () => {
 
     const onRamp = (await post('/wallets/me/on-ramp', owner, { fiatAmount: '100' }).expect(201)).body.order.id as string;
     // Transak's report carries the user's details; none of it may be stored.
-    const leaky = transak.setOrder({ id: 'tk-buy', partnerOrderId: onRamp, isBuyOrSell: 'BUY', status: 'COMPLETED', transactionHash: chain.deliver(wallet.address, chainService.toUnits('100')) });
-    await webhook(transak.webhook('ORDER_COMPLETED', { ...leaky, email: owner.email, bankAccount: 'GB00SYNTH0000000000', userKycName: 'Synthetic Person' } as typeof leaky)).expect(200);
+    transak.setOrder({ id: 'tk-buy', partnerOrderId: onRamp, isBuyOrSell: 'BUY', status: 'COMPLETED', transactionHash: chain.deliver(wallet.address, chainService.toUnits('100')) });
+    await sweep();
 
     const personalSell = await post('/wallets/me/off-ramp', owner, { tokenAmount: '30' }).expect(201);
     const orgSell = await post(`/organizations/${org.id}/wallet/off-ramp`, admin, { tokenAmount: '30' }).expect(201);
     for (const [id, ref] of [[personalSell.body.order.id, 'tk-s1'], [orgSell.body.order.id, 'tk-s2']]) {
-      await webhook(transak.webhook('ORDER_CREATED', transak.setOrder({ id: ref, partnerOrderId: id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: depositAddress, cryptoAmount: '30' }))).expect(200);
+      transak.setOrder({ id: ref, partnerOrderId: id, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: depositAddress, cryptoAmount: '30' });
     }
-    await service.depositsSent();
+    await sweep();
     expect(await prisma.activityLog.count({ where: { action: 'OFF_RAMP_DEPOSIT_SENT' } })).toBe(2);
     bodies.push((await request(app.getHttpServer()).get(`${API}/wallets/me`).set('Cookie', owner.cookie).expect(200)).body);
     bodies.push((await request(app.getHttpServer()).get(`${API}/organizations/${org.id}/wallet`).set('Cookie', admin.cookie).expect(200)).body);

@@ -10,6 +10,7 @@ import { VolunteerAssignmentService } from '../../mission/volunteer-assignment/v
 import { NotificationService } from '../../notification/notification.service.js';
 import { MembershipService } from '../../organization/membership/membership.service.js';
 import { OrganizationService } from '../../organization/organization.service.js';
+import { ProviderOrderService } from '../../payment/provider-order/provider-order.service.js';
 import { PublicEventService } from '../../request/public-event/public-event.service.js';
 import { RequestService } from '../../request/request.service.js';
 import { WalletService } from '../../wallet/wallet.service.js';
@@ -36,6 +37,7 @@ export class LiveResolvers {
     private readonly volunteers: VolunteerAssignmentService,
     private readonly moneyTrail: MoneyTrailService,
     private readonly organizations: OrganizationService,
+    private readonly providerOrders: ProviderOrderService,
   ) {}
 
   async resolve(resource: LiveResource, id: string, viewer: Viewer): Promise<unknown> {
@@ -68,6 +70,8 @@ export class LiveResolvers {
         const allowed = membership?.organizationId === id && (membership.role === MembershipRole.ORG_ADMIN || membership.role === MembershipRole.LEAD_COORDINATOR);
         return allowed ? this.wallets.getOrganization(id) : null;
       }
+      case 'provider-order':
+        return this.providerOrders.getForViewer(viewer.accountId, id);
       case 'request':
         return this.requests.getRequest(viewer, id);
       case 'event':

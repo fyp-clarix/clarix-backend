@@ -2,6 +2,7 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { ProviderOrderStatus } from '../../generated/prisma/enums.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 
 export const walletView = {
@@ -105,7 +106,9 @@ export class WalletRepository {
         select: transferView,
       }),
       this.txHost.tx.providerOrder.findMany({
-        where: { walletId },
+        // A top-up or withdrawal is a transaction only once it completed (2026-11-30): until then the page waits
+        // on the order itself, and an abandoned or failed one is never shown.
+        where: { walletId, status: ProviderOrderStatus.CONFIRMED },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: HISTORY_LIMIT,
         select: providerOrderView,

@@ -1,6 +1,5 @@
 import { type CanActivate, type ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { IS_EXTERNAL_WEBHOOK_KEY } from '../decorators/external-webhook.decorator.js';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 import { SessionService } from '../session/session.service.js';
 import type { AuthenticatedRequest } from '../session/session.types.js';
@@ -25,13 +24,6 @@ export class SessionGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const isUnsafe = UNSAFE_METHODS.has(request.method);
-
-    // 0. A provider's webhook: no browser is involved, and the handler verifies the signed payload.
-    const isExternalWebhook = this.reflector.getAllAndOverride<boolean>(IS_EXTERNAL_WEBHOOK_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
-    if (isExternalWebhook) return true;
 
     // 1. Before the @Public check, so login and register are protected from login CSRF.
     if (isUnsafe) {

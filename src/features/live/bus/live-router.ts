@@ -241,11 +241,11 @@ export class LiveRouter {
   }
 
   private async providerOrder(orderId: string, out: Messages): Promise<void> {
-    const order = await this.db.providerOrder.findUnique({
-      where: { id: orderId },
-      select: { wallet: { select: { accountId: true, organizationId: true } } },
-    });
+    const order = await this.db.providerOrder.findUnique({ where: { id: orderId }, select: { accountId: true, wallet: { select: { accountId: true, organizationId: true } } } });
     if (!order) return;
+    const topics = [topic.account(order.accountId)];
+    if (order.wallet.organizationId) topics.push(topic.organizationWallet(order.wallet.organizationId));
+    out.add('provider-order', orderId, topics);
     this.wallet(order.wallet, out);
     // The hub sends nothing unless the order is on the public trail (a recipient's sent cash-out).
     out.add('money-trail', `CASH_OUT:${orderId}`, [topic.transparency]);
