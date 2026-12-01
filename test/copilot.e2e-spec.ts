@@ -1,5 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { createServer, type Server } from 'node:http';
+import sharp from 'sharp';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { MembershipRole } from '../src/generated/prisma/enums.js';
@@ -21,6 +22,8 @@ describe('Copilot and agents (e2e)', () => {
 
   beforeAll(async () => {
     app = await createTestApp();
+    // Listening, so an attachment action's upload can reach this API (the backend calls itself).
+    await app.listen(0, '127.0.0.1');
     prisma = app.get(PrismaService);
     // A stand-in for clarix-agents: checks the backend's credential, keeps the turn, streams a short reply.
     stub = createServer((req, res) => {
@@ -222,6 +225,69 @@ describe('Copilot and agents (e2e)', () => {
       const first = await suggest(w, '30');
       await suggest(w, '60');
       await expect(prisma.agentRecommendation.findUniqueOrThrow({ where: { id: first.body.id } })).resolves.toMatchObject({ status: 'STALE' });
+    });
+  });
+
+  describe('attachments', () => {
+    let image: Buffer;
+    beforeAll(async () => {
+      image = await sharp({ create: { width: 320, height: 240, channels: 3, background: '#5c6f7a' } }).png().toBuffer();
+    });
+    const photo = async () => image;
+    const upload = (who: Person, threadId: string) =>
+      request(app.getHttpServer())
+        .post(`${API}/copilot/threads/${threadId}/attachments`)
+        .set('Cookie', who.cookie)
+        .set('Origin', ORIGIN)
+        .set('X-CSRF-Token', who.csrfToken)
+        .attach('file', image, 'photo.png');
+    const avatarCard = (attachmentIds: string[]) => ({
+      tool: 'set_profile_picture', method: 'PUT', path: '/auth/me/avatar', body: null, multipart: true, uploadField: 'file', attachmentIds,
+      summary: { title: 'Set your profile picture', fields: [] },
+    });
+
+    it('uploads an attached image only through the backend, exactly as confirmed, once', async () => {
+      const me = await person('me');
+      const { threadId, token } = await conversation(me);
+      const attached = await upload(me, threadId).expect(201);
+      expect(attached.body).toMatchObject({ contentType: 'image/webp' });
+      await asUser('get', `/copilot/attachments/${attached.body.id}`, me).expect(200).expect('Content-Type', /image\/webp/);
+
+      // A turn carries it; the stored message shows it.
+      await asUser('post', `/copilot/threads/${threadId}/turns`, me, { message: 'Use this as my picture', attachmentIds: [attached.body.id] }).expect(200);
+      const messages = await asUser('get', `/copilot/threads/${threadId}/messages`, me).expect(200);
+      expect(messages.body.items.at(-2).parts).toEqual([{ type: 'attachment', attachmentId: attached.body.id }]);
+
+      // Only upload routes, the right field and count, and images from this conversation.
+      await asCopilot('post', `/copilot/threads/${threadId}/actions`, token, { ...avatarCard([attached.body.id]), method: 'POST', path: '/appeals' }).expect(400);
+      await asCopilot('post', `/copilot/threads/${threadId}/actions`, token, { ...avatarCard([attached.body.id]), uploadField: 'photos' }).expect(400);
+      const card = await asCopilot('post', `/copilot/threads/${threadId}/actions`, token, avatarCard([attached.body.id])).expect(201);
+      await asUser('post', `/copilot/threads/${threadId}/turns`, me, { action: { id: card.body.id, decision: 'confirm' } }).expect(200);
+
+      // The copilot can't upload its own bytes for the confirmed card...
+      await request(app.getHttpServer())
+        .put(`${API}/auth/me/avatar`)
+        .set('Authorization', `Delegated ${token}`)
+        .set('X-Copilot-Action', card.body.id)
+        .attach('file', await photo(), 'other.png')
+        .expect(403);
+      // ...only ask the backend to make it from the stored image, once.
+      const done = await asCopilot('post', `/copilot/actions/${card.body.id}/execute`, token).expect(200);
+      expect(done.body.url).toEqual(expect.any(String));
+      await expect(prisma.account.findUniqueOrThrow({ where: { id: me.accountId } })).resolves.toMatchObject({ avatarKey: expect.any(String) });
+      await asCopilot('post', `/copilot/actions/${card.body.id}/execute`, token).expect(409);
+    });
+
+    it('keeps attachments to their owner and conversation', async () => {
+      const me = await person('me');
+      const other = await person('other');
+      const { threadId, token } = await conversation(me);
+      const theirThread = await asUser('post', '/copilot/threads', other).expect(201);
+      const theirs = await upload(other, theirThread.body.id).expect(201);
+      await upload(me, theirThread.body.id).expect(404);
+      await asUser('get', `/copilot/attachments/${theirs.body.id}`, me).expect(404);
+      await asUser('post', `/copilot/threads/${threadId}/turns`, me, { message: 'x', attachmentIds: [theirs.body.id] }).expect(400);
+      await asCopilot('post', `/copilot/threads/${threadId}/actions`, token, avatarCard([theirs.body.id])).expect(400);
     });
   });
 });

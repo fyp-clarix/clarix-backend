@@ -17,6 +17,9 @@ export const actionView = {
   body: true,
   summary: true,
   status: true,
+  attachmentIds: true,
+  uploadField: true,
+  consumedAt: true,
   createdAt: true,
   expiresAt: true,
 } satisfies Prisma.PendingActionSelect;
@@ -63,6 +66,21 @@ export class CopilotRepository {
 
   findAction(id: string) {
     return this.txHost.tx.pendingAction.findUnique({ where: { id }, select: actionView });
+  }
+
+  createAttachment(data: Prisma.CopilotAttachmentUncheckedCreateInput) {
+    return this.txHost.tx.copilotAttachment.create({ data, select: { id: true, contentType: true, byteSize: true, createdAt: true } });
+  }
+
+  findAttachment(id: string) {
+    return this.txHost.tx.copilotAttachment.findUnique({ where: { id }, select: { id: true, threadId: true, accountId: true, objectRef: true, contentType: true } });
+  }
+
+  /** The thread's own attachments among `ids`, in the order asked. */
+  async threadAttachments(threadId: string, accountId: string, ids: string[]) {
+    const rows = await this.txHost.tx.copilotAttachment.findMany({ where: { id: { in: ids }, threadId, accountId }, select: { id: true, objectRef: true } });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return ids.map((id) => byId.get(id)).filter((r): r is { id: string; objectRef: string } => !!r);
   }
 
   /** PENDING → CONFIRMED or CANCELLED by the user, once and before it expires. */

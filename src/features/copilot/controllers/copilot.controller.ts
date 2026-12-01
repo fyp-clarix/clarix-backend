@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Header, HttpCode, Logger, Param, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, Header, Headers, HttpCode, Logger, Param, Post, Res, StreamableFile, UploadedFile } from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiCreatedResponse,
@@ -7,6 +7,7 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiProduces,
+  ApiBadRequestResponse,
   ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -17,8 +18,11 @@ import { CurrentDelegation } from '../../auth/decorators/current-delegation.deco
 import { CurrentSession } from '../../auth/decorators/current-session.decorator.js';
 import type { AuthenticatedSession, RequestDelegation } from '../../auth/session/session.types.js';
 import { CopilotService } from '../copilot.service.js';
+import { ImageUpload, type UploadedImage, uploadedBytes } from '../../storage/decorators/image-upload.decorator.js';
 import {
   type ActionDto,
+  type AttachmentDto,
+  attachmentSchema,
   type ActionResultDto,
   actionResultSchema,
   actionSchema,
@@ -111,7 +115,7 @@ export class CopilotController {
       return;
     }
 
-    res.status(200).set({ 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
+    res.status(200).set({ 'content-type': 'text/event-stream', 'cache-control': 'no-store, no-transform', connection: 'keep-alive', 'x-accel-buffering': 'no' });
     res.flushHeaders();
 
     // Relay every event as it arrives; keep the final one to store as the reply.
@@ -143,6 +147,30 @@ export class CopilotController {
     }
   }
 
+  // An image for the copilot to use (a picture to set, or mission proof); used only by a card the user confirms.
+  @Post('threads/:threadId/attachments')
+  @UserOnly()
+  @ImageUpload()
+  @ApiCreatedResponse({ standardSchema: attachmentSchema })
+  @ApiNotFoundResponse({ description: 'Not one of your threads' })
+  attach(
+    @CurrentSession() auth: AuthenticatedSession,
+    @Param('threadId', { schema: z.uuid() }) threadId: string,
+    @UploadedFile() file: UploadedImage,
+  ): Promise<AttachmentDto> {
+    return this.copilot.attach(auth, threadId, uploadedBytes(file));
+  }
+
+  @Get('attachments/:attachmentId')
+  @Header('Cache-Control', 'private, no-store')
+  @ApiProduces('image/webp')
+  @ApiOkResponse({ description: 'The attached image (its owner only)' })
+  @ApiNotFoundResponse({ description: 'Not one of your attachments' })
+  async openAttachment(@CurrentSession() auth: AuthenticatedSession, @Param('attachmentId', { schema: z.uuid() }) id: string): Promise<StreamableFile> {
+    const file = await this.copilot.openAttachment(auth, id);
+    return new StreamableFile(file.body, { type: file.contentType, length: file.byteSize ?? undefined });
+  }
+
   @Get('actions/:actionId')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: actionSchema })
@@ -164,6 +192,22 @@ export class CopilotController {
     @Body({ schema: createActionSchema }) dto: CreateActionDto,
   ): Promise<ActionDto> {
     return this.copilot.createAction(auth, delegation, threadId, dto);
+  }
+
+  // A confirmed attachment action: the backend builds the upload from the stored images and makes it as the user.
+  @Post('actions/:actionId/execute')
+  @CopilotWritable()
+  @ApiOkResponse({ description: "The upload route's own answer, status mirrored" })
+  @ApiBadRequestResponse({ description: 'The action has no attachments' })
+  @ApiConflictResponse({ description: 'Not confirmed, or already used' })
+  async execute(
+    @CurrentDelegation() delegation: RequestDelegation,
+    @Param('actionId', { schema: z.uuid() }) id: string,
+    @Headers('authorization') authorization: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const result = await this.copilot.execute(delegation, id, authorization);
+    res.status(result.status).json(result.body);
   }
 
   @Post('actions/:actionId/result')

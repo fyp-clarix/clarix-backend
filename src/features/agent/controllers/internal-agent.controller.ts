@@ -1,8 +1,12 @@
-import { Body, Controller, Post } from '@nestjs/common';
+import { Body, Controller, HttpCode, Post } from '@nestjs/common';
 import { ApiCreatedResponse, ApiExcludeController } from '@nestjs/swagger';
 import { AgentServiceOnly } from '../../auth/decorators/agent-access.decorator.js';
 import { AgentService } from '../agent.service.js';
 import {
+  type CreateBriefingDto,
+  createBriefingSchema,
+  type CreateReminderDto,
+  createReminderSchema,
   type CreateRecommendationDto,
   createRecommendationSchema,
   type CreateUrgencyDto,
@@ -24,6 +28,19 @@ export class InternalAgentController {
   @ApiCreatedResponse({ standardSchema: urgencyResponseSchema })
   recordUrgency(@Body({ schema: createUrgencySchema }) dto: CreateUrgencyDto): Promise<{ id: string }> {
     return this.agentService.recordUrgency(dto);
+  }
+
+  // A stalled-mission reminder: a notification only, at most daily per mission and stage.
+  @Post('reminders')
+  @HttpCode(204)
+  remind(@Body({ schema: createReminderSchema }) dto: CreateReminderDto): Promise<void> {
+    return this.agentService.remind(dto);
+  }
+
+  @Post('briefings')
+  @ApiCreatedResponse({ standardSchema: urgencyResponseSchema })
+  recordBriefing(@Body({ schema: createBriefingSchema }) dto: CreateBriefingDto): Promise<{ id: string }> {
+    return this.agentService.recordBriefing(dto);
   }
 
   @Post('recommendations')

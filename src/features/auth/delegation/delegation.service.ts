@@ -46,6 +46,22 @@ export class DelegationService {
     return { sessionId: parsed.data.sid, accountId: parsed.data.aid, threadId: parsed.data.tid };
   }
 
+  /**
+   * Signs an attachment action's upload as made by the backend itself (POST /copilot/actions/{id}/execute), never by
+   * the agents service: the guard refuses an attachment action without it, so the stored files can't be swapped.
+   */
+  executorSignature(actionId: string): string {
+    if (!this.secret) throw new Error('AGENT_DELEGATION_SECRET is not set');
+    return this.sign(`executor:${actionId}`);
+  }
+
+  verifyExecutor(actionId: string, signature: unknown): boolean {
+    if (!this.secret || typeof signature !== 'string') return false;
+    const expected = Buffer.from(this.sign(`executor:${actionId}`));
+    const given = Buffer.from(signature);
+    return expected.length === given.length && timingSafeEqual(expected, given);
+  }
+
   private sign(payload: string): string {
     return createHmac('sha256', this.secret!).update(payload).digest('base64url');
   }

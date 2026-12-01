@@ -41,9 +41,22 @@ export const COPILOT_WRITE_ROUTES = [
   route('POST', '/missions/:id/completion'),
   route('POST', '/missions/:id/cancel'),
   route('POST', '/recommendations/:id/(approve|reject)'),
+  route('POST', '/requests/:id/urgency/override'),
+  route('DELETE', '/requests/:id/urgency/override'),
   // Administration
   route('POST', '/admin/organizations/:id/(approve|reject)'),
   route('POST', '/admin/accounts/:id/(suspend|reactivate)'),
 ] as const;
 
 export const isCopilotWritable = (method: string, path: string) => COPILOT_WRITE_ROUTES.some((r) => r.method === method && r.pattern.test(path));
+
+/** The upload routes a chat attachment may go to, with the form field and how many files each takes. */
+const ATTACHMENT_ROUTES = [
+  { ...route('PUT', '/auth/me/avatar'), field: 'file', maxFiles: 1 },
+  { ...route('PUT', '/organizations/:id/logo'), field: 'file', maxFiles: 1 },
+  { ...route('PUT', '/admin/events/:id/cover'), field: 'file', maxFiles: 1 },
+  { ...route('PUT', '/organizations/:id/inventory/:id/image'), field: 'file', maxFiles: 1 },
+  { ...route('POST', '/missions/:id/completion'), field: 'photos', maxFiles: 5 },
+] as const;
+
+export const attachmentRoute = (method: string, path: string) => ATTACHMENT_ROUTES.find((r) => r.method === method && r.pattern.test(path)) ?? null;

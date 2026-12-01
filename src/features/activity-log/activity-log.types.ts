@@ -8,6 +8,7 @@ import { requestActivityLogActions as request } from '../request/request.activit
 import { missionActivityLogActions as mission } from '../mission/mission.activity-log.js';
 import { donationActivityLogActions as donation } from '../donation/donation.activity-log.js';
 import { providerOrderActivityLogActions as providerOrder } from '../payment/provider-order/provider-order.activity-log.js';
+import { agentActivityLogActions as agent } from '../agent/agent.activity-log.js';
 
 // Each feature defines its own actions, with an explicit allowlist of safe fields, in a
 // <feature>.activity-log.ts file. This union is the registry of every allowed action:
@@ -62,6 +63,11 @@ export const recordActivityLogSchema = z.discriminatedUnion('action', [
   providerOrder.PROVIDER_ORDER_CREATED,
   providerOrder.PROVIDER_ORDER_UPDATED,
   providerOrder.OFF_RAMP_DEPOSIT_SENT,
+
+  agent.RECOMMENDATION_APPROVED,
+  agent.RECOMMENDATION_REJECTED,
+  agent.URGENCY_OVERRIDDEN,
+  agent.URGENCY_OVERRIDE_CLEARED,
 ]);
 
 export const activityLogPageSchema = z.strictObject({

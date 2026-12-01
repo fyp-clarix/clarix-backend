@@ -29,7 +29,11 @@ export function bodyHash(body: unknown): string {
 export class CopilotActionGate {
   constructor(private readonly txHost: TransactionHost<TransactionalAdapterPrisma<PrismaService>>) {}
 
-  async consume(input: { actionId: string; accountId: string; threadId: string; method: string; path: string; body: unknown; multipart: boolean }): Promise<boolean> {
+  /**
+   * `executor`: the call carries the backend's own signature for this action. Only then may an action with chat
+   * attachments be used (the backend builds that upload from the stored files); without it, only actions with none.
+   */
+  async consume(input: { actionId: string; accountId: string; threadId: string; method: string; path: string; body: unknown; multipart: boolean; executor: boolean }): Promise<boolean> {
     const now = new Date();
     const { count } = await this.txHost.tx.pendingAction.updateMany({
       where: {
@@ -43,6 +47,7 @@ export class CopilotActionGate {
         path: input.path,
         // A multipart body (pictures, proof photos) is parsed after guards run, so those actions bind method and path.
         bodyHash: input.multipart ? null : bodyHash(input.body),
+        attachmentIds: input.executor ? { isEmpty: false } : { isEmpty: true },
       },
       data: { consumedAt: now },
     });

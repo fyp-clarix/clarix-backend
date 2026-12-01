@@ -13,6 +13,8 @@ import { DelegationService } from '../delegation/delegation.service.js';
 import { apiPath, CopilotActionGate } from '../delegation/copilot-action-gate.js';
 
 export const COPILOT_ACTION_HEADER = 'x-copilot-action';
+/** The backend's own signature on an attachment upload it makes for a confirmed action. */
+export const COPILOT_EXECUTOR_HEADER = 'x-copilot-executor';
 
 // Registered globally in AuthModule: every route needs a valid session unless marked @Public().
 // Two server-to-server credentials (2026-12-01) arrive in the Authorization header instead of a cookie:
@@ -101,6 +103,7 @@ export class SessionGuard implements CanActivate {
           path: apiPath(request.originalUrl),
           body: request.body,
           multipart: (request.headers['content-type'] ?? '').startsWith('multipart/'),
+          executor: this.delegation.verifyExecutor(actionId, request.headers[COPILOT_EXECUTOR_HEADER]),
         }));
       if (!allowed) throw new ForbiddenException('The copilot can only make a change the user confirmed');
     }

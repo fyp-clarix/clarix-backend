@@ -10,6 +10,7 @@ import { organizationNotifications as org } from '../organization/organization.n
 import { providerOrderNotifications as providerOrder } from '../payment/provider-order/provider-order.notification.js';
 import { requestNotifications as request } from '../request/request.notification.js';
 import { systemHealthNotifications as health } from '../system-health/system-health.notification.js';
+import { agentNotifications as agent } from '../agent/agent.notification.js';
 
 // Each feature defines its notifications in a <feature>.notification.ts file. This is the registry of every type:
 // add new ones here, or NotificationService refuses them.
@@ -24,6 +25,7 @@ const registry = {
   ...donation,
   ...providerOrder,
   ...health,
+  ...agent,
 };
 
 export const notifySpecSchema = z.discriminatedUnion('type', [
@@ -72,6 +74,8 @@ export const notifySpecSchema = z.discriminatedUnion('type', [
   providerOrder.ORGANIZATION_WITHDRAWAL_FAILED.schema,
 
   health.SYSTEM_HEALTH_ALERT.schema,
+  agent.RECOMMENDATION_READY.schema,
+  agent.MISSION_STALLED.schema,
 ]);
 
 export type NotificationType = keyof typeof registry;

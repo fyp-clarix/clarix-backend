@@ -1,5 +1,5 @@
 import { Transactional } from '@nestjs-cls/transactional';
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import {
   DecisionOutcome,
@@ -13,6 +13,8 @@ import {
   StockContributionStatus,
 } from '../../generated/prisma/enums.js';
 import type { AuthenticatedSession, RequestDelegation } from '../auth/session/session.types.js';
+import { DomainEventService } from '../domain-event/domain-event.service.js';
+import { recipients } from '../notification/recipients.js';
 import { EventAssignmentService } from '../mission/event-assignment/event-assignment.service.js';
 import { VolunteerAssignmentService } from '../mission/volunteer-assignment/volunteer-assignment.service.js';
 import { AgentRepository, type RecommendationView } from './agent.repository.js';
@@ -23,7 +25,13 @@ import {
   type ListRecommendationsQueryDto,
   type ListRecommendationsResponseDto,
   type RecommendationDto,
+  type UrgencyListDto,
+  type BriefingDto,
+  type CreateBriefingDto,
+  type CreateReminderDto,
+  type OverrideUrgencyDto,
   resourceMatchActionSchema,
+  reviewFlagActionSchema,
   volunteerMatchActionSchema,
 } from './dto/agent.dto.js';
 
@@ -34,6 +42,8 @@ const REVIEWER_ROLES: Record<RecommendationType, MembershipRole[]> = {
   VOLUNTEER_MATCH: [MembershipRole.LEAD_COORDINATOR, MembershipRole.COORDINATOR],
   PRIORITY: [MembershipRole.ORG_ADMIN, MembershipRole.LEAD_COORDINATOR, MembershipRole.COORDINATOR],
   DUPLICATION_ALERT: [MembershipRole.ORG_ADMIN, MembershipRole.LEAD_COORDINATOR, MembershipRole.COORDINATOR],
+  SHORTAGE_ALERT: [MembershipRole.LEAD_COORDINATOR],
+  REVIEW_FLAG: [MembershipRole.LEAD_COORDINATOR],
 };
 
 /**
@@ -48,11 +58,18 @@ export class AgentService {
     private readonly repository: AgentRepository,
     private readonly assignments: EventAssignmentService,
     private readonly volunteers: VolunteerAssignmentService,
+    private readonly domainEvents: DomainEventService,
   ) {}
 
+  /** A new assessment from the triage agent. A person's override carries forward, so re-scoring never undoes it. */
   async recordUrgency(dto: CreateUrgencyDto): Promise<{ id: string }> {
     if (!(await this.repository.requestExists(dto.requestId))) throw new NotFoundException('Request not found');
+    const previous = await this.repository.latestAssessment(dto.requestId);
+    const carried = previous?.overrideScore != null
+      ? { overrideById: previous.overrideById, overrideScore: previous.overrideScore, overrideReason: previous.overrideReason, overriddenAt: previous.overriddenAt }
+      : {};
     return this.repository.createUrgency({
+      ...carried,
       requestId: dto.requestId,
       ruleVersion: dto.ruleVersion,
       score: new Prisma.Decimal(dto.score.toFixed(2)),
@@ -62,12 +79,141 @@ export class AgentService {
     });
   }
 
+  /**
+   * A reminder about a mission that isn't moving (2026-12-01): non-binding, so the agent may send it on its own.
+   * Recipients follow the stage; the source key allows one a day per mission and stage.
+   */
+  async remind({ missionId, stage, hours }: CreateReminderDto): Promise<void> {
+    const mission = await this.repository.reminderContext(missionId);
+    if (!mission) throw new NotFoundException('Mission not found');
+    const offered = mission.volunteers.filter((v) => v.status === 'OFFERED').map((v) => recipients.account(v.accountId));
+    const accepted = mission.volunteers.filter((v) => v.status === 'ACCEPTED').map((v) => recipients.account(v.accountId));
+    const to =
+      stage === 'NO_VOLUNTEER' ? [recipients.coordinators(mission.contributorOrganizationId)]
+      : stage === 'OFFER_UNANSWERED' ? offered
+      : [...accepted, recipients.coordinators(mission.contributorOrganizationId)];
+    if (to.length === 0) return;
+    await this.domainEvents.emit({
+      notify: [
+        {
+          type: 'MISSION_STALLED',
+          to,
+          subjectType: 'Mission',
+          subjectId: missionId,
+          params: { itemDescription: mission.itemDescription, requestTitle: mission.requestTitle, stage, hours },
+          sourceKey: `stalled:${missionId}:${stage}:${new Date().toISOString().slice(0, 10)}`,
+        },
+      ],
+    });
+  }
+
+  /** An event briefing (FR-13), written by the briefing agent from facts it computed. */
+  async recordBriefing(dto: CreateBriefingDto): Promise<{ id: string }> {
+    return this.repository.createBriefing({
+      eventId: dto.eventId,
+      ruleVersion: dto.ruleVersion,
+      facts: dto.facts as Prisma.InputJsonValue,
+      factsHash: dto.factsHash,
+      summary: dto.summary,
+      writtenBy: dto.writtenBy,
+    });
+  }
+
+  /** The newest briefing of an event, for members of organizations taking part, and the system admin. */
+  async eventBriefing(auth: AuthenticatedSession, eventId: string): Promise<BriefingDto> {
+    if (auth.platformRole !== 'SYSTEM_ADMIN' && !(await this.repository.takesPart(eventId, auth.accountId))) {
+      throw new NotFoundException('Event not found');
+    }
+    const briefing = await this.repository.latestBriefing(eventId);
+    if (!briefing) throw new NotFoundException('No briefing yet');
+    return {
+      eventId: briefing.eventId,
+      summary: briefing.summary,
+      facts: briefing.facts as Record<string, unknown>,
+      writtenBy: briefing.writtenBy,
+      ruleVersion: briefing.ruleVersion,
+      createdAt: briefing.createdAt.toISOString(),
+    };
+  }
+
+  /**
+   * A person's urgency for a request in place of the agent's (FR-04; 2026-12-01): the event lead's lead coordinators
+   * for an event request, the system admin for an appeal. The reason is kept on the assessment, not in the public log.
+   */
+  @Transactional()
+  async overrideUrgency(auth: AuthenticatedSession, requestId: string, dto: OverrideUrgencyDto | null): Promise<void> {
+    await this.requireUrgencyOwner(auth, requestId);
+    const latest = await this.repository.latestAssessment(requestId);
+    if (!latest) throw new ConflictException('This request has no urgency score yet');
+    const before = Number(latest.score);
+    const previousOverride = latest.overrideScore === null ? null : Number(latest.overrideScore);
+    if (dto) {
+      await this.repository.setOverride(latest.id, { overrideById: auth.accountId, overrideScore: new Prisma.Decimal(dto.score.toFixed(2)), overrideReason: dto.reason, overriddenAt: new Date() });
+      await this.domainEvents.emit({
+        log: { action: 'URGENCY_OVERRIDDEN', actorId: auth.accountId, subjectType: 'AidRequest', subjectId: requestId, safeBefore: { score: before, overrideScore: previousOverride }, safeAfter: { overrideScore: dto.score } },
+      });
+      return;
+    }
+    if (previousOverride === null) return;
+    await this.repository.setOverride(latest.id, { overrideById: null, overrideScore: null, overrideReason: null, overriddenAt: null });
+    await this.domainEvents.emit({
+      log: { action: 'URGENCY_OVERRIDE_CLEARED', actorId: auth.accountId, subjectType: 'AidRequest', subjectId: requestId, safeBefore: { overrideScore: previousOverride }, safeAfter: { overrideScore: null } },
+    });
+  }
+
+  private async requireUrgencyOwner(auth: AuthenticatedSession, requestId: string): Promise<void> {
+    const owner = await this.repository.urgencyOwner(requestId);
+    if (!owner.found) throw new NotFoundException('Request not found');
+    if (owner.appeal) {
+      if (auth.platformRole !== 'SYSTEM_ADMIN') throw new ForbiddenException("Only the system admin sets an appeal's urgency");
+      return;
+    }
+    const membership = await this.repository.activeMembership(auth.accountId);
+    if (!membership || membership.organizationId !== owner.leadOrganizationId || membership.role !== MembershipRole.LEAD_COORDINATOR) {
+      throw new ForbiddenException("Only the event lead's lead coordinators set a request's urgency");
+    }
+  }
+
+  /** Urgency of an event's requests (FR-04), for members of organizations taking part, and the system admin. */
+  async eventUrgency(auth: AuthenticatedSession, eventId: string): Promise<UrgencyListDto> {
+    if (auth.platformRole !== 'SYSTEM_ADMIN' && !(await this.repository.takesPart(eventId, auth.accountId))) {
+      throw new NotFoundException('Event not found');
+    }
+    return toUrgencyList(await this.repository.latestUrgency(eventId));
+  }
+
+  /** Urgency of the open appeals, for the system admin. */
+  async appealUrgency(): Promise<UrgencyListDto> {
+    return toUrgencyList(await this.repository.latestUrgency(null));
+  }
+
   /** A background agent's suggestion; it replaces the same agent's still-pending one for the same subject. */
   @Transactional()
   async createAutomated(dto: CreateRecommendationDto): Promise<RecommendationDto> {
     validateAction(dto.type, dto.proposedAction);
-    await this.repository.supersede({ type: dto.type, eventId: dto.eventId ?? null, itemId: dto.itemId ?? null, reviewerOrganizationId: dto.reviewerOrganizationId ?? null });
-    return toDto(await this.repository.createRecommendation(toCreate(dto, { source: RecommendationSource.AUTOMATED })));
+    const replaced = dto.subjectKey
+      ? await this.repository.supersedeKey(dto.type, dto.subjectKey)
+      : await this.repository.supersede({ type: dto.type, eventId: dto.eventId ?? null, itemId: dto.itemId ?? null, reviewerOrganizationId: dto.reviewerOrganizationId ?? null });
+    const created = await this.repository.createRecommendation(toCreate(dto, { source: RecommendationSource.AUTOMATED }));
+    // Only a suggestion that is new for its subject is announced; a refreshed one replaces the one already seen.
+    if (replaced.count === 0) await this.announce(created);
+    return toDto(created);
+  }
+
+  private async announce(recommendation: RecommendationView): Promise<void> {
+    const names = await this.repository.subjectNames(recommendation.eventId, recommendation.itemId);
+    await this.domainEvents.emit({
+      notify: [
+        {
+          type: 'RECOMMENDATION_READY',
+          to: [reviewers(recommendation)],
+          subjectType: 'AgentRecommendation',
+          subjectId: recommendation.id,
+          params: { recommendationType: recommendation.type, eventTitle: names.eventTitle, itemDescription: names.itemDescription },
+          sourceKey: `recommendation:${recommendation.id}`,
+        },
+      ],
+    });
   }
 
   /** A suggestion the user asked for in the copilot; only someone who could review it may ask for it. */
@@ -142,10 +288,20 @@ export class AgentService {
     // PRIORITY and DUPLICATION_ALERT: the decision is the outcome; nothing to execute.
   }
 
+  /** The decision and its audit entry together (FR-14); the reason stays in HumanDecision, not the public log. */
+  @Transactional()
   private async settleWithDecision(recommendation: RecommendationView, reviewerId: string, outcome: DecisionOutcome, reason: string): Promise<string> {
-    const status = outcome === DecisionOutcome.APPROVED ? RecommendationStatus.APPROVED : RecommendationStatus.REJECTED;
-    if (!(await this.repository.settle(recommendation.id, status))) throw new ConflictException('This suggestion was already decided');
-    return (await this.repository.createDecision({ recommendationId: recommendation.id, reviewerId, outcome, reason })).id;
+    const approved = outcome === DecisionOutcome.APPROVED;
+    if (!(await this.repository.settle(recommendation.id, approved ? RecommendationStatus.APPROVED : RecommendationStatus.REJECTED))) {
+      throw new ConflictException('This suggestion was already decided');
+    }
+    const decision = await this.repository.createDecision({ recommendationId: recommendation.id, reviewerId, outcome, reason });
+    await this.domainEvents.emit({
+      log: approved
+        ? { action: 'RECOMMENDATION_APPROVED', actorId: reviewerId, subjectType: 'AgentRecommendation', subjectId: recommendation.id, safeBefore: { status: 'PENDING' }, safeAfter: { type: recommendation.type, status: 'APPROVED' } }
+        : { action: 'RECOMMENDATION_REJECTED', actorId: reviewerId, subjectType: 'AgentRecommendation', subjectId: recommendation.id, safeBefore: { status: 'PENDING' }, safeAfter: { type: recommendation.type, status: 'REJECTED' } },
+    });
+    return decision.id;
   }
 
   private async decidable(auth: AuthenticatedSession, id: string): Promise<RecommendationView> {
@@ -199,9 +355,24 @@ export class AgentService {
   }
 }
 
+/** The proposed action must have its type's shape; a malformed one is the caller's mistake (400), never a 500. */
 function validateAction(type: RecommendationType, action: Record<string, unknown>): void {
-  if (type === RecommendationType.RESOURCE_MATCH) resourceMatchActionSchema.parse(action);
-  if (type === RecommendationType.VOLUNTEER_MATCH) volunteerMatchActionSchema.parse(action);
+  const schema =
+    type === RecommendationType.RESOURCE_MATCH ? resourceMatchActionSchema
+    : type === RecommendationType.VOLUNTEER_MATCH ? volunteerMatchActionSchema
+    : type === RecommendationType.REVIEW_FLAG ? reviewFlagActionSchema
+    : null;
+  const result = schema?.safeParse(action);
+  if (result && !result.success) {
+    throw new BadRequestException(`Invalid proposedAction for ${type}: ${result.error.issues.map((i) => `${i.path.join('.') || 'action'} ${i.message}`).join('; ')}`);
+  }
+}
+
+/** Who hears of a new suggestion: a volunteer suggestion goes to the contributing organization's coordinators; the
+ * rest to the reviewer organization's lead coordinators, or the system admins when there is none. */
+function reviewers(r: RecommendationView) {
+  if (!r.reviewerOrganizationId) return recipients.systemAdmins;
+  return r.type === RecommendationType.VOLUNTEER_MATCH ? recipients.coordinators(r.reviewerOrganizationId) : recipients.roles(r.reviewerOrganizationId, 'LEAD_COORDINATOR');
 }
 
 function toCreate(dto: CreateRecommendationDto, extra: Partial<Prisma.AgentRecommendationUncheckedCreateInput>): Prisma.AgentRecommendationUncheckedCreateInput {
@@ -216,6 +387,7 @@ function toCreate(dto: CreateRecommendationDto, extra: Partial<Prisma.AgentRecom
     scoreBreakdown: (dto.scoreBreakdown ?? undefined) as Prisma.InputJsonValue | undefined,
     explanation: dto.explanation,
     inputHash: dto.inputHash ?? null,
+    subjectKey: dto.subjectKey ?? null,
     ...extra,
   };
 }
@@ -251,4 +423,21 @@ function toDto(r: RecommendationView): RecommendationDto {
         }
       : null,
   };
+}
+
+function toUrgencyList(rows: Awaited<ReturnType<AgentRepository['latestUrgency']>>): UrgencyListDto {
+  const items = rows.map((r) => ({
+    requestId: r.requestId,
+    requestTitle: r.request.title,
+    requestStatus: r.request.status,
+    score: Number(r.overrideScore ?? r.score),
+    agentScore: Number(r.score),
+    overrideScore: r.overrideScore === null ? null : Number(r.overrideScore),
+    overrideReason: r.overrideReason,
+    ruleVersion: r.ruleVersion,
+    breakdown: r.scoreBreakdown as Record<string, unknown>,
+    explanation: r.explanation,
+    assessedAt: r.assessedAt.toISOString(),
+  }));
+  return { items: items.sort((a, b) => b.score - a.score) };
 }

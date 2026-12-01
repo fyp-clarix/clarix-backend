@@ -55,6 +55,68 @@ export class AgentRepository {
     });
   }
 
+  /** The same as supersede, keyed by what the suggestion is about (a mission, a pair of requests, an appeal). */
+  supersedeKey(type: Prisma.AgentRecommendationWhereInput['type'], subjectKey: string) {
+    return this.txHost.tx.agentRecommendation.updateMany({
+      where: { type, subjectKey, status: RecommendationStatus.PENDING, source: 'AUTOMATED' },
+      data: { status: RecommendationStatus.STALE, staleReason: 'Replaced by a newer suggestion' },
+    });
+  }
+
+  /** What a stalled-mission reminder needs: names, the contributing organization and the volunteers. */
+  async reminderContext(missionId: string) {
+    const mission = await this.txHost.tx.mission.findUnique({
+      where: { id: missionId },
+      select: {
+        commitment: {
+          select: {
+            contributorOrganizationId: true,
+            item: { select: { description: true, request: { select: { title: true } } } },
+          },
+        },
+        volunteerAssignments: { select: { status: true, membership: { select: { accountId: true } } } },
+      },
+    });
+    if (!mission) return null;
+    return {
+      contributorOrganizationId: mission.commitment.contributorOrganizationId,
+      itemDescription: mission.commitment.item.description,
+      requestTitle: mission.commitment.item.request.title,
+      volunteers: mission.volunteerAssignments.map((v) => ({ status: v.status, accountId: v.membership.accountId })),
+    };
+  }
+
+  createBriefing(data: Prisma.AgentBriefingUncheckedCreateInput) {
+    return this.txHost.tx.agentBriefing.create({ data, select: { id: true } });
+  }
+
+  latestBriefing(eventId: string) {
+    return this.txHost.tx.agentBriefing.findFirst({ where: { eventId }, orderBy: { createdAt: 'desc' } });
+  }
+
+  /** The newest assessment of a request, with any override a person set on it. */
+  latestAssessment(requestId: string) {
+    return this.txHost.tx.urgencyAssessment.findFirst({
+      where: { requestId },
+      orderBy: { assessedAt: 'desc' },
+      select: { id: true, score: true, overrideById: true, overrideScore: true, overrideReason: true, overriddenAt: true },
+    });
+  }
+
+  setOverride(id: string, data: { overrideById: string | null; overrideScore: Prisma.Decimal | null; overrideReason: string | null; overriddenAt: Date | null }) {
+    return this.txHost.tx.urgencyAssessment.update({ where: { id }, data, select: { id: true } });
+  }
+
+  /** Whose call a request's urgency is: the event lead's organization, or null for an appeal (the system admin). */
+  async urgencyOwner(requestId: string): Promise<{ found: boolean; appeal: boolean; leadOrganizationId: string | null }> {
+    const request = await this.txHost.tx.aidRequest.findUnique({
+      where: { id: requestId },
+      select: { eventId: true, event: { select: { participations: { where: { role: 'LEAD', status: 'ACTIVE' }, select: { organizationId: true } } } } },
+    });
+    if (!request) return { found: false, appeal: false, leadOrganizationId: null };
+    return { found: true, appeal: request.eventId === null, leadOrganizationId: request.event?.participations[0]?.organizationId ?? null };
+  }
+
   createUrgency(data: Prisma.UrgencyAssessmentUncheckedCreateInput) {
     return this.txHost.tx.urgencyAssessment.create({ data, select: { id: true } });
   }
@@ -105,6 +167,47 @@ export class AgentRepository {
 
   mission(id: string) {
     return this.txHost.tx.mission.findUnique({ where: { id }, select: { status: true } });
+  }
+
+  /** Display names for a notification about a suggestion. */
+  async subjectNames(eventId: string | null, itemId: string | null): Promise<{ eventTitle: string | null; itemDescription: string | null }> {
+    const [event, item] = await Promise.all([
+      eventId ? this.txHost.tx.event.findUnique({ where: { id: eventId }, select: { title: true } }) : null,
+      itemId ? this.txHost.tx.requestItem.findUnique({ where: { id: itemId }, select: { description: true } }) : null,
+    ]);
+    return { eventTitle: event?.title ?? null, itemDescription: item?.description ?? null };
+  }
+
+  /** The newest assessment of each request in an event, or of each appeal (eventId null). */
+  latestUrgency(eventId: string | null) {
+    return this.txHost.tx.urgencyAssessment.findMany({
+      where: { request: { eventId } },
+      distinct: ['requestId'],
+      orderBy: [{ requestId: 'asc' }, { assessedAt: 'desc' }],
+      select: {
+        requestId: true,
+        ruleVersion: true,
+        score: true,
+        scoreBreakdown: true,
+        explanation: true,
+        assessedAt: true,
+        overrideScore: true,
+        overrideReason: true,
+        request: { select: { title: true, status: true } },
+      },
+    });
+  }
+
+  /** Whether the account belongs to an organization taking part in the event (lead or participant). */
+  async takesPart(eventId: string, accountId: string): Promise<boolean> {
+    const count = await this.txHost.tx.eventParticipation.count({
+      where: {
+        eventId,
+        status: 'ACTIVE',
+        organization: { memberships: { some: { accountId, status: MembershipStatus.ACTIVE } } },
+      },
+    });
+    return count > 0;
   }
 
   requestExists(id: string) {

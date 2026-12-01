@@ -27,6 +27,7 @@ export const turnSchema = z
   .strictObject({
     message: z.string().trim().min(1).max(4000).optional(),
     action: z.strictObject({ id: z.uuid(), decision: z.enum(['confirm', 'cancel']) }).optional(),
+    attachmentIds: z.array(z.uuid()).max(5).optional().meta({ description: 'Images uploaded to this thread, sent with the message' }),
   })
   .refine((t) => !!t.message !== !!t.action, { message: 'Send either a message or an answer to a card' });
 
@@ -44,6 +45,8 @@ export const createActionSchema = z.strictObject({
   body: z.record(z.string(), z.unknown()).nullish(),
   multipart: z.boolean().default(false),
   summary: actionSummarySchema,
+  attachmentIds: z.array(z.uuid()).max(5).optional().meta({ description: 'Chat images the action uploads; the backend builds that upload itself' }),
+  uploadField: z.enum(['file', 'photos']).optional(),
 });
 
 export const actionResultSchema = z.strictObject({ status: z.enum(['EXECUTED', 'FAILED']) });
@@ -57,9 +60,18 @@ export const actionSchema = z.strictObject({
   body: z.record(z.string(), z.unknown()).nullable(),
   summary: actionSummarySchema,
   status: z.enum(PendingActionStatus),
+  attachmentIds: z.array(z.uuid()),
   createdAt: z.iso.datetime(),
   expiresAt: z.iso.datetime(),
 });
+
+export const attachmentSchema = z.strictObject({
+  id: z.uuid(),
+  contentType: z.string(),
+  byteSize: z.number().int(),
+  createdAt: z.iso.datetime(),
+});
+export type AttachmentDto = z.infer<typeof attachmentSchema>;
 
 export type ThreadDto = z.infer<typeof threadSchema>;
 export type MessageDto = z.infer<typeof messageSchema>;

@@ -133,6 +133,16 @@ enum RecommendationType {
   VOLUNTEER_MATCH
   MISSION_PROPOSAL
   DUPLICATION_ALERT
+  /// No declared stock in the event can cover an item; names verified organizations holding the category (2026-12-01).
+  SHORTAGE_ALERT
+  /// Something a person should look at, acknowledge-only: a likely duplicate request or a suspicious appeal (2026-12-01).
+  REVIEW_FLAG
+}
+
+/// Who wrote a briefing's text: the language model, or the template when the model was unavailable.
+enum BriefingAuthor {
+  MODEL
+  TEMPLATE
 }
 
 enum RecommendationSource {
@@ -399,6 +409,7 @@ model Event {
   participations  EventParticipation[]
   requests        AidRequest[]
   recommendations AgentRecommendation[]
+  briefings       AgentBriefing[]
 
   @@index([status])
   @@index([featuredAt])
@@ -685,6 +696,9 @@ model AgentRecommendation {
   /// Hash of the inputs the agent used; the backend re-checks the inputs on approval and marks it STALE if they changed.
   inputHash              String?              @db.VarChar(64)
   staleReason            String?              @db.VarChar(500)
+  /// What the suggestion is about when that isn't one item, e.g. "mission:<id>", "dup:<a>:<b>", "appeal:<id>":
+  /// a newer suggestion replaces the pending one with the same key (2026-12-01).
+  subjectKey             String?              @db.VarChar(200)
 
   event                Event?         @relation(fields: [eventId], references: [id], onDelete: Restrict)
   item                 RequestItem?   @relation(fields: [itemId], references: [id], onDelete: Restrict)
@@ -697,6 +711,24 @@ model AgentRecommendation {
   @@index([eventId, status])
   @@index([itemId])
   @@index([reviewerOrganizationId, status])
+  @@index([subjectKey, status])
+}
+
+/// FR-13: an event's situation in a few sentences, from facts the briefing agent computed (2026-12-01).
+model AgentBriefing {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  eventId     String         @db.Uuid
+  ruleVersion String         @db.VarChar(50)
+  /// The figures the text was written from, shown beside it: the text must not say anything they don't.
+  facts       Json
+  factsHash   String         @db.VarChar(64)
+  summary     String
+  writtenBy   BriefingAuthor
+  createdAt   DateTime       @default(now()) @db.Timestamptz(3)
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  @@index([eventId, createdAt(sort: Desc)])
 }
 
 // ─────────────── Copilot (2026-12-01) ───────────────
@@ -712,6 +744,7 @@ model CopilotThread {
   account         Account               @relation(fields: [accountId], references: [id], onDelete: Restrict)
   messages        CopilotMessage[]
   actions         PendingAction[]
+  attachments     CopilotAttachment[]
   recommendations AgentRecommendation[]
 
   @@index([accountId, updatedAt(sort: Desc)])
@@ -733,22 +766,44 @@ model CopilotMessage {
 
 /// A write the copilot prepared for the user. Only a CONFIRMED one lets a delegated token make that exact call,
 /// once (the X-Copilot-Action guard); the card is rendered from `summary` and `body`, never from model prose.
+/// An image the user attached in a copilot conversation, kept in the private bucket with its metadata stripped. Only
+/// its owner can see it; it is used only by an action the owner confirms (2026-12-01).
+model CopilotAttachment {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  threadId    String   @db.Uuid
+  accountId   String   @db.Uuid
+  objectRef   String   @db.VarChar(200)
+  contentType String   @db.VarChar(100)
+  byteSize    Int
+  sha256      String   @db.VarChar(64)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  thread CopilotThread @relation(fields: [threadId], references: [id], onDelete: Restrict)
+
+  @@index([threadId, createdAt])
+}
+
 model PendingAction {
-  id         String              @id @default(uuid(7)) @db.Uuid
-  threadId   String              @db.Uuid
-  accountId  String              @db.Uuid
-  tool       String              @db.VarChar(100)
-  method     String              @db.VarChar(10)
-  path       String              @db.VarChar(500)
-  body       Json?
+  id            String              @id @default(uuid(7)) @db.Uuid
+  threadId      String              @db.Uuid
+  accountId     String              @db.Uuid
+  tool          String              @db.VarChar(100)
+  method        String              @db.VarChar(10)
+  path          String              @db.VarChar(500)
+  body          Json?
   /// sha256 of the canonical JSON body; multipart actions (pictures, proof) bind method and path only.
-  bodyHash   String?             @db.VarChar(64)
-  summary    Json
-  status     PendingActionStatus @default(PENDING)
-  createdAt  DateTime            @default(now()) @db.Timestamptz(3)
-  decidedAt  DateTime?           @db.Timestamptz(3)
-  consumedAt DateTime?           @db.Timestamptz(3)
-  expiresAt  DateTime            @db.Timestamptz(3)
+  bodyHash      String?             @db.VarChar(64)
+  /// Images the user attached in chat that this action uploads (2026-12-01). The backend builds that upload itself
+  /// from the stored files (POST /copilot/actions/{id}/execute), so the copilot can never swap them.
+  attachmentIds String[]            @default([]) @db.Uuid
+  /// The upload's form field: "file" (one picture) or "photos" (mission proof).
+  uploadField   String?             @db.VarChar(20)
+  summary       Json
+  status        PendingActionStatus @default(PENDING)
+  createdAt     DateTime            @default(now()) @db.Timestamptz(3)
+  decidedAt     DateTime?           @db.Timestamptz(3)
+  consumedAt    DateTime?           @db.Timestamptz(3)
+  expiresAt     DateTime            @db.Timestamptz(3)
 
   thread CopilotThread @relation(fields: [threadId], references: [id], onDelete: Restrict)
 

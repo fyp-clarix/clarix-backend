@@ -20916,7 +20916,9 @@
                               "RESOURCE_MATCH",
                               "VOLUNTEER_MATCH",
                               "MISSION_PROPOSAL",
-                              "DUPLICATION_ALERT"
+                              "DUPLICATION_ALERT",
+                              "SHORTAGE_ALERT",
+                              "REVIEW_FLAG"
                             ]
                           },
                           "status": {
@@ -21115,7 +21117,9 @@
                       "RESOURCE_MATCH",
                       "VOLUNTEER_MATCH",
                       "MISSION_PROPOSAL",
-                      "DUPLICATION_ALERT"
+                      "DUPLICATION_ALERT",
+                      "SHORTAGE_ALERT",
+                      "REVIEW_FLAG"
                     ]
                   },
                   "eventId": {
@@ -21164,6 +21168,13 @@
                     "nullable": true,
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "subjectKey": {
+                    "description": "What it is about when not one item; a newer one replaces the pending one with the same key",
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "required": [
@@ -21198,7 +21209,9 @@
                         "RESOURCE_MATCH",
                         "VOLUNTEER_MATCH",
                         "MISSION_PROPOSAL",
-                        "DUPLICATION_ALERT"
+                        "DUPLICATION_ALERT",
+                        "SHORTAGE_ALERT",
+                        "REVIEW_FLAG"
                       ]
                     },
                     "status": {
@@ -21391,7 +21404,9 @@
                         "RESOURCE_MATCH",
                         "VOLUNTEER_MATCH",
                         "MISSION_PROPOSAL",
-                        "DUPLICATION_ALERT"
+                        "DUPLICATION_ALERT",
+                        "SHORTAGE_ALERT",
+                        "REVIEW_FLAG"
                       ]
                     },
                     "status": {
@@ -21605,7 +21620,9 @@
                         "RESOURCE_MATCH",
                         "VOLUNTEER_MATCH",
                         "MISSION_PROPOSAL",
-                        "DUPLICATION_ALERT"
+                        "DUPLICATION_ALERT",
+                        "SHORTAGE_ALERT",
+                        "REVIEW_FLAG"
                       ]
                     },
                     "status": {
@@ -21825,7 +21842,9 @@
                         "RESOURCE_MATCH",
                         "VOLUNTEER_MATCH",
                         "MISSION_PROPOSAL",
-                        "DUPLICATION_ALERT"
+                        "DUPLICATION_ALERT",
+                        "SHORTAGE_ALERT",
+                        "REVIEW_FLAG"
                       ]
                     },
                     "status": {
@@ -21986,6 +22005,388 @@
         },
         "tags": [
           "Recommendation"
+        ]
+      }
+    },
+    "/api/v1/events/{eventId}/urgency": {
+      "get": {
+        "operationId": "UrgencyController_eventUrgency_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "requestId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "requestTitle": {
+                            "type": "string"
+                          },
+                          "requestStatus": {
+                            "type": "string"
+                          },
+                          "score": {
+                            "type": "number",
+                            "description": "The score in use: the override if a person set one, else the agent's"
+                          },
+                          "agentScore": {
+                            "type": "number"
+                          },
+                          "overrideScore": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "overrideReason": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "ruleVersion": {
+                            "type": "string"
+                          },
+                          "breakdown": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          "explanation": {
+                            "type": "string"
+                          },
+                          "assessedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "requestId",
+                          "requestTitle",
+                          "requestStatus",
+                          "score",
+                          "agentScore",
+                          "overrideScore",
+                          "overrideReason",
+                          "ruleVersion",
+                          "breakdown",
+                          "explanation",
+                          "assessedAt"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Most urgent first"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "Not an event your organization takes part in"
+          }
+        },
+        "tags": [
+          "Urgency"
+        ]
+      }
+    },
+    "/api/v1/requests/{requestId}/urgency/override": {
+      "post": {
+        "operationId": "UrgencyController_overrideUrgency_v1",
+        "parameters": [
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "score": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "score",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Override set"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not the event lead's lead coordinator (or, for an appeal, the system admin), or a bad Origin/CSRF token"
+          },
+          "404": {
+            "description": "Request not found"
+          },
+          "409": {
+            "description": "No urgency score yet"
+          }
+        },
+        "tags": [
+          "Urgency"
+        ]
+      },
+      "delete": {
+        "operationId": "UrgencyController_clearUrgencyOverride_v1",
+        "parameters": [
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Override cleared: the agent's score applies again"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not the event lead's lead coordinator (or, for an appeal, the system admin), or a bad Origin/CSRF token"
+          },
+          "404": {
+            "description": "Request not found"
+          },
+          "409": {
+            "description": "No urgency score yet"
+          }
+        },
+        "tags": [
+          "Urgency"
+        ]
+      }
+    },
+    "/api/v1/events/{eventId}/briefing": {
+      "get": {
+        "operationId": "UrgencyController_eventBriefing_v1",
+        "parameters": [
+          {
+            "name": "eventId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "eventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "summary": {
+                      "type": "string"
+                    },
+                    "facts": {
+                      "type": "object",
+                      "additionalProperties": {},
+                      "description": "The figures the summary was written from; show them beside it"
+                    },
+                    "writtenBy": {
+                      "type": "string",
+                      "enum": [
+                        "MODEL",
+                        "TEMPLATE"
+                      ],
+                      "description": "MODEL: written by the language model from the facts; TEMPLATE: the fallback"
+                    },
+                    "ruleVersion": {
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "eventId",
+                    "summary",
+                    "facts",
+                    "writtenBy",
+                    "ruleVersion",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "Not an event your organization takes part in, or no briefing yet"
+          }
+        },
+        "tags": [
+          "Urgency"
+        ]
+      }
+    },
+    "/api/v1/admin/appeals/urgency": {
+      "get": {
+        "operationId": "UrgencyController_appealUrgency_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "requestId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "requestTitle": {
+                            "type": "string"
+                          },
+                          "requestStatus": {
+                            "type": "string"
+                          },
+                          "score": {
+                            "type": "number",
+                            "description": "The score in use: the override if a person set one, else the agent's"
+                          },
+                          "agentScore": {
+                            "type": "number"
+                          },
+                          "overrideScore": {
+                            "nullable": true,
+                            "type": "number"
+                          },
+                          "overrideReason": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "ruleVersion": {
+                            "type": "string"
+                          },
+                          "breakdown": {
+                            "type": "object",
+                            "additionalProperties": {}
+                          },
+                          "explanation": {
+                            "type": "string"
+                          },
+                          "assessedAt": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                          }
+                        },
+                        "required": [
+                          "requestId",
+                          "requestTitle",
+                          "requestStatus",
+                          "score",
+                          "agentScore",
+                          "overrideScore",
+                          "overrideReason",
+                          "ruleVersion",
+                          "breakdown",
+                          "explanation",
+                          "assessedAt"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Most urgent first"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not the system admin"
+          }
+        },
+        "tags": [
+          "Urgency"
         ]
       }
     },
@@ -22256,6 +22657,16 @@
                       "decision"
                     ],
                     "additionalProperties": false
+                  },
+                  "attachmentIds": {
+                    "description": "Images uploaded to this thread, sent with the message",
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
                   }
                 },
                 "additionalProperties": false
@@ -22265,7 +22676,7 @@
         },
         "responses": {
           "200": {
-            "description": "Server-sent events relayed from the agents service: \"token\" ({ text }) while the reply is written, \"card\" (an action to confirm or a recommendation to decide), \"status\" (what the copilot is doing), \"final\" ({ content, parts }, stored as the reply) and \"error\" ({ message })."
+            "description": "Server-sent events relayed from the agents service: \"progress\" ({ text }, a short note on what the copilot is doing, e.g. \"Checking stock…\"), \"token\" ({ text }) while the reply is written, \"card\" (an action to confirm or a recommendation to decide), \"final\" ({ content, parts }, stored as the reply) and \"error\" ({ message }). A turn cannot be cancelled: it runs to the end and its reply is stored even if the page closes."
           },
           "401": {
             "description": "No valid session"
@@ -22278,6 +22689,128 @@
           },
           "503": {
             "description": "The agents service is not configured or not reachable"
+          }
+        },
+        "tags": [
+          "Copilot"
+        ]
+      }
+    },
+    "/api/v1/copilot/threads/{threadId}/attachments": {
+      "post": {
+        "operationId": "CopilotController_attach_v1",
+        "parameters": [
+          {
+            "name": "threadId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "file"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary",
+                    "description": "JPEG, PNG or WebP, at most 5 MB"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "contentType": {
+                      "type": "string"
+                    },
+                    "byteSize": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
+                    },
+                    "createdAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "contentType",
+                    "byteSize",
+                    "createdAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No file, or not a JPEG, PNG or WebP image"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "Not one of your threads"
+          },
+          "413": {
+            "description": "Larger than 5 MB"
+          }
+        },
+        "tags": [
+          "Copilot"
+        ]
+      }
+    },
+    "/api/v1/copilot/attachments/{attachmentId}": {
+      "get": {
+        "operationId": "CopilotController_openAttachment_v1",
+        "parameters": [
+          {
+            "name": "attachmentId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The attached image (its owner only)"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "Not one of your attachments"
           }
         },
         "tags": [
@@ -22384,6 +22917,14 @@
                         "EXPIRED"
                       ]
                     },
+                    "attachmentIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -22404,6 +22945,7 @@
                     "body",
                     "summary",
                     "status",
+                    "attachmentIds",
                     "createdAt",
                     "expiresAt"
                   ],
@@ -22515,6 +23057,23 @@
                       "fields"
                     ],
                     "additionalProperties": false
+                  },
+                  "attachmentIds": {
+                    "description": "Chat images the action uploads; the backend builds that upload itself",
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    }
+                  },
+                  "uploadField": {
+                    "type": "string",
+                    "enum": [
+                      "file",
+                      "photos"
+                    ]
                   }
                 },
                 "required": [
@@ -22612,6 +23171,14 @@
                         "EXPIRED"
                       ]
                     },
+                    "attachmentIds": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -22632,6 +23199,7 @@
                     "body",
                     "summary",
                     "status",
+                    "attachmentIds",
                     "createdAt",
                     "expiresAt"
                   ],
@@ -22645,6 +23213,48 @@
           },
           "403": {
             "description": "Not called by the copilot"
+          }
+        },
+        "tags": [
+          "Copilot"
+        ]
+      }
+    },
+    "/api/v1/copilot/actions/{actionId}/execute": {
+      "post": {
+        "operationId": "CopilotController_execute_v1",
+        "parameters": [
+          {
+            "name": "actionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "authorization",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The upload route's own answer, status mirrored"
+          },
+          "400": {
+            "description": "The action has no attachments"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "409": {
+            "description": "Not confirmed, or already used"
           }
         },
         "tags": [

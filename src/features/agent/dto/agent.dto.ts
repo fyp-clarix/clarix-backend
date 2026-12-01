@@ -12,6 +12,8 @@ export const resourceMatchActionSchema = z.strictObject({
 });
 export const volunteerMatchActionSchema = z.strictObject({ missionId: z.uuid(), membershipIds: z.array(z.uuid()).min(1).max(10) });
 export const noActionSchema = z.strictObject({}).passthrough();
+/** REVIEW_FLAG: what to look at. Approving only acknowledges. */
+export const reviewFlagActionSchema = z.object({ kind: z.enum(['DUPLICATE', 'SUSPICIOUS_APPEAL']) }).passthrough();
 
 const json = z.record(z.string(), z.unknown());
 
@@ -27,6 +29,7 @@ export const createRecommendationSchema = z.strictObject({
   scoreBreakdown: json.nullish(),
   explanation: z.string().min(1).max(4000),
   inputHash: z.string().regex(/^[0-9a-f]{64}$/).nullish(),
+  subjectKey: z.string().min(1).max(200).nullish().meta({ description: 'What it is about when not one item; a newer one replaces the pending one with the same key' }),
 });
 
 export const createUrgencySchema = z.strictObject({
@@ -88,3 +91,52 @@ export type DecideRecommendationDto = z.output<typeof decideRecommendationSchema
 export type ListRecommendationsQueryDto = z.output<typeof listRecommendationsQuerySchema>;
 export type RecommendationDto = z.infer<typeof recommendationSchema>;
 export type ListRecommendationsResponseDto = z.infer<typeof listRecommendationsResponseSchema>;
+
+export const urgencyEntrySchema = z.strictObject({
+  requestId: z.uuid(),
+  requestTitle: z.string(),
+  requestStatus: z.string(),
+  score: z.number().meta({ description: 'The score in use: the override if a person set one, else the agent\'s' }),
+  agentScore: z.number(),
+  overrideScore: z.number().nullable(),
+  overrideReason: z.string().nullable(),
+  ruleVersion: z.string(),
+  breakdown: json,
+  explanation: z.string(),
+  assessedAt: z.iso.datetime(),
+});
+export const urgencyListSchema = z.strictObject({ items: z.array(urgencyEntrySchema).meta({ description: 'Most urgent first' }) });
+export type UrgencyListDto = z.infer<typeof urgencyListSchema>;
+
+export const createReminderSchema = z.strictObject({
+  missionId: z.uuid(),
+  stage: z.enum(['NO_VOLUNTEER', 'OFFER_UNANSWERED', 'NOT_COMPLETED']),
+  hours: z.number().int().min(0),
+});
+export type CreateReminderDto = z.output<typeof createReminderSchema>;
+
+export const createBriefingSchema = z.strictObject({
+  eventId: z.uuid(),
+  ruleVersion: z.string().min(1).max(50),
+  facts: json,
+  factsHash: z.string().regex(/^[0-9a-f]{64}$/),
+  summary: z.string().min(1).max(4000),
+  writtenBy: z.enum(['MODEL', 'TEMPLATE']),
+});
+export type CreateBriefingDto = z.output<typeof createBriefingSchema>;
+
+export const briefingSchema = z.strictObject({
+  eventId: z.uuid(),
+  summary: z.string(),
+  facts: json.meta({ description: 'The figures the summary was written from; show them beside it' }),
+  writtenBy: z.enum(['MODEL', 'TEMPLATE']).meta({ description: 'MODEL: written by the language model from the facts; TEMPLATE: the fallback' }),
+  ruleVersion: z.string(),
+  createdAt: z.iso.datetime(),
+});
+export type BriefingDto = z.infer<typeof briefingSchema>;
+
+export const overrideUrgencySchema = z.strictObject({
+  score: z.number().min(0).max(100),
+  reason: z.string().trim().min(1).max(1000),
+});
+export type OverrideUrgencyDto = z.output<typeof overrideUrgencySchema>;
