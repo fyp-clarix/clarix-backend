@@ -73,6 +73,25 @@ export class SessionService {
     }
   }
 
+  /**
+   * The session behind a copilot delegated token, if it is still usable; not extended, so a delegated call
+   * never keeps a session alive on its own. A sign-out, expiry or suspension ends the delegation with it.
+   */
+  async validateById(sessionId: string, accountId: string, now = new Date()): Promise<Omit<AuthenticatedSession, 'csrfToken'> | null> {
+    const session = await this.repository.findById(sessionId);
+    if (
+      !session ||
+      session.account.id !== accountId ||
+      session.revokedAt !== null ||
+      session.idleExpiresAt <= now ||
+      session.absoluteExpiresAt <= now ||
+      session.account.status !== 'ACTIVE'
+    ) {
+      return null;
+    }
+    return { sessionId: session.id, accountId: session.account.id, platformRole: session.account.platformRole };
+  }
+
   revoke(sessionId: string) {
     return this.repository.revoke(sessionId, new Date());
   }

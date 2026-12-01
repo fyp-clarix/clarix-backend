@@ -95,6 +95,9 @@ export default async function setup(project: TestProject) {
   }
 
   // Explicit values so nothing falls back to the developer's .env (which may hold a real database URL).
+  // A local stand-in for the agents service, started by the copilot spec on this port.
+  const agentsPort = await freePort();
+
   project.provide('e2eEnv', {
     NODE_ENV: 'test',
     DATABASE_URL: databaseUrl,
@@ -112,6 +115,10 @@ export default async function setup(project: TestProject) {
     CHAIN_DRIVER: 'test',
     TRANSAK_DRIVER: 'test',
     AUDIT_CHAIN_DRIVER: 'test',
+    // The agents service (2026-12-01): a stub in test/copilot.e2e-spec.ts answers turns.
+    AGENTS_URL: `http://127.0.0.1:${agentsPort}`,
+    AGENT_SERVICE_TOKEN: randomBytes(32).toString('base64url'),
+    AGENT_DELEGATION_SECRET: randomBytes(32).toString('base64url'),
   });
 
   return teardown;

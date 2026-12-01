@@ -24,6 +24,8 @@ import { AuditModule } from './features/audit/audit.module.js';
 import { SystemHealthModule } from './features/system-health/system-health.module.js';
 import { LiveStreamModule } from './features/live/stream/live-stream.module.js';
 import { ReportModule } from './features/report/report.module.js';
+import { AgentModule } from './features/agent/agent.module.js';
+import { CopilotModule } from './features/copilot/copilot.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 @Module({
@@ -71,6 +73,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     SystemHealthModule,
     LiveStreamModule,
     ReportModule,
+    AgentModule,
+    CopilotModule,
   ],
   controllers: [AppController],
   providers: [AppService],

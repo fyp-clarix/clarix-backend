@@ -107,6 +107,13 @@ export const envSchema = z.object({
     .default('0xCB042b9Ef8C4A9b3DdF49EC6F825462FDD8f6bd0'),
   // How often a new batch is anchored (one Sepolia transaction each); a failed one is retried sooner, with backoff.
   AUDIT_ANCHOR_INTERVAL_MS: z.coerce.number().int().min(60_000).default(600_000),
+
+  // The agents service (clarix-agents, 2026-12-01). Optional: without it the backend runs, and the copilot answers 503.
+  AGENTS_URL: z.url().optional(),
+  // Shared secret the agents service sends on /internal/agent routes ("Authorization: Service <token>").
+  AGENT_SERVICE_TOKEN: z.string().min(32).optional(),
+  // Signs the short-lived delegated tokens the copilot uses to call the API as the user. Never sent anywhere.
+  AGENT_DELEGATION_SECRET: z.string().min(32).optional(),
 }).superRefine((env, ctx) => {
   const requireAll = (keys: readonly (keyof typeof env)[], when: string) => {
     for (const key of keys) {

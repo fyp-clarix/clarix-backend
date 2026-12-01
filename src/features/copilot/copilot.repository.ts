@@ -1,0 +1,85 @@
+import { TransactionHost } from '@nestjs-cls/transactional';
+import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
+import { Injectable } from '@nestjs/common';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { type CopilotMessageRole, PendingActionStatus } from '../../generated/prisma/enums.js';
+import type { PrismaService } from '../../prisma/prisma.service.js';
+
+const threadView = { id: true, accountId: true, title: true, createdAt: true, updatedAt: true } satisfies Prisma.CopilotThreadSelect;
+const messageView = { id: true, role: true, content: true, parts: true, createdAt: true } satisfies Prisma.CopilotMessageSelect;
+export const actionView = {
+  id: true,
+  threadId: true,
+  accountId: true,
+  tool: true,
+  method: true,
+  path: true,
+  body: true,
+  summary: true,
+  status: true,
+  createdAt: true,
+  expiresAt: true,
+} satisfies Prisma.PendingActionSelect;
+
+export type ThreadView = Prisma.CopilotThreadGetPayload<{ select: typeof threadView }>;
+export type MessageView = Prisma.CopilotMessageGetPayload<{ select: typeof messageView }>;
+export type ActionView = Prisma.PendingActionGetPayload<{ select: typeof actionView }>;
+
+@Injectable()
+export class CopilotRepository {
+  constructor(private readonly txHost: TransactionHost<TransactionalAdapterPrisma<PrismaService>>) {}
+
+  listThreads(accountId: string) {
+    return this.txHost.tx.copilotThread.findMany({ where: { accountId }, orderBy: { updatedAt: 'desc' }, take: 50, select: threadView });
+  }
+
+  createThread(accountId: string, title?: string) {
+    return this.txHost.tx.copilotThread.create({ data: { accountId, ...(title && { title }) }, select: threadView });
+  }
+
+  findThread(id: string) {
+    return this.txHost.tx.copilotThread.findUnique({ where: { id }, select: threadView });
+  }
+
+  renameThread(id: string, title: string) {
+    return this.txHost.tx.copilotThread.update({ where: { id }, data: { title }, select: { id: true } });
+  }
+
+  touchThread(id: string) {
+    return this.txHost.tx.copilotThread.update({ where: { id }, data: { updatedAt: new Date() }, select: { id: true } });
+  }
+
+  listMessages(threadId: string) {
+    return this.txHost.tx.copilotMessage.findMany({ where: { threadId }, orderBy: { createdAt: 'asc' }, take: 200, select: messageView });
+  }
+
+  addMessage(threadId: string, role: CopilotMessageRole, content: string, parts?: Prisma.InputJsonValue) {
+    return this.txHost.tx.copilotMessage.create({ data: { threadId, role, content, parts }, select: messageView });
+  }
+
+  createAction(data: Prisma.PendingActionUncheckedCreateInput) {
+    return this.txHost.tx.pendingAction.create({ data, select: actionView });
+  }
+
+  findAction(id: string) {
+    return this.txHost.tx.pendingAction.findUnique({ where: { id }, select: actionView });
+  }
+
+  /** PENDING → CONFIRMED or CANCELLED by the user, once and before it expires. */
+  async decide(id: string, threadId: string, accountId: string, status: 'CONFIRMED' | 'CANCELLED'): Promise<boolean> {
+    const { count } = await this.txHost.tx.pendingAction.updateMany({
+      where: { id, threadId, accountId, status: PendingActionStatus.PENDING, expiresAt: { gt: new Date() } },
+      data: { status, decidedAt: new Date() },
+    });
+    return count === 1;
+  }
+
+  /** The copilot reports how a confirmed, consumed action went. */
+  async recordResult(id: string, threadId: string, status: 'EXECUTED' | 'FAILED'): Promise<boolean> {
+    const { count } = await this.txHost.tx.pendingAction.updateMany({
+      where: { id, threadId, status: PendingActionStatus.CONFIRMED, consumedAt: { not: null } },
+      data: { status },
+    });
+    return count === 1;
+  }
+}

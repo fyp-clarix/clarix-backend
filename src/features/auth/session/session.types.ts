@@ -8,4 +8,7 @@ export type AuthenticatedSession = {
   csrfToken: string;
 };
 
-export type AuthenticatedRequest = Request & { auth?: AuthenticatedSession };
+/** Set when the copilot calls as the user (a delegated token): which thread it is working in. */
+export type RequestDelegation = { sessionId: string; accountId: string; threadId: string };
+
+export type AuthenticatedRequest = Request & { auth?: AuthenticatedSession; delegation?: RequestDelegation };

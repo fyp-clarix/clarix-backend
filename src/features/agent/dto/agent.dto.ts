@@ -1,0 +1,90 @@
+import { z } from 'zod';
+import { positiveQuantitySchema } from '../../../common/schemas.js';
+import { DecisionOutcome, ExecutionStatus, RecommendationSource, RecommendationStatus, RecommendationType } from '../../../generated/prisma/enums.js';
+
+// What an agent proposes, by recommendation type (2026-12-01). PRIORITY and DUPLICATION_ALERT carry no action:
+// approving one only records that a person reviewed it.
+export const resourceMatchActionSchema = z.strictObject({
+  portions: z
+    .array(z.strictObject({ stockContributionId: z.uuid(), itemId: z.uuid(), quantity: positiveQuantitySchema }))
+    .min(1)
+    .max(50),
+});
+export const volunteerMatchActionSchema = z.strictObject({ missionId: z.uuid(), membershipIds: z.array(z.uuid()).min(1).max(10) });
+export const noActionSchema = z.strictObject({}).passthrough();
+
+const json = z.record(z.string(), z.unknown());
+
+/** An agent's recommendation as the agents service sends it; the backend sets status and source. */
+export const createRecommendationSchema = z.strictObject({
+  type: z.enum(RecommendationType),
+  eventId: z.uuid().nullish(),
+  itemId: z.uuid().nullish(),
+  reviewerOrganizationId: z.uuid().nullish().meta({ description: 'Whose role holders review it; none means the system admin' }),
+  ruleVersion: z.string().min(1).max(50),
+  safeInputSnapshot: json,
+  proposedAction: json,
+  scoreBreakdown: json.nullish(),
+  explanation: z.string().min(1).max(4000),
+  inputHash: z.string().regex(/^[0-9a-f]{64}$/).nullish(),
+});
+
+export const createUrgencySchema = z.strictObject({
+  requestId: z.uuid(),
+  ruleVersion: z.string().min(1).max(50),
+  score: z.number().min(0).max(100),
+  scoreBreakdown: json,
+  safeInputSnapshot: json,
+  explanation: z.string().min(1).max(4000),
+});
+
+export const decideRecommendationSchema = z.strictObject({ reason: z.string().trim().min(1).max(1000) });
+
+export const listRecommendationsQuerySchema = z.strictObject({
+  status: z.enum(RecommendationStatus).optional(),
+  eventId: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  offset: z.coerce.number().int().min(0).default(0),
+});
+
+export const recommendationSchema = z.strictObject({
+  id: z.uuid(),
+  type: z.enum(RecommendationType),
+  status: z.enum(RecommendationStatus),
+  source: z.enum(RecommendationSource),
+  eventId: z.uuid().nullable(),
+  itemId: z.uuid().nullable(),
+  reviewerOrganizationId: z.uuid().nullable(),
+  ruleVersion: z.string(),
+  proposedAction: json,
+  scoreBreakdown: json.nullable(),
+  safeInputSnapshot: json,
+  explanation: z.string(),
+  staleReason: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  decision: z
+    .strictObject({
+      outcome: z.enum(DecisionOutcome),
+      reason: z.string(),
+      reviewerId: z.uuid(),
+      decidedAt: z.iso.datetime(),
+      execution: z.strictObject({ status: z.enum(ExecutionStatus), outcomeRef: z.string().nullable() }).nullable(),
+    })
+    .nullable(),
+});
+
+export const listRecommendationsResponseSchema = z.strictObject({
+  items: z.array(recommendationSchema),
+  total: z.number().int(),
+  limit: z.number().int(),
+  offset: z.number().int(),
+});
+
+export const urgencyResponseSchema = z.strictObject({ id: z.uuid() });
+
+export type CreateRecommendationDto = z.output<typeof createRecommendationSchema>;
+export type CreateUrgencyDto = z.output<typeof createUrgencySchema>;
+export type DecideRecommendationDto = z.output<typeof decideRecommendationSchema>;
+export type ListRecommendationsQueryDto = z.output<typeof listRecommendationsQuerySchema>;
+export type RecommendationDto = z.infer<typeof recommendationSchema>;
+export type ListRecommendationsResponseDto = z.infer<typeof listRecommendationsResponseSchema>;

@@ -1,0 +1,49 @@
+// The only writes the copilot may ever prepare for a user (2026-12-01): each needs the user's confirmation on a
+// card, and the API still checks the user's own permissions when it runs. Money moves only as a donation;
+// top-ups, withdrawals, organization payouts, sign-in and the copilot's own confirm routes are never here.
+const ID = '[0-9a-f-]{36}';
+const route = (method: string, template: string) => ({ method, pattern: new RegExp(`^${template.replaceAll(':id', ID)}$`) });
+
+export const COPILOT_WRITE_ROUTES = [
+  // Requests, appeals and donations
+  route('POST', '/events/:id/requests'),
+  route('POST', '/appeals'),
+  route('PATCH', '/requests/:id'),
+  route('POST', '/requests/:id/items'),
+  route('PATCH', '/requests/:id/items/:id'),
+  route('POST', '/requests/:id/items/:id/donations'),
+  // Profile and notifications
+  route('PUT', '/auth/me/avatar'),
+  route('POST', '/notifications/read-all'),
+  route('POST', '/notifications/:id/read'),
+  // Organizations, members and stock
+  route('POST', '/organizations'),
+  route('POST', '/organizations/:id/members'),
+  route('PATCH', '/organizations/:id/members/:id'),
+  route('POST', '/organizations/:id/members/:id/deactivate'),
+  route('PUT', '/organizations/:id/logo'),
+  route('POST', '/organizations/:id/inventory'),
+  route('PATCH', '/organizations/:id/inventory/:id'),
+  route('PUT', '/organizations/:id/inventory/:id/image'),
+  // Events and participation
+  route('POST', '/admin/events'),
+  route('PUT', '/admin/events/:id/cover'),
+  route('POST', '/admin/events/:id/lead-invitation'),
+  route('PUT', '/admin/events/:id/featured'),
+  route('POST', '/events/:id/participants'),
+  route('POST', '/organizations/:id/participations/:id/(accept|decline)'),
+  // Allocation, missions and volunteers
+  route('POST', '/organizations/:id/events/:id/assignments'),
+  route('POST', '/organizations/:id/events/:id/assignments/:id/withdraw'),
+  route('POST', '/organizations/:id/event-assignments/:id/(accept|reject)'),
+  route('POST', '/organizations/:id/missions/:id/volunteers'),
+  route('POST', '/volunteer-assignments/:id/(accept|decline)'),
+  route('POST', '/missions/:id/completion'),
+  route('POST', '/missions/:id/cancel'),
+  route('POST', '/recommendations/:id/(approve|reject)'),
+  // Administration
+  route('POST', '/admin/organizations/:id/(approve|reject)'),
+  route('POST', '/admin/accounts/:id/(suspend|reactivate)'),
+] as const;
+
+export const isCopilotWritable = (method: string, path: string) => COPILOT_WRITE_ROUTES.some((r) => r.method === method && r.pattern.test(path));

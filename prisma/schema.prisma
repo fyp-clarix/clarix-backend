@@ -135,6 +135,25 @@ enum RecommendationType {
   DUPLICATION_ALERT
 }
 
+enum RecommendationSource {
+  AUTOMATED
+  CHAT
+}
+
+enum CopilotMessageRole {
+  USER
+  ASSISTANT
+}
+
+enum PendingActionStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  EXECUTED
+  FAILED
+  EXPIRED
+}
+
 enum RecommendationStatus {
   PENDING
   APPROVED
@@ -239,6 +258,8 @@ model Account {
   providerOrders           ProviderOrder[]
   activities               ActivityLog[]
   notifications            Notification[]
+  copilotThreads           CopilotThread[]
+  requestedRecommendations AgentRecommendation[]    @relation("RecommendationRequester")
 }
 
 /// S0. `tokenHash` is SHA-256 of the opaque cookie token; the token itself is never stored.
@@ -296,12 +317,13 @@ model Organization {
 
   applicant Account @relation("OrganizationApplicant", fields: [applicantId], references: [id], onDelete: Restrict)
 
-  wallet         Wallet?
-  memberships    OrganizationMembership[]
-  requests       AidRequest[]
-  commitments    Commitment[]
-  participations EventParticipation[]
-  inventory      OrganizationInventory[]
+  wallet                    Wallet?
+  memberships               OrganizationMembership[]
+  requests                  AidRequest[]
+  commitments               Commitment[]
+  participations            EventParticipation[]
+  inventory                 OrganizationInventory[]
+  reviewableRecommendations AgentRecommendation[]    @relation("RecommendationReviewer")
 
   @@index([applicantId])
   @@index([verificationStatus])
@@ -642,25 +664,95 @@ model UrgencyAssessment {
 }
 
 model AgentRecommendation {
-  id                String               @id @default(uuid(7)) @db.Uuid
-  eventId           String?              @db.Uuid
-  itemId            String?              @db.Uuid
-  type              RecommendationType
-  status            RecommendationStatus @default(PENDING)
-  ruleVersion       String               @db.VarChar(50)
-  safeInputSnapshot Json
-  proposedAction    Json
-  scoreBreakdown    Json?
-  explanation       String
-  createdAt         DateTime             @default(now()) @db.Timestamptz(3)
+  id                     String               @id @default(uuid(7)) @db.Uuid
+  eventId                String?              @db.Uuid
+  itemId                 String?              @db.Uuid
+  type                   RecommendationType
+  status                 RecommendationStatus @default(PENDING)
+  ruleVersion            String               @db.VarChar(50)
+  safeInputSnapshot      Json
+  proposedAction         Json
+  scoreBreakdown         Json?
+  explanation            String
+  createdAt              DateTime             @default(now()) @db.Timestamptz(3)
+  /// AUTOMATED (a background agent) or CHAT (asked for in the copilot), 2026-12-01.
+  source                 RecommendationSource @default(AUTOMATED)
+  /// CHAT only: who asked for it, and the conversation it was shown in.
+  requestedById          String?              @db.Uuid
+  threadId               String?              @db.Uuid
+  /// The organization whose role holders may approve it (the event lead for allocation).
+  reviewerOrganizationId String?              @db.Uuid
+  /// Hash of the inputs the agent used; the backend re-checks the inputs on approval and marks it STALE if they changed.
+  inputHash              String?              @db.VarChar(64)
+  staleReason            String?              @db.VarChar(500)
 
-  event Event?       @relation(fields: [eventId], references: [id], onDelete: Restrict)
-  item  RequestItem? @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  event                Event?         @relation(fields: [eventId], references: [id], onDelete: Restrict)
+  item                 RequestItem?   @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  requestedBy          Account?       @relation("RecommendationRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  thread               CopilotThread? @relation(fields: [threadId], references: [id], onDelete: Restrict)
+  reviewerOrganization Organization?  @relation("RecommendationReviewer", fields: [reviewerOrganizationId], references: [id], onDelete: Restrict)
 
   decision HumanDecision?
 
   @@index([eventId, status])
   @@index([itemId])
+  @@index([reviewerOrganizationId, status])
+}
+
+// ─────────────── Copilot (2026-12-01) ───────────────
+
+/// One conversation between an account and the copilot.
+model CopilotThread {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  accountId String   @db.Uuid
+  title     String   @default("New conversation") @db.VarChar(200)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  account         Account               @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  messages        CopilotMessage[]
+  actions         PendingAction[]
+  recommendations AgentRecommendation[]
+
+  @@index([accountId, updatedAt(sort: Desc)])
+}
+
+/// A turn in a thread. `content` is plain text; `parts` holds structured pieces (cards) shown with it.
+model CopilotMessage {
+  id        String             @id @default(uuid(7)) @db.Uuid
+  threadId  String             @db.Uuid
+  role      CopilotMessageRole
+  content   String
+  parts     Json?
+  createdAt DateTime           @default(now()) @db.Timestamptz(3)
+
+  thread CopilotThread @relation(fields: [threadId], references: [id], onDelete: Restrict)
+
+  @@index([threadId, createdAt])
+}
+
+/// A write the copilot prepared for the user. Only a CONFIRMED one lets a delegated token make that exact call,
+/// once (the X-Copilot-Action guard); the card is rendered from `summary` and `body`, never from model prose.
+model PendingAction {
+  id         String              @id @default(uuid(7)) @db.Uuid
+  threadId   String              @db.Uuid
+  accountId  String              @db.Uuid
+  tool       String              @db.VarChar(100)
+  method     String              @db.VarChar(10)
+  path       String              @db.VarChar(500)
+  body       Json?
+  /// sha256 of the canonical JSON body; multipart actions (pictures, proof) bind method and path only.
+  bodyHash   String?             @db.VarChar(64)
+  summary    Json
+  status     PendingActionStatus @default(PENDING)
+  createdAt  DateTime            @default(now()) @db.Timestamptz(3)
+  decidedAt  DateTime?           @db.Timestamptz(3)
+  consumedAt DateTime?           @db.Timestamptz(3)
+  expiresAt  DateTime            @db.Timestamptz(3)
+
+  thread CopilotThread @relation(fields: [threadId], references: [id], onDelete: Restrict)
+
+  @@index([threadId, createdAt])
 }
 
 model HumanDecision {
