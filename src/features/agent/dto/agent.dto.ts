@@ -65,6 +65,8 @@ export const recommendationSchema = z.strictObject({
   explanation: z.string(),
   staleReason: z.string().nullable(),
   createdAt: z.iso.datetime(),
+  /** What the suggestion is about, by name (any may be null: an appeal flag has no event or item). */
+  subject: z.strictObject({ eventTitle: z.string().nullable(), itemDescription: z.string().nullable(), requestTitle: z.string().nullable() }),
   decision: z
     .strictObject({
       outcome: z.enum(DecisionOutcome),

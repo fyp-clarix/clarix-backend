@@ -85,7 +85,11 @@ describe('Agent outputs (e2e)', () => {
     const alert = await shortage(w);
     await asUser('post', `/recommendations/${alert.body.id}/approve`, w.coordinator, { reason: 'Seen' }).expect(403);
     const approved = await asUser('post', `/recommendations/${alert.body.id}/approve`, w.lead, { reason: 'Seen' }).expect(200);
-    expect(approved.body).toMatchObject({ status: 'APPROVED', decision: { outcome: 'APPROVED', execution: null } });
+    expect(approved.body).toMatchObject({
+      status: 'APPROVED',
+      decision: { outcome: 'APPROVED', execution: null },
+      subject: { eventTitle: 'Simulated flood relief', itemDescription: 'Food packs' },
+    });
 
     await expect(prisma.activityLog.findMany({ where: { subjectId: alert.body.id } })).resolves.toMatchObject([
       { action: 'RECOMMENDATION_APPROVED', actorId: w.lead.accountId, safeAfter: { type: 'SHORTAGE_ALERT', status: 'APPROVED' } },

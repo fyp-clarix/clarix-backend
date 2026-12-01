@@ -23,6 +23,9 @@ export const recommendationView = {
   staleReason: true,
   inputHash: true,
   createdAt: true,
+  // What it is about, by name, so a list can say it in a few words.
+  event: { select: { title: true } },
+  item: { select: { description: true, request: { select: { title: true } } } },
   decision: {
     select: {
       outcome: true,

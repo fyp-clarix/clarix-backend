@@ -20983,6 +20983,29 @@
                             "format": "date-time",
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                           },
+                          "subject": {
+                            "type": "object",
+                            "properties": {
+                              "eventTitle": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "itemDescription": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "requestTitle": {
+                                "nullable": true,
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "eventTitle",
+                              "itemDescription",
+                              "requestTitle"
+                            ],
+                            "additionalProperties": false
+                          },
                           "decision": {
                             "nullable": true,
                             "type": "object",
@@ -21057,6 +21080,7 @@
                           "explanation",
                           "staleReason",
                           "createdAt",
+                          "subject",
                           "decision"
                         ],
                         "additionalProperties": false
@@ -21276,6 +21300,29 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "subject": {
+                      "type": "object",
+                      "properties": {
+                        "eventTitle": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "itemDescription": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestTitle": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "eventTitle",
+                        "itemDescription",
+                        "requestTitle"
+                      ],
+                      "additionalProperties": false
+                    },
                     "decision": {
                       "nullable": true,
                       "type": "object",
@@ -21350,6 +21397,7 @@
                     "explanation",
                     "staleReason",
                     "createdAt",
+                    "subject",
                     "decision"
                   ],
                   "additionalProperties": false
@@ -21471,6 +21519,29 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "subject": {
+                      "type": "object",
+                      "properties": {
+                        "eventTitle": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "itemDescription": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestTitle": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "eventTitle",
+                        "itemDescription",
+                        "requestTitle"
+                      ],
+                      "additionalProperties": false
+                    },
                     "decision": {
                       "nullable": true,
                       "type": "object",
@@ -21545,6 +21616,7 @@
                     "explanation",
                     "staleReason",
                     "createdAt",
+                    "subject",
                     "decision"
                   ],
                   "additionalProperties": false
@@ -21687,6 +21759,29 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "subject": {
+                      "type": "object",
+                      "properties": {
+                        "eventTitle": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "itemDescription": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestTitle": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "eventTitle",
+                        "itemDescription",
+                        "requestTitle"
+                      ],
+                      "additionalProperties": false
+                    },
                     "decision": {
                       "nullable": true,
                       "type": "object",
@@ -21761,6 +21856,7 @@
                     "explanation",
                     "staleReason",
                     "createdAt",
+                    "subject",
                     "decision"
                   ],
                   "additionalProperties": false
@@ -21909,6 +22005,29 @@
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                     },
+                    "subject": {
+                      "type": "object",
+                      "properties": {
+                        "eventTitle": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "itemDescription": {
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "requestTitle": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "eventTitle",
+                        "itemDescription",
+                        "requestTitle"
+                      ],
+                      "additionalProperties": false
+                    },
                     "decision": {
                       "nullable": true,
                       "type": "object",
@@ -21983,6 +22102,7 @@
                     "explanation",
                     "staleReason",
                     "createdAt",
+                    "subject",
                     "decision"
                   ],
                   "additionalProperties": false

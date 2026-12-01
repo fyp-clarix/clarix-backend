@@ -413,6 +413,7 @@ function toDto(r: RecommendationView): RecommendationDto {
     explanation: r.explanation,
     staleReason: r.staleReason,
     createdAt: r.createdAt.toISOString(),
+    subject: { eventTitle: r.event?.title ?? null, itemDescription: r.item?.description ?? null, requestTitle: r.item?.request.title ?? null },
     decision: r.decision
       ? {
           outcome: r.decision.outcome,
