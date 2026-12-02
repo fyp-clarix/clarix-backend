@@ -197,6 +197,36 @@ describe('Reports (e2e)', () => {
     await get(`/public/events/${waiting.id}/report`).expect(404);
   });
 
+  it('Leaderboard: completed deliveries, volunteering and confirmed donations ranked by points, with filters', async () => {
+    const w = await world();
+    const board = (await get('/public/leaderboard').expect(200)).body;
+    // Donor 60 USDC = 60 points; Partner Org one delivery = 10; the volunteer one mission = 5.
+    expect(board.items.map((e: { name: string; kind: string; points: number; rank: number }) => [e.rank, e.kind, e.name, e.points])).toEqual([
+      [1, 'PERSON', 'donor', 60],
+      [2, 'ORGANIZATION', 'Partner Org', 10],
+      [3, 'PERSON', 'vol', 5],
+    ]);
+    expect(board.items[0]).toMatchObject({ donated: '60', contributions: 1, recent: [{ type: 'DONATION', tokenAmount: '60', requestTitle: 'Food for evacuees' }] });
+    expect(board.items[1]).toMatchObject({ deliveries: 1, categories: [{ code: 'FOOD', count: 1 }], recent: [{ type: 'DELIVERY', eventTitle: 'Simulated flood relief' }] });
+    expect(board.totals).toEqual({ points: 75, deliveries: 1, volunteerMissions: 1, donated: '60' });
+    expect(board.participants).toBe(3);
+
+    const orgs = (await get('/public/leaderboard?scope=organizations').expect(200)).body;
+    expect(orgs.items.map((e: { name: string }) => e.name)).toEqual(['Partner Org']);
+    const food = (await get('/public/leaderboard?category=FOOD&scope=people').expect(200)).body;
+    expect(food.items.map((e: { name: string }) => e.name)).toEqual(['vol']);
+    const byMissions = (await get('/public/leaderboard?sort=missions&kind=all').expect(200)).body;
+    expect(byMissions.items.slice(0, 2).map((e: { rank: number }) => e.rank)).toEqual([1, 1]); // a tie shares the rank
+    expect((await get(`/public/leaderboard?eventId=${w.event.id}&kind=donations`).expect(200)).body.items).toHaveLength(1);
+    await get('/public/leaderboard?scope=everyone').expect(400);
+
+    // People's pictures only on the signed-in route.
+    await prisma.account.update({ where: { id: w.donor.accountId }, data: { avatarKey: 'avatars/donor.webp' } });
+    expect((await get('/public/leaderboard').expect(200)).body.items[0].pictureUrl).toBeNull();
+    expect((await get('/leaderboard', w.member).expect(200)).body.items[0].pictureUrl).toContain('avatars/donor.webp');
+    await get('/leaderboard').expect(401);
+  });
+
   it('T2: a verified organization’s public profile; an unverified one is not found', async () => {
     const w = await world();
     const profile = (await get(`/public/organizations/${w.partner.id}/profile`).expect(200)).body;
@@ -223,5 +253,11 @@ describe('Reports (e2e)', () => {
     const only = (await get('/public/ledger?action=MISSION_COMPLETED').expect(200)).body;
     expect(only.items.map((i: { action: string }) => i.action)).toEqual(['MISSION_COMPLETED']);
     for (const id of [w.member.accountId, w.donor.accountId, w.volunteer.accountId]) expect(JSON.stringify(ledger)).not.toContain(id);
+
+    // One organization's records: the partner's stock was accepted and its mission completed; the donation went to a member.
+    const partner = (await get(`/public/ledger?organizationId=${w.partner.id}`).expect(200)).body;
+    expect(partner.items.map((i: { action: string }) => i.action)).toEqual(['MISSION_COMPLETED', 'ASSIGNMENT_ACCEPTED']);
+    expect(partner.total).toBe(2);
+    expect((await get(`/public/ledger?organizationId=${w.lead.id}`).expect(200)).body.items).toEqual([]);
   });
 });

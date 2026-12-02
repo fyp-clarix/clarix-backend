@@ -719,7 +719,7 @@ export class ReportService {
 
   ledger(query: PublicLedgerQueryDto): Promise<PublicLedgerDto> {
     return this.publicCache.get(
-      `ledger:${query.action ?? '*'}:${query.limit}:${query.offset}`,
+      `ledger:${query.action ?? '*'}:${query.organizationId ?? '*'}:${query.limit}:${query.offset}`,
       () => this.buildLedger(query),
     ) as Promise<PublicLedgerDto>;
   }
@@ -730,7 +730,7 @@ export class ReportService {
     const actions = query.action ? [query.action] : [...PUBLIC_LEDGER_ACTIONS];
     const [counts, { items, total }] = await Promise.all([
       this.repository.countByAction(),
-      this.repository.publicEntries(actions, query),
+      this.repository.publicEntries(actions, query, query.organizationId ? await this.repository.organizationSubjects(query.organizationId) : undefined),
     ]);
     const ids = (action: string) =>
       items.filter((i) => i.action === action).map((i) => i.subjectId);

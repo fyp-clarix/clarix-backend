@@ -188,6 +188,7 @@ export const publicLedgerQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   offset: z.coerce.number().int().min(0).default(0),
   action: z.enum(PUBLIC_LEDGER_ACTIONS).optional(),
+  organizationId: z.uuid().optional().meta({ description: "Only this organization's records: stock it accepted, missions it completed, donations to its wallet" }),
 });
 
 export const publicLedgerSchema = z.strictObject({
