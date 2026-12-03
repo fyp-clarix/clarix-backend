@@ -92,6 +92,24 @@ export const requestMissionsResponseSchema = z.strictObject({
 export type VolunteerResponseDto = z.output<typeof volunteerResponseSchema>;
 export type CompletionResponseDto = z.output<typeof completionResponseSchema>;
 export type MissionResponseDto = z.output<typeof missionResponseSchema>;
+
+// The request item's portions, for the mission page to show this mission's share among them (2026-12-03).
+export const itemPortionsSchema = z.strictObject({
+  target: quantitySchema,
+  unit: z.string(),
+  items: z
+    .array(
+      z.strictObject({
+        commitmentId: z.uuid(),
+        quantity: quantitySchema.meta({ description: 'Accepted less any cancelled part' }),
+        state: z.enum(['DONE', 'ON_THE_WAY']),
+        mine: z.boolean().meta({ description: "This mission's own portion" }),
+        organization: z.strictObject({ id: z.uuid(), name: z.string() }),
+      }),
+    )
+    .meta({ description: 'Done portions first (in order of completion), then those on the way (in order of acceptance); cancelled ones left out' }),
+});
+export type ItemPortionsDto = z.output<typeof itemPortionsSchema>;
 export type ListMissionsQueryDto = z.output<typeof listMissionsQuerySchema>;
 export type ListMissionsResponseDto = z.output<typeof listMissionsResponseSchema>;
 export type MissionViewerDto = z.output<typeof missionViewerSchema>;

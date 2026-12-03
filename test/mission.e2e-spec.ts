@@ -178,7 +178,7 @@ describe('Manual allocation and missions (e2e)', () => {
     const other = await portion(w, second, secondStock, itemIds[0], '60');
     await expect(remaining(partnerStock)).resolves.toBe('10');
     await expect(remaining(secondStock)).resolves.toBe('20');
-    expect((await itemOf(w, requestId)).progress).toEqual({ completedQuantity: '0', committedQuantity: '100', availableQuantity: '0' });
+    expect((await itemOf(w, requestId)).progress).toEqual({ completedQuantity: '0', committedQuantity: '100', pendingQuantity: '0', availableQuantity: '0' });
 
     // The item is fully reserved: not one more pack can be proposed.
     await propose(w, partnerStock, itemIds[0], '1').expect(409);
@@ -187,13 +187,22 @@ describe('Manual allocation and missions (e2e)', () => {
     await staffed(second, other, w.vol4);
     await complete(first, w.vol1).expect(200);
     expect((await itemOf(w, requestId)).status).toBe('OPEN');
+
+    // The second mission's page sees the item split into portions: the first done, its own still on the way.
+    const portions = (await send('get', `/missions/${other}/item-portions`, w.vol4).expect(200)).body;
+    expect(portions).toMatchObject({ target: '100', unit: 'pack' });
+    expect(portions.items.map((p: { quantity: string; state: string; mine: boolean }) => [p.quantity, p.state, p.mine])).toEqual([
+      ['40', 'DONE', false],
+      ['60', 'ON_THE_WAY', true],
+    ]);
+    await send('get', `/missions/${other}/item-portions`, w.member).expect(200); // the requester may see it too
     const done = await complete(other, w.vol4).expect(200);
     expect(done.body).toMatchObject({ status: 'COMPLETED', commitment: { status: 'COMPLETED', acceptedQuantity: '60' } });
 
     const item = await itemOf(w, requestId);
     expect(item).toMatchObject({
       status: 'TARGET_MET',
-      progress: { completedQuantity: '100', committedQuantity: '0', availableQuantity: '0' },
+      progress: { completedQuantity: '100', committedQuantity: '0', pendingQuantity: '0', availableQuantity: '0' },
       proof: { completedPortions: 2, photoCount: 4, label: 'contributor-submitted' },
     });
     await expect(prisma.aidRequest.findUniqueOrThrow({ where: { id: requestId } })).resolves.toMatchObject({ status: 'TARGET_MET' });
@@ -321,7 +330,7 @@ describe('Manual allocation and missions (e2e)', () => {
     });
     await complete(missionId, w.vol1, 1).expect(409);
 
-    expect((await itemOf(w, requestId)).progress).toEqual({ completedQuantity: '40', committedQuantity: '0', availableQuantity: '60' });
+    expect((await itemOf(w, requestId)).progress).toEqual({ completedQuantity: '40', committedQuantity: '0', pendingQuantity: '0', availableQuantity: '60' });
     await expect(prisma.completionDeclaration.count()).resolves.toBe(1);
     await expect(prisma.proofArtifact.count()).resolves.toBe(2);
     await expect(prisma.activityLog.count({ where: { action: 'MISSION_COMPLETED' } })).resolves.toBe(1);
@@ -342,7 +351,7 @@ describe('Manual allocation and missions (e2e)', () => {
     expect(cancelled.body).toMatchObject({ status: 'CANCELLED', commitment: { status: 'CANCELLED', cancellationReason: expect.any(String) } });
     await cancel(first, w.leadCoordinator).expect(409);
     await expect(remaining(partnerStock)).resolves.toBe('100');
-    expect((await itemOf(w, requestId)).progress).toEqual({ completedQuantity: '0', committedQuantity: '0', availableQuantity: '100' });
+    expect((await itemOf(w, requestId)).progress).toEqual({ completedQuantity: '0', committedQuantity: '0', pendingQuantity: '0', availableQuantity: '100' });
 
     // Racing: whichever of completion and cancellation commits first, the other is refused, and the
     // stock is returned only if the cancellation won.

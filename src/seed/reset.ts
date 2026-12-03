@@ -10,7 +10,7 @@ import { resolve } from 'node:path';
 import { ChainService } from '../features/chain/chain.service.js';
 import { WalletService } from '../features/wallet/wallet.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { databaseHost, refuseProduction, run, treasuryAddress, withApp } from './context.js';
+import { databaseHost, refuseProduction, run, SEED_RECEIPT_TIMEOUT_MS, treasuryAddress, withApp } from './context.js';
 
 run(async () => {
   refuseProduction();
@@ -32,7 +32,7 @@ run(async () => {
       const { trnsk } = await chain.balances(wallet.address);
       if (Number(trnsk) <= 0) continue;
       const hash = await wallets.sendFrom(wallet.id, treasury, trnsk);
-      const status = await chain.waitForReceipt(hash);
+      const status = await chain.waitForReceipt(hash, SEED_RECEIPT_TIMEOUT_MS);
       if (status !== 'CONFIRMED') throw new Error(`Moving ${trnsk} USDC out of ${wallet.address} ended ${status} (${hash}); nothing was deleted`);
       rescued += Number(trnsk);
       console.log(`  ${trnsk} USDC from ${wallet.address} (${hash})`);

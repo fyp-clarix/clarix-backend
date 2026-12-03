@@ -123,6 +123,22 @@ export class MissionRepository {
     return this.txHost.tx.mission.findUnique({ where: { id }, select: missionView });
   }
 
+  /** Every live portion of one request item (cancelled ones left out), done first, then on the way. */
+  findItemPortions(itemId: string) {
+    return this.txHost.tx.commitment.findMany({
+      where: { itemId, status: { in: [CommitmentStatus.ACTIVE, CommitmentStatus.COMPLETED] } },
+      orderBy: [{ completedAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }, { id: 'asc' }],
+      select: {
+        id: true,
+        status: true,
+        acceptedQuantity: true,
+        cancelledQuantity: true,
+        contributorOrganization: { select: { id: true, name: true } },
+        item: { select: { targetQuantity: true, unit: true } },
+      },
+    });
+  }
+
   /** The contributing organization's missions, newest first. */
   findManyForOrganization(organizationId: string, statuses: MissionStatus[], page: Page): Promise<{ items: MissionView[]; total: number }> {
     return this.findMany({ status: { in: statuses }, commitment: { contributorOrganizationId: organizationId } }, page);

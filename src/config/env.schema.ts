@@ -78,8 +78,9 @@ export const envSchema = z.object({
     .string()
     .regex(/^0x[0-9a-fA-F]{40}$/)
     .default('0x0c86a754a29714c4fe9c6f1359fa7099ed174c0b'),
-  // How long a donate request waits for its receipt; a transfer still pending is left to the sweep.
-  DONATION_RECEIPT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60_000),
+  // How long a donate request waits for its receipt; a transfer still pending is left to the sweep. Kept under the
+  // Next.js dev proxy's 30 s cut-off (2026-12-03), so the page gets PENDING and keeps its spinner instead of an error.
+  DONATION_RECEIPT_TIMEOUT_MS: z.coerce.number().int().min(1000).default(25_000),
   // How often pending donations and provider orders are checked again. Transak orders move only through this
   // check (no webhook, 2026-11-30): a top-up or withdrawal shows up to one interval after Transak finishes.
   PENDING_SWEEP_INTERVAL_MS: z.coerce.number().int().min(5000).default(60_000),

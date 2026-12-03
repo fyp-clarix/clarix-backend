@@ -13,7 +13,7 @@ import { CurrentSession } from '../../auth/decorators/current-session.decorator.
 import type { AuthenticatedSession } from '../../auth/session/session.types.js';
 import { ImageUpload, type UploadedImage, uploadedImages } from '../../storage/decorators/image-upload.decorator.js';
 import { type CancelCommitmentDto, cancelCommitmentSchema } from '../dto/cancel-commitment.dto.js';
-import { type MissionResponseDto, missionResponseSchema } from '../dto/mission-response.dto.js';
+import { type ItemPortionsDto, itemPortionsSchema, type MissionResponseDto, missionResponseSchema } from '../dto/mission-response.dto.js';
 import { MissionService } from '../mission.service.js';
 
 // One mission, for whoever is linked to it: the requester, the lead and contributing organizations, its
@@ -33,6 +33,17 @@ export class MissionController {
     @Param('missionId', { schema: z.uuid() }) missionId: string,
   ): Promise<MissionResponseDto> {
     return this.missionService.getMission(auth, missionId);
+  }
+
+  @Get(':missionId/item-portions')
+  @Header('Cache-Control', 'no-store')
+  @ApiOkResponse({ standardSchema: itemPortionsSchema, description: "The request item's portions, this mission's marked" })
+  @ApiNotFoundResponse({ description: 'Mission not found, or not linked to you' })
+  getItemPortions(
+    @CurrentSession() auth: AuthenticatedSession,
+    @Param('missionId', { schema: z.uuid() }) missionId: string,
+  ): Promise<ItemPortionsDto> {
+    return this.missionService.getItemPortions(auth, missionId);
   }
 
   // ImageUpload adds the multipart body and the 400 (no photo, too many, not an image) and 413 (over 5 MB) responses.

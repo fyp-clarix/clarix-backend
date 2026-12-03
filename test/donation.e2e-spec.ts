@@ -107,7 +107,7 @@ describe('Donations (e2e)', () => {
 
     const publicView = await request(app.getHttpServer()).get(`${API}/public/events/${w.event.id}`).expect(200);
     const publicItem = publicView.body.requests[0].items[0];
-    expect(publicItem.progress).toEqual({ completedQuantity: '150', committedQuantity: '0', availableQuantity: '0' });
+    expect(publicItem.progress).toEqual({ completedQuantity: '150', committedQuantity: '0', pendingQuantity: '0', availableQuantity: '0' });
     expect(publicItem.receipts.map((r: { tokenAmount: string }) => r.tokenAmount)).toEqual(['50', '100']);
     expect(publicItem.receipts[0].chainTxHash).toMatch(/^0x[0-9a-f]{64}$/);
     expect(JSON.stringify(publicView.body)).not.toContain(w.donor.accountId);
@@ -184,7 +184,7 @@ describe('Donations (e2e)', () => {
     await expect(prisma.activityLog.count({ where: { action: 'DONATION_FAILED' } })).resolves.toBe(1);
 
     const item = await request(app.getHttpServer()).get(`${API}/public/events/${w.event.id}`).expect(200);
-    expect(item.body.requests[0].items[0].progress).toEqual({ completedQuantity: '0', committedQuantity: '0', availableQuantity: '150' });
+    expect(item.body.requests[0].items[0].progress).toEqual({ completedQuantity: '0', committedQuantity: '0', pendingQuantity: '0', availableQuantity: '150' });
 
     // The whole need is still open to a donation.
     await post(donations, w.donor, { amount: '150' }).expect(201);
@@ -196,9 +196,11 @@ describe('Donations (e2e)', () => {
     const pending = await post(`/requests/${w.requestId}/items/${w.itemId}/donations`, w.donor, { amount: '40' }).expect(201);
     expect(pending.body.status).toBe('PENDING');
 
-    // A pending donation already holds its share.
+    // A pending donation is reported as pending, never committed, and holds its share of what is left.
     const view = await request(app.getHttpServer()).get(`${API}/public/events/${w.event.id}`).expect(200);
-    expect(view.body.requests[0].items[0].progress).toMatchObject({ completedQuantity: '0', committedQuantity: '40', availableQuantity: '110' });
+    expect(view.body.requests[0].items[0].progress).toMatchObject({ completedQuantity: '0', committedQuantity: '0', pendingQuantity: '40', availableQuantity: '110' });
+    // Nor can a second donor take the share it holds.
+    await post(`/requests/${w.requestId}/items/${w.itemId}/donations`, w.donor, { amount: '111' }).expect(409);
 
     chain.holdReceipts(false);
     await app.get(DonationService).sweep(new Date(Date.now() + 10 * 60_000));

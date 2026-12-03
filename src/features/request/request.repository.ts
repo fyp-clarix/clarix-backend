@@ -61,7 +61,10 @@ export type PublicRequestView = Prisma.AidRequestGetPayload<{ select: typeof pub
 
 export type ItemProgress = {
   completed: Prisma.Decimal;
+  // Goods and services reserved by active commitments. Money is never committed.
   committed: Prisma.Decimal;
+  // Donations still waiting for their receipt: not shown as progress, but they hold their share of what is left.
+  pending: Prisma.Decimal;
   hasContribution: boolean;
   // Completed portions with their proof photos.
   completedPortions: number;
@@ -220,12 +223,12 @@ export class RequestRepository {
 
   /**
    * Progress per item: completed and active committed goods/service quantities from commitments, and
-   * confirmed (completed) and pending (committed) donations for funds, with the confirmed ones' receipts. Any commitment (even a cancelled one) or a pending or confirmed
+   * confirmed (completed) and pending (held, never shown as committed) donations for funds, with the confirmed ones' receipts. Any commitment (even a cancelled one) or a pending or confirmed
    * donation counts as a contribution, which locks the item's terms.
    */
   async findProgress(itemIds: string[]): Promise<Map<string, ItemProgress>> {
     const progress = new Map<string, ItemProgress>(
-      itemIds.map((id) => [id, { completed: ZERO, committed: ZERO, hasContribution: false, completedPortions: 0, photoCount: 0, receipts: [] }]),
+      itemIds.map((id) => [id, { completed: ZERO, committed: ZERO, pending: ZERO, hasContribution: false, completedPortions: 0, photoCount: 0, receipts: [] }]),
     );
     if (itemIds.length === 0) return progress;
 
@@ -267,8 +270,8 @@ export class RequestRepository {
       const item = progress.get(row.itemId)!;
       item.hasContribution = true;
       if (row.status === SettlementStatus.CONFIRMED) item.completed = item.completed.plus(row._sum.tokenAmount ?? ZERO);
-      // A pending donation already holds its share, as an active commitment does.
-      if (row.status === SettlementStatus.PENDING) item.committed = item.committed.plus(row._sum.tokenAmount ?? ZERO);
+      // A pending donation holds its share of what is left until its receipt settles it; money is never a commitment.
+      if (row.status === SettlementStatus.PENDING) item.pending = item.pending.plus(row._sum.tokenAmount ?? ZERO);
     }
     for (const row of receipts) progress.get(row.itemId)!.receipts.push(row);
     return progress;

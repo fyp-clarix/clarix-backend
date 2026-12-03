@@ -7,6 +7,10 @@ import { AppModule } from '../app.module.js';
 export const SEED_PASSWORD_DEFAULT = 'password1234';
 export const seedPassword = () => process.env.SEED_PASSWORD || SEED_PASSWORD_DEFAULT;
 
+// How long a seed script waits for each transfer's receipt. Longer than a donate request's wait: nobody is waiting on a
+// page, and a busy Sepolia block can take over a minute.
+export const SEED_RECEIPT_TIMEOUT_MS = 120_000;
+
 export function refuseProduction(): void {
   if (process.env.NODE_ENV === 'production') throw new Error('Refusing to seed with NODE_ENV=production');
 }

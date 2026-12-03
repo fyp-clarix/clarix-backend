@@ -8,7 +8,7 @@ import type { ItemProgress, ItemView, PublicRequestView, RequestView } from './r
 // Prisma returns Decimals and Dates; the API sends exact decimal strings, plain coordinates and ISO dates.
 
 const ZERO = new Prisma.Decimal(0);
-const NO_PROGRESS: ItemProgress = { completed: ZERO, committed: ZERO, hasContribution: false, completedPortions: 0, photoCount: 0, receipts: [] };
+const NO_PROGRESS: ItemProgress = { completed: ZERO, committed: ZERO, pending: ZERO, hasContribution: false, completedPortions: 0, photoCount: 0, receipts: [] };
 
 function location({ latitude, longitude, ...place }: RequestView['location']) {
   return { ...place, latitude: latitude.toNumber(), longitude: longitude.toNumber() };
@@ -22,7 +22,7 @@ function requester(organization: { id: string; name: string; logoKey: string | n
 
 function item({ fundsRecipientWalletId: _recipient, targetQuantity, ...rest }: ItemView, progress: ItemProgress = NO_PROGRESS): RequestItemResponseDto {
   // Never below zero, even if a target was raised and later commitments overshoot it.
-  const available = Prisma.Decimal.max(ZERO, targetQuantity.minus(progress.completed).minus(progress.committed));
+  const available = Prisma.Decimal.max(ZERO, targetQuantity.minus(progress.completed).minus(progress.committed).minus(progress.pending));
   return {
     ...rest,
     targetQuantity: targetQuantity.toString(),
@@ -30,6 +30,7 @@ function item({ fundsRecipientWalletId: _recipient, targetQuantity, ...rest }: I
     progress: {
       completedQuantity: progress.completed.toString(),
       committedQuantity: progress.committed.toString(),
+      pendingQuantity: progress.pending.toString(),
       availableQuantity: available.toString(),
     },
     proof: { completedPortions: progress.completedPortions, photoCount: progress.photoCount, label: 'contributor-submitted' },

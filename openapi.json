@@ -5766,16 +5766,24 @@
                               },
                               "committedQuantity": {
                                 "type": "string",
-                                "example": "100.5"
+                                "example": "100.5",
+                                "description": "Goods or services reserved by active commitments; always 0 for funds (money is never committed)"
+                              },
+                              "pendingQuantity": {
+                                "type": "string",
+                                "example": "100.5",
+                                "description": "Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed"
                               },
                               "availableQuantity": {
                                 "type": "string",
-                                "example": "100.5"
+                                "example": "100.5",
+                                "description": "What is still open to give: the target less completed, committed and pending donations"
                               }
                             },
                             "required": [
                               "completedQuantity",
                               "committedQuantity",
+                              "pendingQuantity",
                               "availableQuantity"
                             ],
                             "additionalProperties": false
@@ -6221,16 +6229,24 @@
                               },
                               "committedQuantity": {
                                 "type": "string",
-                                "example": "100.5"
+                                "example": "100.5",
+                                "description": "Goods or services reserved by active commitments; always 0 for funds (money is never committed)"
+                              },
+                              "pendingQuantity": {
+                                "type": "string",
+                                "example": "100.5",
+                                "description": "Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed"
                               },
                               "availableQuantity": {
                                 "type": "string",
-                                "example": "100.5"
+                                "example": "100.5",
+                                "description": "What is still open to give: the target less completed, committed and pending donations"
                               }
                             },
                             "required": [
                               "completedQuantity",
                               "committedQuantity",
+                              "pendingQuantity",
                               "availableQuantity"
                             ],
                             "additionalProperties": false
@@ -6633,16 +6649,24 @@
                                     },
                                     "committedQuantity": {
                                       "type": "string",
-                                      "example": "100.5"
+                                      "example": "100.5",
+                                      "description": "Goods or services reserved by active commitments; always 0 for funds (money is never committed)"
+                                    },
+                                    "pendingQuantity": {
+                                      "type": "string",
+                                      "example": "100.5",
+                                      "description": "Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed"
                                     },
                                     "availableQuantity": {
                                       "type": "string",
-                                      "example": "100.5"
+                                      "example": "100.5",
+                                      "description": "What is still open to give: the target less completed, committed and pending donations"
                                     }
                                   },
                                   "required": [
                                     "completedQuantity",
                                     "committedQuantity",
+                                    "pendingQuantity",
                                     "availableQuantity"
                                   ],
                                   "additionalProperties": false
@@ -7034,16 +7058,24 @@
                               },
                               "committedQuantity": {
                                 "type": "string",
-                                "example": "100.5"
+                                "example": "100.5",
+                                "description": "Goods or services reserved by active commitments; always 0 for funds (money is never committed)"
+                              },
+                              "pendingQuantity": {
+                                "type": "string",
+                                "example": "100.5",
+                                "description": "Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed"
                               },
                               "availableQuantity": {
                                 "type": "string",
-                                "example": "100.5"
+                                "example": "100.5",
+                                "description": "What is still open to give: the target less completed, committed and pending donations"
                               }
                             },
                             "required": [
                               "completedQuantity",
                               "committedQuantity",
+                              "pendingQuantity",
                               "availableQuantity"
                             ],
                             "additionalProperties": false
@@ -7439,16 +7471,24 @@
                               },
                               "committedQuantity": {
                                 "type": "string",
-                                "example": "100.5"
+                                "example": "100.5",
+                                "description": "Goods or services reserved by active commitments; always 0 for funds (money is never committed)"
+                              },
+                              "pendingQuantity": {
+                                "type": "string",
+                                "example": "100.5",
+                                "description": "Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed"
                               },
                               "availableQuantity": {
                                 "type": "string",
-                                "example": "100.5"
+                                "example": "100.5",
+                                "description": "What is still open to give: the target less completed, committed and pending donations"
                               }
                             },
                             "required": [
                               "completedQuantity",
                               "committedQuantity",
+                              "pendingQuantity",
                               "availableQuantity"
                             ],
                             "additionalProperties": false
@@ -7716,16 +7756,24 @@
                         },
                         "committedQuantity": {
                           "type": "string",
-                          "example": "100.5"
+                          "example": "100.5",
+                          "description": "Goods or services reserved by active commitments; always 0 for funds (money is never committed)"
+                        },
+                        "pendingQuantity": {
+                          "type": "string",
+                          "example": "100.5",
+                          "description": "Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed"
                         },
                         "availableQuantity": {
                           "type": "string",
-                          "example": "100.5"
+                          "example": "100.5",
+                          "description": "What is still open to give: the target less completed, committed and pending donations"
                         }
                       },
                       "required": [
                         "completedQuantity",
                         "committedQuantity",
+                        "pendingQuantity",
                         "availableQuantity"
                       ],
                       "additionalProperties": false
@@ -7968,16 +8016,24 @@
                         },
                         "committedQuantity": {
                           "type": "string",
-                          "example": "100.5"
+                          "example": "100.5",
+                          "description": "Goods or services reserved by active commitments; always 0 for funds (money is never committed)"
+                        },
+                        "pendingQuantity": {
+                          "type": "string",
+                          "example": "100.5",
+                          "description": "Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed"
                         },
                         "availableQuantity": {
                           "type": "string",
-                          "example": "100.5"
+                          "example": "100.5",
+                          "description": "What is still open to give: the target less completed, committed and pending donations"
                         }
                       },
                       "required": [
                         "completedQuantity",
                         "committedQuantity",
+                        "pendingQuantity",
                         "availableQuantity"
                       ],
                       "additionalProperties": false
@@ -8366,16 +8422,24 @@
                                     },
                                     "committedQuantity": {
                                       "type": "string",
-                                      "example": "100.5"
+                                      "example": "100.5",
+                                      "description": "Goods or services reserved by active commitments; always 0 for funds (money is never committed)"
+                                    },
+                                    "pendingQuantity": {
+                                      "type": "string",
+                                      "example": "100.5",
+                                      "description": "Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed"
                                     },
                                     "availableQuantity": {
                                       "type": "string",
-                                      "example": "100.5"
+                                      "example": "100.5",
+                                      "description": "What is still open to give: the target less completed, committed and pending donations"
                                     }
                                   },
                                   "required": [
                                     "completedQuantity",
                                     "committedQuantity",
+                                    "pendingQuantity",
                                     "availableQuantity"
                                   ],
                                   "additionalProperties": false
@@ -9380,16 +9444,24 @@
                                     },
                                     "committedQuantity": {
                                       "type": "string",
-                                      "example": "100.5"
+                                      "example": "100.5",
+                                      "description": "Goods or services reserved by active commitments; always 0 for funds (money is never committed)"
+                                    },
+                                    "pendingQuantity": {
+                                      "type": "string",
+                                      "example": "100.5",
+                                      "description": "Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed"
                                     },
                                     "availableQuantity": {
                                       "type": "string",
-                                      "example": "100.5"
+                                      "example": "100.5",
+                                      "description": "What is still open to give: the target less completed, committed and pending donations"
                                     }
                                   },
                                   "required": [
                                     "completedQuantity",
                                     "committedQuantity",
+                                    "pendingQuantity",
                                     "availableQuantity"
                                   ],
                                   "additionalProperties": false
@@ -9752,16 +9824,24 @@
                                     },
                                     "committedQuantity": {
                                       "type": "string",
-                                      "example": "100.5"
+                                      "example": "100.5",
+                                      "description": "Goods or services reserved by active commitments; always 0 for funds (money is never committed)"
+                                    },
+                                    "pendingQuantity": {
+                                      "type": "string",
+                                      "example": "100.5",
+                                      "description": "Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed"
                                     },
                                     "availableQuantity": {
                                       "type": "string",
-                                      "example": "100.5"
+                                      "example": "100.5",
+                                      "description": "What is still open to give: the target less completed, committed and pending donations"
                                     }
                                   },
                                   "required": [
                                     "completedQuantity",
                                     "committedQuantity",
+                                    "pendingQuantity",
                                     "availableQuantity"
                                   ],
                                   "additionalProperties": false
@@ -10129,16 +10209,24 @@
                               },
                               "committedQuantity": {
                                 "type": "string",
-                                "example": "100.5"
+                                "example": "100.5",
+                                "description": "Goods or services reserved by active commitments; always 0 for funds (money is never committed)"
+                              },
+                              "pendingQuantity": {
+                                "type": "string",
+                                "example": "100.5",
+                                "description": "Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed"
                               },
                               "availableQuantity": {
                                 "type": "string",
-                                "example": "100.5"
+                                "example": "100.5",
+                                "description": "What is still open to give: the target less completed, committed and pending donations"
                               }
                             },
                             "required": [
                               "completedQuantity",
                               "committedQuantity",
+                              "pendingQuantity",
                               "availableQuantity"
                             ],
                             "additionalProperties": false
@@ -12416,6 +12504,117 @@
                     "createdAt",
                     "completedAt",
                     "viewer"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "404": {
+            "description": "Mission not found, or not linked to you"
+          }
+        },
+        "tags": [
+          "Mission"
+        ]
+      }
+    },
+    "/api/v1/missions/{missionId}/item-portions": {
+      "get": {
+        "operationId": "MissionController_getItemPortions_v1",
+        "parameters": [
+          {
+            "name": "missionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request item's portions, this mission's marked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "target": {
+                      "type": "string",
+                      "pattern": "^\\d{1,11}(\\.\\d{1,3})?$",
+                      "example": "120.5"
+                    },
+                    "unit": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "commitmentId": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "quantity": {
+                            "type": "string",
+                            "pattern": "^\\d{1,11}(\\.\\d{1,3})?$",
+                            "example": "120.5",
+                            "description": "Accepted less any cancelled part"
+                          },
+                          "state": {
+                            "type": "string",
+                            "enum": [
+                              "DONE",
+                              "ON_THE_WAY"
+                            ]
+                          },
+                          "mine": {
+                            "type": "boolean",
+                            "description": "This mission's own portion"
+                          },
+                          "organization": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "required": [
+                          "commitmentId",
+                          "quantity",
+                          "state",
+                          "mine",
+                          "organization"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Done portions first (in order of completion), then those on the way (in order of acceptance); cancelled ones left out"
+                    }
+                  },
+                  "required": [
+                    "target",
+                    "unit",
+                    "items"
                   ],
                   "additionalProperties": false
                 }

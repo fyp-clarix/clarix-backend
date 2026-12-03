@@ -152,7 +152,7 @@ function stillNeeded(request: Pick<NeedsView, 'items'>, progress: Map<string, It
     .filter((item) => {
       if (item.status !== RequestItemStatus.OPEN) return false;
       const p = progress.get(item.id);
-      return !p || p.completed.plus(p.committed).lessThan(item.targetQuantity);
+      return !p || p.completed.plus(p.committed).plus(p.pending).lessThan(item.targetQuantity);
     })
     .map((item) => item.category.code);
 }

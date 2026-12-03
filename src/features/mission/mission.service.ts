@@ -13,6 +13,7 @@ import { ProofStorageService, type StoredProof } from '../storage/proof-storage.
 import { StorageService } from '../storage/storage.service.js';
 import type { StoredObject } from '../storage/storage.types.js';
 import type { CancelCommitmentDto } from './dto/cancel-commitment.dto.js';
+import type { ItemPortionsDto } from './dto/mission-response.dto.js';
 import type {
   ListMissionsQueryDto,
   ListMissionsResponseDto,
@@ -82,6 +83,26 @@ export class MissionService {
     const access = mission && (await this.access(viewer, mission));
     if (!mission || !access?.canSee) throw new NotFoundException('Mission not found');
     return this.present(mission, access);
+  }
+
+  /** The mission's request item split into its portions, for whoever may see the mission; this one is marked. */
+  async getItemPortions(auth: AuthenticatedSession, missionId: string): Promise<ItemPortionsDto> {
+    const viewer = await this.viewerFor(auth);
+    const mission = await this.repository.findMission(missionId);
+    const access = mission && (await this.access(viewer, mission));
+    if (!mission || !access?.canSee) throw new NotFoundException('Mission not found');
+    const rows = await this.repository.findItemPortions(mission.commitment.item.id);
+    return {
+      target: rows[0]?.item.targetQuantity.toString() ?? '0',
+      unit: mission.commitment.item.unit,
+      items: rows.map((r) => ({
+        commitmentId: r.id,
+        quantity: r.acceptedQuantity.minus(r.cancelledQuantity).toString(),
+        state: r.status === CommitmentStatus.COMPLETED ? ('DONE' as const) : ('ON_THE_WAY' as const),
+        mine: r.id === mission.commitment.id,
+        organization: r.contributorOrganization,
+      })),
+    };
   }
 
   /** The contributing organization's missions; @OrgRoles has checked membership. Without a status, the open ones. */

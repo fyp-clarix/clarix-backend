@@ -3,7 +3,7 @@
 // already holds enough is skipped.
 import { ChainService } from '../features/chain/chain.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { refuseProduction, run, treasuryAddress, treasuryKey, withApp } from './context.js';
+import { refuseProduction, run, SEED_RECEIPT_TIMEOUT_MS, treasuryAddress, treasuryKey, withApp } from './context.js';
 import { buildWorld } from './stories/world.js';
 
 run(async () => {
@@ -39,7 +39,7 @@ run(async () => {
     // One at a time: every transfer comes from the same wallet, so its nonces must not overlap.
     for (const [index, t] of transfers.entries()) {
       const hash = await chain.sendToken(treasuryKey(), t.to, t.amount);
-      const status = await chain.waitForReceipt(hash);
+      const status = await chain.waitForReceipt(hash, SEED_RECEIPT_TIMEOUT_MS);
       if (status !== 'CONFIRMED') throw new Error(`Funding ${t.email} ended ${status} (${hash}); run again to continue`);
       console.log(`  ${index + 1}/${transfers.length} ${t.amount} USDC → ${t.email}`);
     }

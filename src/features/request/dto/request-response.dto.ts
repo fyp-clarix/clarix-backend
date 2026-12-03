@@ -19,8 +19,9 @@ export const requestLocationSchema = z.strictObject({
 // and still available to commit. Funds have no commitments: their confirmed donations count as completed.
 export const itemProgressSchema = z.strictObject({
   completedQuantity: amount,
-  committedQuantity: amount,
-  availableQuantity: amount,
+  committedQuantity: amount.meta({ description: 'Goods or services reserved by active commitments; always 0 for funds (money is never committed)' }),
+  pendingQuantity: amount.meta({ description: 'Donations sent and waiting for their receipt (funds only; 0 otherwise). Shown as pending until confirmed' }),
+  availableQuantity: amount.meta({ description: 'What is still open to give: the target less completed, committed and pending donations' }),
 });
 
 // Completed portions and their photos, as counts only: the photos themselves go to the requester, the

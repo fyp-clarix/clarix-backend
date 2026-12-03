@@ -88,7 +88,7 @@ describe('Aid requests and the public event view (e2e)', () => {
         submittedBy: { id: member.accountId },
         location: { id: seeded.bukitJalil, latitude: expect.any(Number) },
         items: [
-          { type: 'GOODS', unit: 'pack', targetQuantity: '100.5', status: 'OPEN', hasContribution: false, progress: { completedQuantity: '0', committedQuantity: '0', availableQuantity: '100.5' } },
+          { type: 'GOODS', unit: 'pack', targetQuantity: '100.5', status: 'OPEN', hasContribution: false, progress: { completedQuantity: '0', committedQuantity: '0', pendingQuantity: '0', availableQuantity: '100.5' } },
           { type: 'FUNDS', unit: 'TRNSK', targetQuantity: '150' },
         ],
       });
@@ -181,7 +181,7 @@ describe('Aid requests and the public event view (e2e)', () => {
       await send('patch', `/requests/${created.id}`, member, { locationId: seeded.darulMakmur }).expect(409);
 
       const raised = await send('patch', `/requests/${created.id}/items/${itemId}`, member, { targetQuantity: '120', description: 'Family food packs, two-day supply' }).expect(200);
-      expect(raised.body).toMatchObject({ targetQuantity: '120', hasContribution: true, progress: { committedQuantity: '30', availableQuantity: '90' } });
+      expect(raised.body).toMatchObject({ targetQuantity: '120', hasContribution: true, progress: { committedQuantity: '30', pendingQuantity: '0', availableQuantity: '90' } });
       await send('patch', `/requests/${created.id}`, member, { title: 'Food for evacuees (updated)' }).expect(200);
     });
 
