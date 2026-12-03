@@ -9,9 +9,9 @@
 import 'dotenv/config';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { ApiClient, ApiError, type Session } from './api-client.js';
-import { illustration, logo, proofPhoto } from './images.js';
+import { eventCover, illustration, logo, proofPhoto } from './images.js';
 import { seededRandom } from './random.js';
-import { CATEGORY, PLACE, STOCK, type StockKey } from './stories/catalogue.js';
+import { CATEGORY, REQUEST_PLACE, STOCK, STOCK_SITE, type StockKey } from './stories/catalogue.js';
 import { APPEALS, EVENTS, type ItemSpec, type RequestSpec } from './stories/events.js';
 import { ORGANIZATIONS } from './stories/organizations.js';
 import { buildWorld, requestKey, SEED, type FundsRef, type Person, type Role } from './stories/world.js';
@@ -148,7 +148,7 @@ async function stock() {
     const coordinator = await as(one(row.org, 'COORDINATOR'));
     const created = await api.post<{ id: string }>(coordinator, `/organizations/${id}/inventory`, {
       categoryId: CATEGORY[kind.code],
-      locationId: PLACE[orgSpec(row.org).home],
+      locationId: STOCK_SITE[orgSpec(row.org).home],
       name: kind.name,
       unit: kind.unit,
       availableQuantity: String(row.quantity),
@@ -191,7 +191,7 @@ async function playEvent(event: (typeof EVENTS)[number], state: State) {
   step(`Event: ${event.title}`);
   const admin = await as(world.admin.email);
   const created = await api.post<{ id: string }>(admin, '/admin/events', { title: event.title, description: event.description });
-  await api.upload(admin, 'PUT', `/admin/events/${created.id}/cover`, 'file', [await illustration(event.cover)]);
+  await api.upload(admin, 'PUT', `/admin/events/${created.id}/cover`, 'file', [await eventCover(event)]);
 
   const invite = (org: string) => api.post<{ id: string }>(admin, `/admin/events/${created.id}/lead-invitation`, { organizationId: orgId.get(org) });
   const leadInvitation = await invite(event.lead.org);
@@ -231,7 +231,7 @@ async function fileRequest(path: string, request: RequestSpec, key: string) {
   const created = await api.post<{ id: string; items: { id: string }[] }>(await as(requester), path, {
     title: request.title,
     description: request.description,
-    locationId: PLACE[request.place],
+    locationId: REQUEST_PLACE[request.place],
     asOrganization: request.by !== 'member',
     items: request.items.map((item) =>
       item.code === 'MONETARY'

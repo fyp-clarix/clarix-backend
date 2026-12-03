@@ -51,8 +51,8 @@ describe('Lookups (e2e)', () => {
   it('lists public places with numeric coordinates, signed out', async () => {
     const res = await request(app.getHttpServer()).get(`${API}/locations`).expect(200);
 
-    expect(res.body.items).toHaveLength(4);
-    expect(res.body.items[0]).toEqual({
+    expect(res.body.items).toHaveLength(30);
+    expect(res.body.items.find((l: { id: string }) => l.id === seeded.bukitJalil)).toEqual({
       id: seeded.bukitJalil,
       name: 'Bukit Jalil National Stadium',
       publicAddress: 'Jalan Barat, Bukit Jalil, 57000 Kuala Lumpur',

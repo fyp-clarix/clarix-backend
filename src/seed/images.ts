@@ -1,9 +1,11 @@
-// Pictures for the demo: the flat illustrations in prisma/seed-media and logos drawn from each org's palette.
-// No photos of people, real places or real organizations. Rendered to PNG, which the upload endpoints accept.
+// Pictures for the demo: the flat illustrations in prisma/seed-media, logos drawn from each org's palette, and flood
+// photos for event covers (2026-12-04). The photos are news pictures, so they stay in the workspace's floods-photos
+// folder, outside this repository.
 import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
 const DIR = new URL('../../prisma/seed-media/', import.meta.url);
+const PHOTOS = new URL('../../../../../floods-photos/', import.meta.url);
 const cache = new Map<string, Buffer>();
 
 export type Upload = { bytes: Buffer; name: string; type: string };
@@ -15,6 +17,21 @@ export async function illustration(slug: string): Promise<Upload> {
     cache.set(slug, bytes);
   }
   return { bytes, name: `${slug}.png`, type: 'image/png' };
+}
+
+/** An event cover: its flood photo, or the illustration when it has none or the photo isn't on this machine. */
+export async function eventCover(event: { cover: string; photo?: string }): Promise<Upload> {
+  if (!event.photo) return illustration(event.cover);
+  const photo = await readFile(new URL(event.photo, PHOTOS)).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (!photo) {
+    console.warn(`  floods-photos/${event.photo} not found; using the illustration`);
+    return illustration(event.cover);
+  }
+  const bytes = await sharp(photo).rotate().resize({ width: 1600, withoutEnlargement: true }).jpeg({ quality: 88 }).toBuffer();
+  return { bytes, name: 'cover.jpg', type: 'image/jpeg' };
 }
 
 /** A proof photo: the handover illustration, its tint shifted so each mission's photos differ. */

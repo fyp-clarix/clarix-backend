@@ -15,14 +15,50 @@ export const CATEGORY = {
 } as const;
 export type CategoryCode = keyof typeof CATEGORY;
 
-// Real public venues only (stadiums), never a household address.
-export const PLACE = {
+// Real public places only (prisma/seed-lookup.sql), never a household address. Requests and organization stock
+// sit at different places, so serving a request always needs a delivery (2026-12-03): the two kinds are separate
+// maps, and the types keep a request from using a stock site and the reverse.
+export const REQUEST_PLACE = {
   bukitJalil: '019a4b00-0000-7000-8000-000000000101',
   kotaBharu: '019a4b00-0000-7000-8000-000000000102',
   kualaNerus: '019a4b00-0000-7000-8000-000000000103',
   kuantan: '019a4b00-0000-7000-8000-000000000104',
+  kbTradeCentre: '019a4b00-0000-7000-8000-000000000105',
+  kbHospital: '019a4b00-0000-7000-8000-000000000106',
+  kbMosque: '019a4b00-0000-7000-8000-000000000107',
+  kbAirport: '019a4b00-0000-7000-8000-000000000108',
+  tumpat: '019a4b00-0000-7000-8000-000000000109',
+  pasirMas: '019a4b00-0000-7000-8000-000000000110',
+  kualaKrai: '019a4b00-0000-7000-8000-000000000111',
+  seberangTakir: '019a4b00-0000-7000-8000-000000000116',
+  kualaTerengganu: '019a4b00-0000-7000-8000-000000000117',
+  tanjungLumpur: '019a4b00-0000-7000-8000-000000000118',
+  kuantanTown: '019a4b00-0000-7000-8000-000000000119',
+  klang: '019a4b00-0000-7000-8000-000000000120',
+  shahAlam: '019a4b00-0000-7000-8000-000000000121',
 } as const;
-export type Place = keyof typeof PLACE;
+export type RequestPlace = keyof typeof REQUEST_PLACE;
+
+export const STOCK_SITE = {
+  wakafBharu: '019a4b00-0000-7000-8000-000000000112',
+  kubangKerian: '019a4b00-0000-7000-8000-000000000113',
+  bachok: '019a4b00-0000-7000-8000-000000000114',
+  pengkalanKubor: '019a4b00-0000-7000-8000-000000000115',
+  umt: '019a4b00-0000-7000-8000-000000000122',
+  terengganuAirport: '019a4b00-0000-7000-8000-000000000123',
+  marang: '019a4b00-0000-7000-8000-000000000124',
+  inderaMahkota: '019a4b00-0000-7000-8000-000000000125',
+  gambang: '019a4b00-0000-7000-8000-000000000126',
+  pekan: '019a4b00-0000-7000-8000-000000000127',
+  klSentral: '019a4b00-0000-7000-8000-000000000128',
+  puchong: '019a4b00-0000-7000-8000-000000000129',
+  petalingJaya: '019a4b00-0000-7000-8000-000000000130',
+} as const;
+export type StockSite = keyof typeof STOCK_SITE;
+
+const requestIds = new Set<string>(Object.values(REQUEST_PLACE));
+const shared = Object.values(STOCK_SITE).filter((id) => requestIds.has(id));
+if (shared.length) throw new Error(`A place is both a request place and a stock site: ${shared.join(', ')}`);
 
 /** Units are the category's allowed units; `image` names an illustration in prisma/seed-media. */
 export type StockKind = { key: string; name: string; code: CategoryCode; unit: string; image: string; quantity: [number, number] };
