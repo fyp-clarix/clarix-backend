@@ -60,6 +60,10 @@ jobs:
       - name: Build
         run: npm run build
 
+      # global-setup spawns its own throwaway redis-server on a free port; the runner doesn't ship one.
+      - name: Install redis-server
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends redis-server
+
       # global-setup migrates this database and refuses any non-local host.
       - name: E2E tests
         run: npm run test:e2e
