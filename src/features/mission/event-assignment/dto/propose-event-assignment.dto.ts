@@ -10,4 +10,6 @@ export const proposeEventAssignmentSchema = z.strictObject({
   quantity: positiveQuantitySchema,
 });
 
-export type ProposeEventAssignmentDto = z.output<typeof proposeEventAssignmentSchema>;
+export type ProposeEventAssignmentDto = z.output<
+  typeof proposeEventAssignmentSchema
+>;

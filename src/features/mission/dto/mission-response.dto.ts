@@ -1,9 +1,16 @@
 import { z } from 'zod';
-import { CommitmentStatus, MissionStatus, VolunteerAssignmentStatus } from '../../../generated/prisma/enums.js';
+import {
+  CommitmentStatus,
+  MissionStatus,
+  VolunteerAssignmentStatus,
+} from '../../../generated/prisma/enums.js';
 import { quantitySchema } from '../../../common/schemas.js';
 
 export const volunteerResponseSchema = z.strictObject({
-  id: z.uuid().meta({ description: 'Volunteer assignment id, used in /volunteer-assignments/{id} routes' }),
+  id: z.uuid().meta({
+    description:
+      'Volunteer assignment id, used in /volunteer-assignments/{id} routes',
+  }),
   membershipId: z.uuid(),
   displayName: z.string(),
   avatarUrl: z.string().nullable(),
@@ -29,10 +36,16 @@ export const completionResponseSchema = z.strictObject({
 export const missionViewerSchema = z.strictObject({
   canSeePhotos: z.boolean(),
   canCancel: z.boolean(),
-  canOffer: z.boolean().meta({ description: 'May offer the mission to its own volunteers' }),
-  canComplete: z.boolean().meta({ description: 'An accepted volunteer of a mission in progress' }),
+  canOffer: z
+    .boolean()
+    .meta({ description: 'May offer the mission to its own volunteers' }),
+  canComplete: z
+    .boolean()
+    .meta({ description: 'An accepted volunteer of a mission in progress' }),
   // The account's own open offer on this mission, to accept or decline it here.
-  myOffer: z.strictObject({ id: z.uuid(), status: z.enum(VolunteerAssignmentStatus) }).nullable(),
+  myOffer: z
+    .strictObject({ id: z.uuid(), status: z.enum(VolunteerAssignmentStatus) })
+    .nullable(),
 });
 
 // One accepted portion: its commitment, mission, volunteers and outcome.
@@ -41,7 +54,11 @@ export const missionResponseSchema = z.strictObject({
   status: z.enum(MissionStatus),
   eventId: z.uuid(),
   event: z.strictObject({ id: z.uuid(), title: z.string() }),
-  contributor: z.strictObject({ id: z.uuid(), name: z.string(), logoUrl: z.string().nullable() }),
+  contributor: z.strictObject({
+    id: z.uuid(),
+    name: z.string(),
+    logoUrl: z.string().nullable(),
+  }),
   commitment: z.strictObject({
     id: z.uuid(),
     status: z.enum(CommitmentStatus),
@@ -50,19 +67,39 @@ export const missionResponseSchema = z.strictObject({
     cancellationReason: z.string().nullable(),
   }),
   volunteerCap: z.number().nullable().meta({
-    description: 'Most volunteers who may accept: the head count of a "person" service portion; null means no limit',
+    description:
+      'Most volunteers who may accept: the head count of a "person" service portion; null means no limit',
   }),
   item: z.strictObject({
     id: z.uuid(),
     description: z.string(),
     unit: z.string(),
-    category: z.strictObject({ id: z.uuid(), code: z.string(), name: z.string() }),
+    category: z.strictObject({
+      id: z.uuid(),
+      code: z.string(),
+      name: z.string(),
+    }),
   }),
   request: z.strictObject({
     id: z.uuid(),
     title: z.string(),
-    location: z.strictObject({ id: z.uuid(), name: z.string(), publicAddress: z.string() }),
+    location: z.strictObject({
+      id: z.uuid(),
+      name: z.string(),
+      publicAddress: z.string(),
+      latitude: z.number(),
+      longitude: z.number(),
+    }),
   }),
+  // The site its stock left from (2026-12-14); null for a portion not made from declared event stock.
+  origin: z
+    .strictObject({
+      id: z.uuid(),
+      name: z.string(),
+      latitude: z.number(),
+      longitude: z.number(),
+    })
+    .nullable(),
   volunteers: z.array(volunteerResponseSchema),
   completion: completionResponseSchema.nullable(),
   createdAt: z.iso.datetime(),
@@ -101,16 +138,25 @@ export const itemPortionsSchema = z.strictObject({
     .array(
       z.strictObject({
         commitmentId: z.uuid(),
-        quantity: quantitySchema.meta({ description: 'Accepted less any cancelled part' }),
+        quantity: quantitySchema.meta({
+          description: 'Accepted less any cancelled part',
+        }),
         state: z.enum(['DONE', 'ON_THE_WAY']),
         mine: z.boolean().meta({ description: "This mission's own portion" }),
         organization: z.strictObject({ id: z.uuid(), name: z.string() }),
       }),
     )
-    .meta({ description: 'Done portions first (in order of completion), then those on the way (in order of acceptance); cancelled ones left out' }),
+    .meta({
+      description:
+        'Done portions first (in order of completion), then those on the way (in order of acceptance); cancelled ones left out',
+    }),
 });
 export type ItemPortionsDto = z.output<typeof itemPortionsSchema>;
 export type ListMissionsQueryDto = z.output<typeof listMissionsQuerySchema>;
-export type ListMissionsResponseDto = z.output<typeof listMissionsResponseSchema>;
+export type ListMissionsResponseDto = z.output<
+  typeof listMissionsResponseSchema
+>;
 export type MissionViewerDto = z.output<typeof missionViewerSchema>;
-export type RequestMissionsResponseDto = z.output<typeof requestMissionsResponseSchema>;
+export type RequestMissionsResponseDto = z.output<
+  typeof requestMissionsResponseSchema
+>;

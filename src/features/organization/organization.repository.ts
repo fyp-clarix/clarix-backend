@@ -15,6 +15,10 @@ export const applicationView = {
   reviewReason: true,
   reviewedAt: true,
   createdAt: true,
+  sites: {
+    orderBy: [{ name: "asc" }, { id: "asc" }],
+    select: { id: true, name: true, publicAddress: true, area: true, latitude: true, longitude: true },
+  },
 } satisfies Prisma.OrganizationSelect;
 
 export type ApplicationView = Prisma.OrganizationGetPayload<{ select: typeof applicationView }>;
@@ -48,14 +52,15 @@ export class OrganizationRepository {
     private readonly txHost: TransactionHost<TransactionalAdapterPrisma<PrismaService>>,
   ) {}
 
-  // Starts PENDING, with its wallet in the same insert (2026-11-26). A second PENDING row for the same
-  // applicant fails with P2002 (partial unique index Organization_one_pending_per_applicant).
+  // Starts PENDING, with its wallet and its declared sites in the same insert (2026-11-26, 2026-12-14). A second
+  // PENDING row for the same applicant fails with P2002 (partial unique index Organization_one_pending_per_applicant).
   create(
     data: Pick<Prisma.OrganizationUncheckedCreateInput, "applicantId" | "name" | "type" | "verificationEvidenceRef">,
     wallet: Omit<Prisma.WalletCreateWithoutOrganizationInput, "account">,
+    sites: Omit<Prisma.LocationCreateWithoutOrganizationInput, "id" | "createdAt">[],
   ) {
     return this.txHost.tx.organization.create({
-      data: { ...data, wallet: { create: wallet } },
+      data: { ...data, wallet: { create: wallet }, sites: { create: sites } },
       select: applicationView,
     });
   }

@@ -144,6 +144,36 @@ describe('Aid requests and the public event view (e2e)', () => {
     });
   });
 
+  // 2026-12-14: a request may sit at a point its requester picks on the map, saved as a place only it uses.
+  describe('picked places', () => {
+    const place = { publicAddress: 'Jalan Hamzah, Kota Bharu, Kelantan', area: 'Kota Bharu', latitude: 6.1254, longitude: 102.2381 };
+
+    it('creates and moves a request at a picked point, and never lists or reuses it', async () => {
+      const { member, active } = await world();
+      const { locationId: _shared, ...withoutShared } = body();
+      const created = (await send('post', `/events/${active.id}/requests`, member, { ...withoutShared, place }).expect(201)).body;
+      expect(created.location).toMatchObject({ name: 'Kota Bharu', publicAddress: place.publicAddress, area: 'Kota Bharu', latitude: 6.1254, longitude: 102.2381 });
+
+      // Not a shared place: not listed, and another request can't point at it.
+      const listed = await send('get', '/locations', member).expect(200);
+      expect(listed.body.items.map((l: { id: string }) => l.id)).not.toContain(created.location.id);
+      await create(active.id, member, { locationId: created.location.id }).expect(400);
+
+      const moved = await send('patch', `/requests/${created.id}`, member, { place: { ...place, area: null, publicAddress: 'Jalan Sultan, Kota Bharu' } }).expect(200);
+      expect(moved.body.location).toMatchObject({ name: 'Jalan Sultan, Kota Bharu', area: null });
+      expect(moved.body.location.id).not.toBe(created.location.id);
+    });
+
+    it('refuses both or neither, and a point outside Malaysia', async () => {
+      const { member, active } = await world();
+      await create(active.id, member, { place }).expect(400);
+      const { locationId: _shared, ...withoutShared } = body();
+      await send('post', `/events/${active.id}/requests`, member, withoutShared).expect(400);
+      await send('post', `/events/${active.id}/requests`, member, { ...withoutShared, place: { ...place, latitude: 35.68, longitude: 139.69 } }).expect(400);
+      await expect(prisma.aidRequest.count()).resolves.toBe(0);
+    });
+  });
+
   describe('editing', () => {
     it('lets every term change before any contribution, logging structured changes only', async () => {
       const { member, active } = await world();

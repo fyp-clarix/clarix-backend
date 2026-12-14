@@ -1,10 +1,29 @@
-import { Body, Controller, Get, Header, HttpCode, Param, Post, Query } from '@nestjs/common';
-import { ApiConflictResponse, ApiCreatedResponse, ApiForbiddenResponse, ApiNotFoundResponse, ApiOkResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiConflictResponse,
+  ApiCreatedResponse,
+  ApiForbiddenResponse,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import { z } from 'zod';
 import { CopilotWritable } from '../../auth/decorators/agent-access.decorator.js';
 import { CurrentDelegation } from '../../auth/decorators/current-delegation.decorator.js';
 import { CurrentSession } from '../../auth/decorators/current-session.decorator.js';
-import type { AuthenticatedSession, RequestDelegation } from '../../auth/session/session.types.js';
+import type {
+  AuthenticatedSession,
+  RequestDelegation,
+} from '../../auth/session/session.types.js';
 import { AgentService } from '../agent.service.js';
 import {
   type CreateRecommendationDto,
@@ -30,11 +49,17 @@ export class RecommendationController {
 
   @Get()
   @Header('Cache-Control', 'no-store')
-  @ApiOkResponse({ standardSchema: listRecommendationsResponseSchema, description: 'Newest first' })
-  @ApiForbiddenResponse({ description: 'Not an organization member or the system admin' })
+  @ApiOkResponse({
+    standardSchema: listRecommendationsResponseSchema,
+    description: 'Newest first',
+  })
+  @ApiForbiddenResponse({
+    description: 'Not an organization member or the system admin',
+  })
   list(
     @CurrentSession() auth: AuthenticatedSession,
-    @Query({ schema: listRecommendationsQuerySchema }) query: ListRecommendationsQueryDto,
+    @Query({ schema: listRecommendationsQuerySchema })
+    query: ListRecommendationsQueryDto,
   ): Promise<ListRecommendationsResponseDto> {
     return this.agentService.list(auth, query);
   }
@@ -43,7 +68,10 @@ export class RecommendationController {
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: recommendationSchema })
   @ApiNotFoundResponse({ description: 'Not one the caller may review' })
-  get(@CurrentSession() auth: AuthenticatedSession, @Param('recommendationId', { schema: z.uuid() }) id: string): Promise<RecommendationDto> {
+  get(
+    @CurrentSession() auth: AuthenticatedSession,
+    @Param('recommendationId', { schema: z.uuid() }) id: string,
+  ): Promise<RecommendationDto> {
     return this.agentService.get(auth, id);
   }
 
@@ -51,7 +79,10 @@ export class RecommendationController {
   @Post()
   @CopilotWritable()
   @ApiCreatedResponse({ standardSchema: recommendationSchema })
-  @ApiForbiddenResponse({ description: 'Not called by the copilot, or the user could not review this suggestion' })
+  @ApiForbiddenResponse({
+    description:
+      'Not called by the copilot, or the user could not review this suggestion',
+  })
   createFromChat(
     @CurrentSession() auth: AuthenticatedSession,
     @CurrentDelegation() delegation: RequestDelegation,
@@ -63,9 +94,15 @@ export class RecommendationController {
   @Post(':recommendationId/approve')
   @HttpCode(200)
   @ApiOkResponse({ standardSchema: recommendationSchema })
-  @ApiForbiddenResponse({ description: "The caller's role cannot decide this type, or a bad Origin/CSRF token" })
+  @ApiForbiddenResponse({
+    description:
+      "The caller's role cannot decide this type, or a bad Origin/CSRF token",
+  })
   @ApiNotFoundResponse({ description: 'Not one the caller may review' })
-  @ApiConflictResponse({ description: 'Already decided, or out of date (marked STALE, nothing executed)' })
+  @ApiConflictResponse({
+    description:
+      'Already decided, or out of date (marked STALE, nothing executed)',
+  })
   approve(
     @CurrentSession() auth: AuthenticatedSession,
     @Param('recommendationId', { schema: z.uuid() }) id: string,
@@ -77,7 +114,10 @@ export class RecommendationController {
   @Post(':recommendationId/reject')
   @HttpCode(200)
   @ApiOkResponse({ standardSchema: recommendationSchema })
-  @ApiForbiddenResponse({ description: "The caller's role cannot decide this type, or a bad Origin/CSRF token" })
+  @ApiForbiddenResponse({
+    description:
+      "The caller's role cannot decide this type, or a bad Origin/CSRF token",
+  })
   @ApiNotFoundResponse({ description: 'Not one the caller may review' })
   @ApiConflictResponse({ description: 'Already decided' })
   reject(

@@ -1,17 +1,43 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '../../config/env.schema.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { CopilotMessageRole } from '../../generated/prisma/enums.js';
 import { bodyHash } from '../auth/delegation/copilot-action-gate.js';
 import { DelegationService } from '../auth/delegation/delegation.service.js';
-import type { AuthenticatedSession, RequestDelegation } from '../auth/session/session.types.js';
-import { COPILOT_ACTION_HEADER, COPILOT_EXECUTOR_HEADER } from '../auth/guards/session.guard.js';
+import type {
+  AuthenticatedSession,
+  RequestDelegation,
+} from '../auth/session/session.types.js';
+import {
+  COPILOT_ACTION_HEADER,
+  COPILOT_EXECUTOR_HEADER,
+} from '../auth/guards/session.guard.js';
 import { ProofStorageService } from '../storage/proof-storage.service.js';
 import { HttpAdapterHost } from '@nestjs/core';
 import { attachmentRoute, isCopilotWritable } from './copilot-routes.js';
-import { type ActionView, CopilotRepository, type MessageView, type ThreadView } from './copilot.repository.js';
-import type { ActionDto, ActionResultDto, AttachmentDto, CreateActionDto, MessageDto, ThreadDto, TurnDto } from './dto/copilot.dto.js';
+import {
+  type ActionView,
+  CopilotRepository,
+  type MessageView,
+  type ThreadView,
+} from './copilot.repository.js';
+import type {
+  ActionDto,
+  ActionResultDto,
+  AttachmentDto,
+  CreateActionDto,
+  MessageDto,
+  PageContextDto,
+  ThreadDto,
+  TurnDto,
+} from './dto/copilot.dto.js';
 
 /** How long a confirm card stays answerable. */
 const ACTION_TTL_MS = 15 * 60 * 1000;
@@ -24,6 +50,8 @@ export type AgentTurn = {
   platformRole: string;
   message: string | null;
   action: { id: string; decision: 'confirm' | 'cancel' } | null;
+  /** The page the user is on, as the frontend described it; a hint for the agent, never an authority. */
+  pageContext: PageContextDto | null;
   /** Lets the agents service call the API as this user for this thread, for a few minutes. */
   delegatedToken: string;
 };
@@ -53,23 +81,34 @@ export class CopilotService {
     return (await this.repository.listThreads(auth.accountId)).map(toThread);
   }
 
-  async createThread(auth: AuthenticatedSession, title?: string): Promise<ThreadDto> {
+  async createThread(
+    auth: AuthenticatedSession,
+    title?: string,
+  ): Promise<ThreadDto> {
     return toThread(await this.repository.createThread(auth.accountId, title));
   }
 
-  async listMessages(auth: AuthenticatedSession, threadId: string): Promise<MessageDto[]> {
+  async listMessages(
+    auth: AuthenticatedSession,
+    threadId: string,
+  ): Promise<MessageDto[]> {
     await this.ownThread(auth, threadId);
     return (await this.repository.listMessages(threadId)).map(toMessage);
   }
 
   async getAction(auth: AuthenticatedSession, id: string): Promise<ActionDto> {
     const action = await this.repository.findAction(id);
-    if (!action || action.accountId !== auth.accountId) throw new NotFoundException('Action not found');
+    if (!action || action.accountId !== auth.accountId)
+      throw new NotFoundException('Action not found');
     return toAction(action);
   }
 
   /** An image the user attaches in the thread: metadata stripped and kept private (the proof bucket's processing). */
-  async attach(auth: AuthenticatedSession, threadId: string, upload: Buffer): Promise<AttachmentDto> {
+  async attach(
+    auth: AuthenticatedSession,
+    threadId: string,
+    upload: Buffer,
+  ): Promise<AttachmentDto> {
     await this.ownThread(auth, threadId);
     const stored = await this.files.store(upload);
     const row = await this.repository.createAttachment({
@@ -80,13 +119,19 @@ export class CopilotService {
       byteSize: stored.byteSize,
       sha256: stored.sha256,
     });
-    return { id: row.id, contentType: row.contentType, byteSize: row.byteSize, createdAt: row.createdAt.toISOString() };
+    return {
+      id: row.id,
+      contentType: row.contentType,
+      byteSize: row.byteSize,
+      createdAt: row.createdAt.toISOString(),
+    };
   }
 
   /** The image itself, for its owner only. */
   async openAttachment(auth: AuthenticatedSession, id: string) {
     const row = await this.repository.findAttachment(id);
-    if (!row || row.accountId !== auth.accountId) throw new NotFoundException('Attachment not found');
+    if (!row || row.accountId !== auth.accountId)
+      throw new NotFoundException('Attachment not found');
     const file = await this.files.open(row.objectRef);
     if (!file) throw new NotFoundException('Attachment not found');
     return file;
@@ -96,27 +141,61 @@ export class CopilotService {
    * Records the user's side of a turn (their message, or their answer to a card) and returns what to send the
    * agents service. Answering a card is the only way an action becomes CONFIRMED.
    */
-  async startTurn(auth: AuthenticatedSession, threadId: string, dto: TurnDto): Promise<{ url: string; serviceToken: string; turn: AgentTurn }> {
-    if (!this.agentsUrl || !this.serviceToken || !this.delegation.enabled) throw new ServiceUnavailableException('The copilot is not available right now');
+  async startTurn(
+    auth: AuthenticatedSession,
+    threadId: string,
+    dto: TurnDto,
+  ): Promise<{ url: string; serviceToken: string; turn: AgentTurn }> {
+    if (!this.agentsUrl || !this.serviceToken || !this.delegation.enabled)
+      throw new ServiceUnavailableException(
+        'The copilot is not available right now',
+      );
     const thread = await this.ownThread(auth, threadId);
 
     if (dto.action) {
-      const decided = await this.repository.decide(dto.action.id, threadId, auth.accountId, dto.action.decision === 'confirm' ? 'CONFIRMED' : 'CANCELLED');
-      if (!decided) throw new ConflictException('This card was already answered or has expired');
-      await this.repository.addMessage(threadId, CopilotMessageRole.USER, dto.action.decision === 'confirm' ? 'Confirmed' : 'Cancelled', [
-        { type: 'action-answer', actionId: dto.action.id, decision: dto.action.decision },
-      ]);
+      const decided = await this.repository.decide(
+        dto.action.id,
+        threadId,
+        auth.accountId,
+        dto.action.decision === 'confirm' ? 'CONFIRMED' : 'CANCELLED',
+      );
+      if (!decided)
+        throw new ConflictException(
+          'This card was already answered or has expired',
+        );
+      await this.repository.addMessage(
+        threadId,
+        CopilotMessageRole.USER,
+        dto.action.decision === 'confirm' ? 'Confirmed' : 'Cancelled',
+        [
+          {
+            type: 'action-answer',
+            actionId: dto.action.id,
+            decision: dto.action.decision,
+          },
+        ],
+      );
     } else {
       const ids = dto.attachmentIds ?? [];
-      const found = await this.repository.threadAttachments(threadId, auth.accountId, ids);
-      if (found.length !== ids.length) throw new BadRequestException('Attach images uploaded to this conversation');
+      const found = await this.repository.threadAttachments(
+        threadId,
+        auth.accountId,
+        ids,
+      );
+      if (found.length !== ids.length)
+        throw new BadRequestException(
+          'Attach images uploaded to this conversation',
+        );
       await this.repository.addMessage(
         threadId,
         CopilotMessageRole.USER,
         dto.message!,
-        ids.length ? ids.map((attachmentId) => ({ type: 'attachment', attachmentId })) : undefined,
+        ids.length
+          ? ids.map((attachmentId) => ({ type: 'attachment', attachmentId }))
+          : undefined,
       );
-      if (thread.title === DEFAULT_TITLE) await this.repository.renameThread(threadId, titleFrom(dto.message!));
+      if (thread.title === DEFAULT_TITLE)
+        await this.repository.renameThread(threadId, titleFrom(dto.message!));
     }
     await this.repository.touchThread(threadId);
 
@@ -129,29 +208,63 @@ export class CopilotService {
         platformRole: auth.platformRole,
         message: dto.message ?? null,
         action: dto.action ?? null,
-        delegatedToken: this.delegation.mint({ sessionId: auth.sessionId, accountId: auth.accountId, threadId }),
+        pageContext: dto.pageContext ?? null,
+        delegatedToken: this.delegation.mint({
+          sessionId: auth.sessionId,
+          accountId: auth.accountId,
+          threadId,
+        }),
       },
     };
   }
 
   /** The agent's finished reply, stored once the stream ends. */
-  async finishTurn(threadId: string, content: string, parts: unknown[] | null): Promise<void> {
-    await this.repository.addMessage(threadId, CopilotMessageRole.ASSISTANT, content, (parts ?? undefined) as Prisma.InputJsonValue | undefined);
+  async finishTurn(
+    threadId: string,
+    content: string,
+    parts: unknown[] | null,
+  ): Promise<void> {
+    await this.repository.addMessage(
+      threadId,
+      CopilotMessageRole.ASSISTANT,
+      content,
+      (parts ?? undefined) as Prisma.InputJsonValue | undefined,
+    );
   }
 
   /** The copilot prepares a write for a confirm card. Only allow-listed routes, only in its own thread. */
-  async createAction(auth: AuthenticatedSession, delegation: RequestDelegation, threadId: string, dto: CreateActionDto): Promise<ActionDto> {
-    if (threadId !== delegation.threadId) throw new NotFoundException('Thread not found');
-    if (!isCopilotWritable(dto.method, dto.path)) throw new BadRequestException('The copilot cannot make this change');
+  async createAction(
+    auth: AuthenticatedSession,
+    delegation: RequestDelegation,
+    threadId: string,
+    dto: CreateActionDto,
+  ): Promise<ActionDto> {
+    if (threadId !== delegation.threadId)
+      throw new NotFoundException('Thread not found');
+    if (!isCopilotWritable(dto.method, dto.path))
+      throw new BadRequestException('The copilot cannot make this change');
     const attachmentIds = dto.attachmentIds ?? [];
     if (attachmentIds.length) {
       // Only an upload route, with the number of files it takes, and only images the user attached here.
       const upload = attachmentRoute(dto.method, dto.path);
-      if (!upload || upload.field !== dto.uploadField || attachmentIds.length > upload.maxFiles) {
-        throw new BadRequestException('These attachments cannot be used for this change');
+      if (
+        !upload ||
+        upload.field !== dto.uploadField ||
+        attachmentIds.length > upload.maxFiles
+      ) {
+        throw new BadRequestException(
+          'These attachments cannot be used for this change',
+        );
       }
-      const found = await this.repository.threadAttachments(threadId, auth.accountId, attachmentIds);
-      if (found.length !== attachmentIds.length) throw new BadRequestException('Use images the user attached in this conversation');
+      const found = await this.repository.threadAttachments(
+        threadId,
+        auth.accountId,
+        attachmentIds,
+      );
+      if (found.length !== attachmentIds.length)
+        throw new BadRequestException(
+          'Use images the user attached in this conversation',
+        );
     }
     const action = await this.repository.createAction({
       threadId,
@@ -160,7 +273,8 @@ export class CopilotService {
       method: dto.method,
       path: dto.path,
       body: (dto.body ?? undefined) as Prisma.InputJsonValue | undefined,
-      bodyHash: dto.multipart || attachmentIds.length ? null : bodyHash(dto.body ?? {}),
+      bodyHash:
+        dto.multipart || attachmentIds.length ? null : bodyHash(dto.body ?? {}),
       attachmentIds,
       uploadField: attachmentIds.length ? dto.uploadField : null,
       summary: dto.summary as Prisma.InputJsonValue,
@@ -174,51 +288,100 @@ export class CopilotService {
    * the user attached and calls its own API as the user (the same delegated token), with the action and the backend's
    * executor signature, so every guard and permission check applies and the copilot never supplies the bytes.
    */
-  async execute(delegation: RequestDelegation, id: string, authorization: string): Promise<{ status: number; body: unknown }> {
+  async execute(
+    delegation: RequestDelegation,
+    id: string,
+    authorization: string,
+  ): Promise<{ status: number; body: unknown }> {
     const action = await this.repository.findAction(id);
-    if (!action || action.threadId !== delegation.threadId || action.accountId !== delegation.accountId) throw new NotFoundException('Action not found');
-    if (action.attachmentIds.length === 0 || !action.uploadField) throw new BadRequestException('This action has no attachments to upload');
-    if (action.status !== 'CONFIRMED' || action.consumedAt) throw new ConflictException('This action was not confirmed, or was already used');
+    if (
+      !action ||
+      action.threadId !== delegation.threadId ||
+      action.accountId !== delegation.accountId
+    )
+      throw new NotFoundException('Action not found');
+    if (action.attachmentIds.length === 0 || !action.uploadField)
+      throw new BadRequestException('This action has no attachments to upload');
+    if (action.status !== 'CONFIRMED' || action.consumedAt)
+      throw new ConflictException(
+        'This action was not confirmed, or was already used',
+      );
 
-    const files = await this.repository.threadAttachments(action.threadId, action.accountId, action.attachmentIds);
+    const files = await this.repository.threadAttachments(
+      action.threadId,
+      action.accountId,
+      action.attachmentIds,
+    );
     const form = new FormData();
     for (const file of files) {
       const stored = await this.files.open(file.objectRef);
       if (!stored) throw new ConflictException('An attached image is missing');
       const chunks: Buffer[] = [];
-      for await (const chunk of stored.body) chunks.push(Buffer.from(chunk as Uint8Array));
-      form.append(action.uploadField, new Blob([new Uint8Array(Buffer.concat(chunks))], { type: stored.contentType }), `${file.id}.webp`);
+      for await (const chunk of stored.body)
+        chunks.push(Buffer.from(chunk as Uint8Array));
+      form.append(
+        action.uploadField,
+        new Blob([new Uint8Array(Buffer.concat(chunks))], {
+          type: stored.contentType,
+        }),
+        `${file.id}.webp`,
+      );
     }
     const response = await fetch(`${this.selfUrl()}${action.path}`, {
       method: action.method,
-      headers: { authorization, [COPILOT_ACTION_HEADER]: id, [COPILOT_EXECUTOR_HEADER]: this.delegation.executorSignature(id) },
+      headers: {
+        authorization,
+        [COPILOT_ACTION_HEADER]: id,
+        [COPILOT_EXECUTOR_HEADER]: this.delegation.executorSignature(id),
+      },
       body: form,
     });
     const text = await response.text();
-    return { status: response.status, body: text ? (JSON.parse(text) as unknown) : null };
+    return {
+      status: response.status,
+      body: text ? (JSON.parse(text) as unknown) : null,
+    };
   }
 
   /** This backend's own API, where it is listening now. */
   private selfUrl(): string {
-    const address = this.http.httpAdapter.getHttpServer().address() as { port: number } | null;
-    if (!address) throw new ServiceUnavailableException('The API is not listening');
+    const address = this.http.httpAdapter.getHttpServer().address() as {
+      port: number;
+    } | null;
+    if (!address)
+      throw new ServiceUnavailableException('The API is not listening');
     return `http://127.0.0.1:${address.port}/api/v1`;
   }
 
-  async recordResult(delegation: RequestDelegation, id: string, { status }: ActionResultDto): Promise<void> {
-    if (!(await this.repository.recordResult(id, delegation.threadId, status))) throw new ConflictException('This action was not confirmed and used');
+  async recordResult(
+    delegation: RequestDelegation,
+    id: string,
+    { status }: ActionResultDto,
+  ): Promise<void> {
+    if (!(await this.repository.recordResult(id, delegation.threadId, status)))
+      throw new ConflictException('This action was not confirmed and used');
   }
 
-  private async ownThread(auth: AuthenticatedSession, threadId: string): Promise<ThreadView> {
+  private async ownThread(
+    auth: AuthenticatedSession,
+    threadId: string,
+  ): Promise<ThreadView> {
     const thread = await this.repository.findThread(threadId);
-    if (!thread || thread.accountId !== auth.accountId) throw new NotFoundException('Thread not found');
+    if (!thread || thread.accountId !== auth.accountId)
+      throw new NotFoundException('Thread not found');
     return thread;
   }
 }
 
-const titleFrom = (message: string) => (message.length <= 60 ? message : `${message.slice(0, 57).trimEnd()}…`);
+const titleFrom = (message: string) =>
+  message.length <= 60 ? message : `${message.slice(0, 57).trimEnd()}…`;
 
-const toThread = (t: ThreadView): ThreadDto => ({ id: t.id, title: t.title, createdAt: t.createdAt.toISOString(), updatedAt: t.updatedAt.toISOString() });
+const toThread = (t: ThreadView): ThreadDto => ({
+  id: t.id,
+  title: t.title,
+  createdAt: t.createdAt.toISOString(),
+  updatedAt: t.updatedAt.toISOString(),
+});
 
 const toMessage = (m: MessageView): MessageDto => ({
   id: m.id,

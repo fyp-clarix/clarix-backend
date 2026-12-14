@@ -1,4 +1,12 @@
-import { Controller, Get, Header, HttpCode, Param, Post, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import {
   ApiConflictResponse,
   ApiForbiddenResponse,
@@ -32,7 +40,8 @@ export class VolunteerAssignmentController {
   @ApiOkResponse({ standardSchema: listMyVolunteerAssignmentsResponseSchema })
   listMine(
     @CurrentSession() auth: AuthenticatedSession,
-    @Query({ schema: listMyVolunteerAssignmentsQuerySchema }) query: ListMyVolunteerAssignmentsQueryDto,
+    @Query({ schema: listMyVolunteerAssignmentsQuerySchema })
+    query: ListMyVolunteerAssignmentsQueryDto,
   ): Promise<ListMyVolunteerAssignmentsResponseDto> {
     return this.volunteerService.listMine(auth, query);
   }
@@ -41,8 +50,14 @@ export class VolunteerAssignmentController {
   @HttpCode(200)
   @ApiOkResponse({ standardSchema: myVolunteerAssignmentSchema })
   @ApiForbiddenResponse({ description: 'Bad Origin/CSRF token' })
-  @ApiNotFoundResponse({ description: 'Offer not found, not yours, or your membership is no longer active' })
-  @ApiConflictResponse({ description: 'Already answered, the mission is no longer open, or it already has all the volunteers it needs' })
+  @ApiNotFoundResponse({
+    description:
+      'Offer not found, not yours, or your membership is no longer active',
+  })
+  @ApiConflictResponse({
+    description:
+      'Already answered, the mission is no longer open, or it already has all the volunteers it needs',
+  })
   accept(
     @CurrentSession() auth: AuthenticatedSession,
     @Param('offerId', { schema: z.uuid() }) offerId: string,
@@ -54,8 +69,13 @@ export class VolunteerAssignmentController {
   @HttpCode(200)
   @ApiOkResponse({ standardSchema: myVolunteerAssignmentSchema })
   @ApiForbiddenResponse({ description: 'Bad Origin/CSRF token' })
-  @ApiNotFoundResponse({ description: 'Offer not found, not yours, or your membership is no longer active' })
-  @ApiConflictResponse({ description: 'Already answered, or the mission is no longer open' })
+  @ApiNotFoundResponse({
+    description:
+      'Offer not found, not yours, or your membership is no longer active',
+  })
+  @ApiConflictResponse({
+    description: 'Already answered, or the mission is no longer open',
+  })
   decline(
     @CurrentSession() auth: AuthenticatedSession,
     @Param('offerId', { schema: z.uuid() }) offerId: string,

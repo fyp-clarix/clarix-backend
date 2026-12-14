@@ -1,7 +1,16 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
 import { Prisma } from '../../../generated/prisma/client.js';
-import { MembershipStatus, MissionStatus, VolunteerAssignmentStatus } from '../../../generated/prisma/enums.js';
+import {
+  MembershipStatus,
+  MissionStatus,
+  VolunteerAssignmentStatus,
+} from '../../../generated/prisma/enums.js';
 import { DomainEventService } from '../../domain-event/domain-event.service.js';
 import { NoticeContext } from '../../notification/notice-context.js';
 import type { NotifySpecInput } from '../../notification/notification.service.js';
@@ -19,8 +28,14 @@ import type {
 import type { OfferVolunteerDto } from './dto/offer-volunteer.dto.js';
 import { toMyVolunteerAssignment } from './volunteer-assignment.mappers.js';
 
-const OPEN_MISSION: MissionStatus[] = [MissionStatus.CREATED, MissionStatus.IN_PROGRESS];
-const OPEN_OFFER: VolunteerAssignmentStatus[] = [VolunteerAssignmentStatus.OFFERED, VolunteerAssignmentStatus.ACCEPTED];
+const OPEN_MISSION: MissionStatus[] = [
+  MissionStatus.CREATED,
+  MissionStatus.IN_PROGRESS,
+];
+const OPEN_OFFER: VolunteerAssignmentStatus[] = [
+  VolunteerAssignmentStatus.OFFERED,
+  VolunteerAssignmentStatus.ACCEPTED,
+];
 const FULL = 'This mission already has all the volunteers it needs';
 
 @Injectable()
@@ -37,24 +52,50 @@ export class VolunteerAssignmentService {
    * open mission to one of its own active, volunteer-enabled members. No volunteer licence is recorded (2026-11-25).
    */
   @Transactional()
-  async offer(actor: ActiveMembership, missionId: string, dto: OfferVolunteerDto): Promise<MissionResponseDto> {
+  async offer(
+    actor: ActiveMembership,
+    missionId: string,
+    dto: OfferVolunteerDto,
+  ): Promise<MissionResponseDto> {
     const mission = await this.repository.findMission(missionId);
-    if (!mission || mission.commitment.contributorOrganization.id !== actor.organizationId) throw new NotFoundException('Mission not found');
-    if (!OPEN_MISSION.includes(mission.status)) throw new ConflictException('Only an open mission can be offered to volunteers');
+    if (
+      !mission ||
+      mission.commitment.contributorOrganization.id !== actor.organizationId
+    )
+      throw new NotFoundException('Mission not found');
+    if (!OPEN_MISSION.includes(mission.status))
+      throw new ConflictException(
+        'Only an open mission can be offered to volunteers',
+      );
 
-    const candidate = await this.repository.findVolunteerCandidate(dto.membershipId, actor.organizationId);
-    if (!candidate) throw new BadRequestException('Not an active volunteer of your organization');
-    if (await this.repository.hasOpenOffer(missionId, dto.membershipId)) throw new ConflictException('This member was already offered the mission');
+    const candidate = await this.repository.findVolunteerCandidate(
+      dto.membershipId,
+      actor.organizationId,
+    );
+    if (!candidate)
+      throw new BadRequestException(
+        'Not an active volunteer of your organization',
+      );
+    if (await this.repository.hasOpenOffer(missionId, dto.membershipId))
+      throw new ConflictException(
+        'This member was already offered the mission',
+      );
     const capacity = await this.repository.findVolunteerCapacity(missionId);
-    if (capacity?.cap != null && capacity.accepted >= capacity.cap) throw new ConflictException(FULL);
+    if (capacity?.cap != null && capacity.accepted >= capacity.cap)
+      throw new ConflictException(FULL);
 
     let offer: { id: string };
     try {
       offer = await this.repository.createOffer(missionId, dto.membershipId);
     } catch (e) {
       // Two offers to the same member at once: the partial unique index lets only one through.
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
-        throw new ConflictException('This member was already offered the mission');
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      ) {
+        throw new ConflictException(
+          'This member was already offered the mission',
+        );
       }
       throw e;
     }
@@ -65,19 +106,38 @@ export class VolunteerAssignmentService {
         actorId: actor.accountId,
         subjectType: 'VolunteerAssignment',
         subjectId: offer.id,
-        safeAfter: { missionId, membershipId: dto.membershipId, status: 'OFFERED' },
+        safeAfter: {
+          missionId,
+          membershipId: dto.membershipId,
+          status: 'OFFERED',
+        },
       },
       notify: [await this.offered(offer.id)],
     });
 
-    return this.missionService.getMissionAs(MissionService.viewerOf(actor), missionId);
+    return this.missionService.getMissionAs(
+      MissionService.viewerOf(actor),
+      missionId,
+    );
   }
 
   /** The signed-in volunteer's own offers and missions; without a status, the open ones. */
-  async listMine(auth: AuthenticatedSession, query: ListMyVolunteerAssignmentsQueryDto): Promise<ListMyVolunteerAssignmentsResponseDto> {
+  async listMine(
+    auth: AuthenticatedSession,
+    query: ListMyVolunteerAssignmentsQueryDto,
+  ): Promise<ListMyVolunteerAssignmentsResponseDto> {
     const statuses = query.status ? [query.status] : OPEN_OFFER;
-    const { items, total } = await this.repository.findManyForVolunteer(auth.accountId, statuses, query);
-    return { items: items.map(toMyVolunteerAssignment), total, limit: query.limit, offset: query.offset };
+    const { items, total } = await this.repository.findManyForVolunteer(
+      auth.accountId,
+      statuses,
+      query,
+    );
+    return {
+      items: items.map(toMyVolunteerAssignment),
+      total,
+      limit: query.limit,
+      offset: query.offset,
+    };
   }
 
   /**
@@ -86,20 +146,31 @@ export class VolunteerAssignmentService {
    * acceptances at once can't overfill it.
    */
   @Transactional()
-  async accept(auth: AuthenticatedSession, offerId: string): Promise<MyVolunteerAssignmentDto> {
+  async accept(
+    auth: AuthenticatedSession,
+    offerId: string,
+  ): Promise<MyVolunteerAssignmentDto> {
     const before = await this.findOwnOffer(auth, offerId);
-    const unlocked = await this.repository.findVolunteerCapacity(before.missionId);
+    const unlocked = await this.repository.findVolunteerCapacity(
+      before.missionId,
+    );
     if (!unlocked) throw new NotFoundException('Offer not found');
     await this.repository.lockCommitment(unlocked.commitmentId);
 
     // Read again under the lock: the mission may have been cancelled, completed or filled meanwhile.
     const offer = await this.findOwnOffer(auth, offerId);
     this.assertOpen(offer);
-    const capacity = await this.repository.findVolunteerCapacity(offer.missionId);
-    if (capacity?.cap != null && capacity.accepted >= capacity.cap) throw new ConflictException(FULL);
+    const capacity = await this.repository.findVolunteerCapacity(
+      offer.missionId,
+    );
+    if (capacity?.cap != null && capacity.accepted >= capacity.cap)
+      throw new ConflictException(FULL);
 
-    if (!(await this.repository.acceptOfferIfOffered(offerId))) throw new ConflictException('This offer was already answered');
-    const missionStarted = await this.repository.startIfCreated(offer.missionId);
+    if (!(await this.repository.acceptOfferIfOffered(offerId)))
+      throw new ConflictException('This offer was already answered');
+    const missionStarted = await this.repository.startIfCreated(
+      offer.missionId,
+    );
 
     await this.domainEvents.emit({
       log: {
@@ -117,9 +188,13 @@ export class VolunteerAssignmentService {
   }
 
   @Transactional()
-  async decline(auth: AuthenticatedSession, offerId: string): Promise<MyVolunteerAssignmentDto> {
+  async decline(
+    auth: AuthenticatedSession,
+    offerId: string,
+  ): Promise<MyVolunteerAssignmentDto> {
     this.assertOpen(await this.findOwnOffer(auth, offerId));
-    if (!(await this.repository.declineOfferIfOffered(offerId))) throw new ConflictException('This offer was already answered');
+    if (!(await this.repository.declineOfferIfOffered(offerId)))
+      throw new ConflictException('This offer was already answered');
 
     await this.domainEvents.emit({
       log: {
@@ -145,24 +220,39 @@ export class VolunteerAssignmentService {
       to: [recipients.account(o.volunteerAccountId)],
       subjectType: 'Mission',
       subjectId: o.missionId,
-      params: { itemDescription: o.itemDescription, requestTitle: o.requestTitle, quantity: o.quantity, unit: o.unit, organizationName: o.contributorName },
+      params: {
+        itemDescription: o.itemDescription,
+        requestTitle: o.requestTitle,
+        quantity: o.quantity,
+        unit: o.unit,
+        organizationName: o.contributorName,
+      },
     };
   }
 
   // The offering organization's coordinators: after a decline, they offer it to someone else.
-  private async answered(type: 'VOLUNTEER_ACCEPTED' | 'VOLUNTEER_DECLINED', offerId: string): Promise<NotifySpecInput> {
+  private async answered(
+    type: 'VOLUNTEER_ACCEPTED' | 'VOLUNTEER_DECLINED',
+    offerId: string,
+  ): Promise<NotifySpecInput> {
     const o = await this.notices.volunteerOffer(offerId);
     return {
       type,
       to: [recipients.coordinators(o.contributorOrganizationId)],
       subjectType: 'Mission',
       subjectId: o.missionId,
-      params: { itemDescription: o.itemDescription, volunteerName: o.volunteerName },
+      params: {
+        itemDescription: o.itemDescription,
+        volunteerName: o.volunteerName,
+      },
     };
   }
 
   /** One of the volunteer's own offers, for a live push; null for anyone else's. */
-  async getMine(auth: AuthenticatedSession, offerId: string): Promise<MyVolunteerAssignmentDto | null> {
+  async getMine(
+    auth: AuthenticatedSession,
+    offerId: string,
+  ): Promise<MyVolunteerAssignmentDto | null> {
     const offer = await this.repository.findOffer(offerId);
     if (!offer || offer.membership.accountId !== auth.accountId) return null;
     return this.view(offerId);
@@ -171,15 +261,24 @@ export class VolunteerAssignmentService {
   // Someone else's offer, or one for a membership that is no longer active, is 404.
   private async findOwnOffer(auth: AuthenticatedSession, offerId: string) {
     const offer = await this.repository.findOffer(offerId);
-    if (!offer || offer.membership.accountId !== auth.accountId || offer.membership.status !== MembershipStatus.ACTIVE) {
+    if (
+      !offer ||
+      offer.membership.accountId !== auth.accountId ||
+      offer.membership.status !== MembershipStatus.ACTIVE
+    ) {
       throw new NotFoundException('Offer not found');
     }
     return offer;
   }
 
-  private assertOpen(offer: { status: VolunteerAssignmentStatus; mission: { status: MissionStatus } }): void {
-    if (offer.status !== VolunteerAssignmentStatus.OFFERED) throw new ConflictException('This offer was already answered');
-    if (!OPEN_MISSION.includes(offer.mission.status)) throw new ConflictException('This mission is no longer open');
+  private assertOpen(offer: {
+    status: VolunteerAssignmentStatus;
+    mission: { status: MissionStatus };
+  }): void {
+    if (offer.status !== VolunteerAssignmentStatus.OFFERED)
+      throw new ConflictException('This offer was already answered');
+    if (!OPEN_MISSION.includes(offer.mission.status))
+      throw new ConflictException('This mission is no longer open');
   }
 
   private async view(offerId: string): Promise<MyVolunteerAssignmentDto> {

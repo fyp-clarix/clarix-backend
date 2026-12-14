@@ -22,6 +22,7 @@ import { toEventDetailResponse, toEventResponse, toParticipationResponse } from 
 import { EventRepository, type ParticipationView } from './event.repository.js';
 import { MediaService } from '../storage/media/media.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { roleAllows } from '../organization/membership/membership.roles.js';
 
 /** The most events the home page hero shows. */
 export const MAX_FEATURED = 5;
@@ -121,7 +122,7 @@ export class EventService {
   async inviteParticipant(actorId: string, eventId: string, organizationId: string): Promise<ParticipationResponseDto> {
     const lead = await this.repository.findActiveLead(eventId);
     const membership = await this.membershipService.findActiveByAccountId(actorId);
-    const leadsEvent = lead !== null && membership?.organizationId === lead.organizationId && membership.role === MembershipRole.LEAD_COORDINATOR;
+    const leadsEvent = lead !== null && membership?.organizationId === lead.organizationId && roleAllows(membership.role, [MembershipRole.LEAD_COORDINATOR]);
     if (!leadsEvent) throw new ForbiddenException("Only the event's lead can invite organizations");
 
     // An active lead implies the event exists; it must still be ACTIVE (not paused or closed).

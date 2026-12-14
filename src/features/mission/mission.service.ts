@@ -1,6 +1,17 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Transactional } from '@nestjs-cls/transactional';
-import { CommitmentStatus, MembershipRole, MissionStatus, VolunteerAssignmentStatus } from '../../generated/prisma/enums.js';
+import {
+  CommitmentStatus,
+  MembershipRole,
+  MissionStatus,
+  VolunteerAssignmentStatus,
+} from '../../generated/prisma/enums.js';
 import { DomainEventService } from '../domain-event/domain-event.service.js';
 import { NoticeContext } from '../notification/notice-context.js';
 import type { NotifySpecInput } from '../notification/notification.service.js';
@@ -9,7 +20,10 @@ import { targetsMet } from '../request/request.notices.js';
 import type { AuthenticatedSession } from '../auth/session/session.types.js';
 import { MembershipService } from '../organization/membership/membership.service.js';
 import type { ActiveMembership } from '../organization/membership/membership.types.js';
-import { ProofStorageService, type StoredProof } from '../storage/proof-storage.service.js';
+import {
+  ProofStorageService,
+  type StoredProof,
+} from '../storage/proof-storage.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import type { StoredObject } from '../storage/storage.types.js';
 import type { CancelCommitmentDto } from './dto/cancel-commitment.dto.js';
@@ -24,13 +38,27 @@ import type {
 import { toMissionResponse } from './mission.mappers.js';
 import { MissionRepository, type MissionView } from './mission.repository.js';
 import { eventOf } from '../request/request-event.js';
+import { roleAllows } from '../organization/membership/membership.roles.js';
 
 const MAX_PROOF_PHOTOS = 5;
-const OPEN_MISSION: MissionStatus[] = [MissionStatus.CREATED, MissionStatus.IN_PROGRESS];
-const OPEN_OFFER: VolunteerAssignmentStatus[] = [VolunteerAssignmentStatus.OFFERED, VolunteerAssignmentStatus.ACCEPTED];
+const OPEN_MISSION: MissionStatus[] = [
+  MissionStatus.CREATED,
+  MissionStatus.IN_PROGRESS,
+];
+const OPEN_OFFER: VolunteerAssignmentStatus[] = [
+  VolunteerAssignmentStatus.OFFERED,
+  VolunteerAssignmentStatus.ACCEPTED,
+];
 // Members of the requesting organization who manage its requests, and so may cancel a portion of one.
-const REQUEST_MANAGERS: MembershipRole[] = [MembershipRole.ORG_ADMIN, MembershipRole.LEAD_COORDINATOR, MembershipRole.COORDINATOR];
-const COORDINATORS: MembershipRole[] = [MembershipRole.LEAD_COORDINATOR, MembershipRole.COORDINATOR];
+const REQUEST_MANAGERS: MembershipRole[] = [
+  MembershipRole.ORG_ADMIN,
+  MembershipRole.LEAD_COORDINATOR,
+  MembershipRole.COORDINATOR,
+];
+const COORDINATORS: MembershipRole[] = [
+  MembershipRole.LEAD_COORDINATOR,
+  MembershipRole.COORDINATOR,
+];
 
 /** Who is asking, worked out once per request: the account and its one active membership, if any. */
 export type MissionViewer = {
@@ -41,7 +69,10 @@ export type MissionViewer = {
 
 // What the viewer may do with one mission. mayCancel is the permission alone; the response's canCancel
 // also needs the portion to be unfinished, which the route reports as 409 rather than 403.
-type MissionAccess = Omit<MissionViewerDto, 'canCancel'> & { canSee: boolean; mayCancel: boolean };
+type MissionAccess = Omit<MissionViewerDto, 'canCancel'> & {
+  canSee: boolean;
+  mayCancel: boolean;
+};
 
 // The lead organization of each event already looked up while answering one request.
 type LeadCache = Map<string, string | null>;
@@ -59,46 +90,72 @@ export class MissionService {
 
   /** The viewer behind a session. */
   async viewerFor(auth: AuthenticatedSession): Promise<MissionViewer> {
-    const membership = auth.platformRole === 'SYSTEM_ADMIN' ? null : await this.membershipService.findActiveByAccountId(auth.accountId);
+    const membership =
+      auth.platformRole === 'SYSTEM_ADMIN'
+        ? null
+        : await this.membershipService.findActiveByAccountId(auth.accountId);
     return {
       accountId: auth.accountId,
       isAdmin: auth.platformRole === 'SYSTEM_ADMIN',
-      membership: membership && { organizationId: membership.organizationId, role: membership.role },
+      membership: membership && {
+        organizationId: membership.organizationId,
+        role: membership.role,
+      },
     };
   }
 
   /** The viewer behind an @OrgRoles route, whose guard already loaded the membership. */
   static viewerOf(actor: ActiveMembership): MissionViewer {
-    return { accountId: actor.accountId, isAdmin: false, membership: { organizationId: actor.organizationId, role: actor.role } };
+    return {
+      accountId: actor.accountId,
+      isAdmin: false,
+      membership: { organizationId: actor.organizationId, role: actor.role },
+    };
   }
 
   /** One mission, for anyone linked to it. Anyone else gets 404, so the response doesn't reveal it exists. */
-  async getMission(auth: AuthenticatedSession, missionId: string): Promise<MissionResponseDto> {
+  async getMission(
+    auth: AuthenticatedSession,
+    missionId: string,
+  ): Promise<MissionResponseDto> {
     return this.getMissionAs(await this.viewerFor(auth), missionId);
   }
 
   /** As getMission, for a viewer already known (also used after a volunteer offer). */
-  async getMissionAs(viewer: MissionViewer, missionId: string): Promise<MissionResponseDto> {
+  async getMissionAs(
+    viewer: MissionViewer,
+    missionId: string,
+  ): Promise<MissionResponseDto> {
     const mission = await this.repository.findMission(missionId);
     const access = mission && (await this.access(viewer, mission));
-    if (!mission || !access?.canSee) throw new NotFoundException('Mission not found');
+    if (!mission || !access?.canSee)
+      throw new NotFoundException('Mission not found');
     return this.present(mission, access);
   }
 
   /** The mission's request item split into its portions, for whoever may see the mission; this one is marked. */
-  async getItemPortions(auth: AuthenticatedSession, missionId: string): Promise<ItemPortionsDto> {
+  async getItemPortions(
+    auth: AuthenticatedSession,
+    missionId: string,
+  ): Promise<ItemPortionsDto> {
     const viewer = await this.viewerFor(auth);
     const mission = await this.repository.findMission(missionId);
     const access = mission && (await this.access(viewer, mission));
-    if (!mission || !access?.canSee) throw new NotFoundException('Mission not found');
-    const rows = await this.repository.findItemPortions(mission.commitment.item.id);
+    if (!mission || !access?.canSee)
+      throw new NotFoundException('Mission not found');
+    const rows = await this.repository.findItemPortions(
+      mission.commitment.item.id,
+    );
     return {
       target: rows[0]?.item.targetQuantity.toString() ?? '0',
       unit: mission.commitment.item.unit,
       items: rows.map((r) => ({
         commitmentId: r.id,
         quantity: r.acceptedQuantity.minus(r.cancelledQuantity).toString(),
-        state: r.status === CommitmentStatus.COMPLETED ? ('DONE' as const) : ('ON_THE_WAY' as const),
+        state:
+          r.status === CommitmentStatus.COMPLETED
+            ? ('DONE' as const)
+            : ('ON_THE_WAY' as const),
         mine: r.id === mission.commitment.id,
         organization: r.contributorOrganization,
       })),
@@ -106,38 +163,87 @@ export class MissionService {
   }
 
   /** The contributing organization's missions; @OrgRoles has checked membership. Without a status, the open ones. */
-  async listForOrganization(actor: ActiveMembership, query: ListMissionsQueryDto): Promise<ListMissionsResponseDto> {
-    const { items, total } = await this.repository.findManyForOrganization(actor.organizationId, this.statuses(query), query);
-    return { items: await this.presentAll(MissionService.viewerOf(actor), items), total, limit: query.limit, offset: query.offset };
+  async listForOrganization(
+    actor: ActiveMembership,
+    query: ListMissionsQueryDto,
+  ): Promise<ListMissionsResponseDto> {
+    const { items, total } = await this.repository.findManyForOrganization(
+      actor.organizationId,
+      this.statuses(query),
+      query,
+    );
+    return {
+      items: await this.presentAll(MissionService.viewerOf(actor), items),
+      total,
+      limit: query.limit,
+      offset: query.offset,
+    };
   }
 
   /** Every portion in an event, for any member of its lead organization. Without a status, the open ones. */
-  async listForLeadEvent(actor: ActiveMembership, eventId: string, query: ListMissionsQueryDto): Promise<ListMissionsResponseDto> {
+  // The event's missions: every one for its lead organization; since 2026-12-14, an organization taking part sees its
+  // own there too (its event workdesk's mission map). Anyone else is refused.
+  async listForEvent(
+    actor: ActiveMembership,
+    eventId: string,
+    query: ListMissionsQueryDto,
+  ): Promise<ListMissionsResponseDto> {
     const event = await this.repository.findEventLead(eventId);
     if (!event) throw new NotFoundException('Event not found');
-    if (event.leadOrganizationId !== actor.organizationId) throw new ForbiddenException("Only the event's lead organization can list its missions");
+    const isLead = event.leadOrganizationId === actor.organizationId;
+    if (
+      !isLead &&
+      !(await this.repository.takesPart(eventId, actor.organizationId))
+    ) {
+      throw new ForbiddenException(
+        "Your organization isn't taking part in this event",
+      );
+    }
 
-    const { items, total } = await this.repository.findManyForEvent(eventId, this.statuses(query), query);
+    const { items, total } = await this.repository.findManyForEvent(
+      eventId,
+      this.statuses(query),
+      query,
+      isLead ? undefined : actor.organizationId,
+    );
     const leads: LeadCache = new Map([[eventId, event.leadOrganizationId]]);
-    return { items: await this.presentAll(MissionService.viewerOf(actor), items, leads), total, limit: query.limit, offset: query.offset };
+    return {
+      items: await this.presentAll(
+        MissionService.viewerOf(actor),
+        items,
+        leads,
+      ),
+      total,
+      limit: query.limit,
+      offset: query.offset,
+    };
   }
 
   /**
    * Every portion of a request, in any state, for whoever may see the request: the system admin, the
    * submitter of a member request, or any member of the requesting organization. Anyone else gets 404.
    */
-  async listForRequest(auth: AuthenticatedSession, requestId: string): Promise<RequestMissionsResponseDto> {
+  async listForRequest(
+    auth: AuthenticatedSession,
+    requestId: string,
+  ): Promise<RequestMissionsResponseDto> {
     const request = await this.repository.findRequestOwner(requestId);
     const viewer = await this.viewerFor(auth);
     const canSee =
       request !== null &&
       (viewer.isAdmin ||
         (request.requestingOrganizationId
-          ? viewer.membership?.organizationId === request.requestingOrganizationId
+          ? viewer.membership?.organizationId ===
+            request.requestingOrganizationId
           : request.submittedById === viewer.accountId));
     if (!canSee) throw new NotFoundException('Request not found');
 
-    return { items: await this.presentAll(viewer, await this.repository.findManyForRequest(requestId)) };
+    return {
+      items: await this.presentAll(
+        viewer,
+        await this.repository.findManyForRequest(requestId),
+      ),
+    };
   }
 
   /**
@@ -145,14 +251,26 @@ export class MissionService {
    * before the transaction (a slow upload shouldn't hold the commitment lock) and discarded if it fails.
    * The commitment is completed only while still ACTIVE, so completion and cancellation can't both win.
    */
-  async complete(auth: AuthenticatedSession, missionId: string, photos: Buffer[]): Promise<MissionResponseDto> {
-    if (photos.length < 1 || photos.length > MAX_PROOF_PHOTOS) throw new BadRequestException(`Attach 1 to ${MAX_PROOF_PHOTOS} photos`);
+  async complete(
+    auth: AuthenticatedSession,
+    missionId: string,
+    photos: Buffer[],
+  ): Promise<MissionResponseDto> {
+    if (photos.length < 1 || photos.length > MAX_PROOF_PHOTOS)
+      throw new BadRequestException(`Attach 1 to ${MAX_PROOF_PHOTOS} photos`);
 
     const mission = await this.repository.findMission(missionId);
     if (!mission) throw new NotFoundException('Mission not found');
-    if (mission.status !== MissionStatus.IN_PROGRESS) throw new ConflictException('Only a mission in progress can be completed');
-    if (!(await this.repository.isAcceptedVolunteer(missionId, auth.accountId))) {
-      throw new ForbiddenException("Only one of the mission's accepted volunteers can complete it");
+    if (mission.status !== MissionStatus.IN_PROGRESS)
+      throw new ConflictException(
+        'Only a mission in progress can be completed',
+      );
+    if (
+      !(await this.repository.isAcceptedVolunteer(missionId, auth.accountId))
+    ) {
+      throw new ForbiddenException(
+        "Only one of the mission's accepted volunteers can complete it",
+      );
     }
 
     const proofs = await this.storeProofs(photos);
@@ -172,21 +290,36 @@ export class MissionService {
    * LEAD_COORDINATOR or COORDINATOR of the contributing organization. A portion already completed stays completed.
    */
   @Transactional()
-  async cancel(auth: AuthenticatedSession, missionId: string, dto: CancelCommitmentDto): Promise<MissionResponseDto> {
+  async cancel(
+    auth: AuthenticatedSession,
+    missionId: string,
+    dto: CancelCommitmentDto,
+  ): Promise<MissionResponseDto> {
     const viewer = await this.viewerFor(auth);
     const mission = await this.repository.findMission(missionId);
     const access = mission && (await this.access(viewer, mission));
-    if (!mission || !access?.canSee) throw new NotFoundException('Mission not found');
-    if (!access.mayCancel) throw new ForbiddenException('Only the requester, the event lead or the contributing organization can cancel this portion');
+    if (!mission || !access?.canSee)
+      throw new NotFoundException('Mission not found');
+    if (!access.mayCancel)
+      throw new ForbiddenException(
+        'Only the requester, the event lead or the contributing organization can cancel this portion',
+      );
 
     const { commitment } = mission;
     await this.repository.lockCommitment(commitment.id);
-    const cancelled = await this.repository.cancel({ commitmentId: commitment.id, missionId, cancelledById: auth.accountId, reason: dto.reason });
+    const cancelled = await this.repository.cancel({
+      commitmentId: commitment.id,
+      missionId,
+      cancelledById: auth.accountId,
+      reason: dto.reason,
+    });
     if (!cancelled) {
       // Read again under the lock: completion may have got there first.
       const current = await this.findOrThrow(missionId);
       throw new ConflictException(
-        current.commitment.status === CommitmentStatus.COMPLETED ? 'This portion was already completed' : 'This portion was already cancelled',
+        current.commitment.status === CommitmentStatus.COMPLETED
+          ? 'This portion was already completed'
+          : 'This portion was already cancelled',
       );
     }
     await this.repository.closeOpenOffers(missionId);
@@ -199,7 +332,11 @@ export class MissionService {
         subjectId: commitment.id,
         reason: dto.reason,
         safeBefore: { status: 'ACTIVE' },
-        safeAfter: { status: 'CANCELLED', missionId, cancelledQuantity: commitment.acceptedQuantity.toString() },
+        safeAfter: {
+          status: 'CANCELLED',
+          missionId,
+          cancelledQuantity: commitment.acceptedQuantity.toString(),
+        },
       },
       notify: await this.cancelledNotices(missionId),
     });
@@ -208,19 +345,30 @@ export class MissionService {
   }
 
   /** One proof photo, streamed after the same check that decides who gets the photo ids. */
-  async openProof(auth: AuthenticatedSession, missionId: string, proofId: string): Promise<StoredObject> {
+  async openProof(
+    auth: AuthenticatedSession,
+    missionId: string,
+    proofId: string,
+  ): Promise<StoredObject> {
     const mission = await this.repository.findMission(missionId);
-    const access = mission && (await this.access(await this.viewerFor(auth), mission));
-    if (!mission || !access?.canSeePhotos) throw new NotFoundException('Proof not found');
+    const access =
+      mission && (await this.access(await this.viewerFor(auth), mission));
+    if (!mission || !access?.canSeePhotos)
+      throw new NotFoundException('Proof not found');
 
     const proof = await this.repository.findProof(missionId, proofId);
-    const object = proof && (await this.proofStorageService.open(proof.privateObjectRef));
+    const object =
+      proof && (await this.proofStorageService.open(proof.privateObjectRef));
     if (!object) throw new NotFoundException('Proof not found');
     return object;
   }
 
   @Transactional()
-  private async completeMission(actorId: string, mission: MissionView, proofs: StoredProof[]): Promise<void> {
+  private async completeMission(
+    actorId: string,
+    mission: MissionView,
+    proofs: StoredProof[],
+  ): Promise<void> {
     const { commitment } = mission;
     await this.repository.lockCommitment(commitment.id);
 
@@ -231,9 +379,14 @@ export class MissionService {
       claimedQuantity: commitment.acceptedQuantity,
       proofs,
     });
-    if (!completed) throw new ConflictException('This portion was already completed or cancelled');
+    if (!completed)
+      throw new ConflictException(
+        'This portion was already completed or cancelled',
+      );
 
-    const { itemMet, requestMet } = await this.repository.markTargetMet(commitment.item.id);
+    const { itemMet, requestMet } = await this.repository.markTargetMet(
+      commitment.item.id,
+    );
     // The mission is over: offers nobody answered can't be accepted any more.
     await this.repository.closeOpenOffers(mission.id);
 
@@ -252,14 +405,24 @@ export class MissionService {
           itemTargetMet: itemMet,
         },
       },
-      notify: await this.completedNotices(mission.id, proofs.length, itemMet, requestMet),
+      notify: await this.completedNotices(
+        mission.id,
+        proofs.length,
+        itemMet,
+        requestMet,
+      ),
     });
   }
 
   // ── Notices ──
 
   // Everyone with a stake in the portion hears it is done; the acting volunteer is left out by DomainEventService.
-  private async completedNotices(missionId: string, photoCount: number, itemMet: boolean, requestMet: boolean): Promise<NotifySpecInput[]> {
+  private async completedNotices(
+    missionId: string,
+    photoCount: number,
+    itemMet: boolean,
+    requestMet: boolean,
+  ): Promise<NotifySpecInput[]> {
     const m = await this.notices.mission(missionId);
     return [
       {
@@ -272,27 +435,52 @@ export class MissionService {
         ],
         subjectType: 'Mission',
         subjectId: missionId,
-        params: { itemDescription: m.itemDescription, requestTitle: m.requestTitle, quantity: m.quantity, unit: m.unit, organizationName: m.contributorName, photoCount },
+        params: {
+          itemDescription: m.itemDescription,
+          requestTitle: m.requestTitle,
+          quantity: m.quantity,
+          unit: m.unit,
+          organizationName: m.contributorName,
+          photoCount,
+        },
       },
       ...targetsMet(m, itemMet, requestMet),
     ];
   }
 
   // The requester, contributor and volunteers learn the portion is off; the lead must find the quantity again.
-  private async cancelledNotices(missionId: string): Promise<NotifySpecInput[]> {
+  private async cancelledNotices(
+    missionId: string,
+  ): Promise<NotifySpecInput[]> {
     const m = await this.notices.mission(missionId);
-    const portion = { itemDescription: m.itemDescription, requestTitle: m.requestTitle, quantity: m.quantity, unit: m.unit };
+    const portion = {
+      itemDescription: m.itemDescription,
+      requestTitle: m.requestTitle,
+      quantity: m.quantity,
+      unit: m.unit,
+    };
     const notices: NotifySpecInput[] = [
       {
         type: 'MISSION_CANCELLED',
-        to: [recipients.requester(m.requester), recipients.coordinators(m.contributorOrganizationId), ...m.volunteerAccountIds.map(recipients.account)],
+        to: [
+          recipients.requester(m.requester),
+          recipients.coordinators(m.contributorOrganizationId),
+          ...m.volunteerAccountIds.map(recipients.account),
+        ],
         subjectType: 'Mission',
         subjectId: missionId,
         params: { ...portion, organizationName: m.contributorName },
       },
     ];
     const lead = recipients.lead(m.leadOrganizationId);
-    if (lead.length > 0) notices.push({ type: 'ALLOCATION_REOPENED', to: lead, subjectType: 'AidRequest', subjectId: m.requestId, params: portion });
+    if (lead.length > 0)
+      notices.push({
+        type: 'ALLOCATION_REOPENED',
+        to: lead,
+        subjectType: 'AidRequest',
+        subjectId: m.requestId,
+        params: portion,
+      });
     return notices;
   }
 
@@ -302,29 +490,56 @@ export class MissionService {
    * Who sees the proof photos (2026-11-25): the system admin, the requester, the contributing organization and
    * the accepted volunteers. Everyone else learns only that proof exists.
    */
-  private async access(viewer: MissionViewer, mission: MissionView, leads: LeadCache = new Map()): Promise<MissionAccess> {
+  private async access(
+    viewer: MissionViewer,
+    mission: MissionView,
+    leads: LeadCache = new Map(),
+  ): Promise<MissionAccess> {
     const { commitment } = mission;
     const { request } = commitment.item;
-    const myOffer = mission.volunteerAssignments.find((v) => v.membership.account.id === viewer.accountId && OPEN_OFFER.includes(v.status));
-    const offered = mission.volunteerAssignments.some((v) => v.membership.account.id === viewer.accountId);
-    const isAcceptedVolunteer = myOffer?.status === VolunteerAssignmentStatus.ACCEPTED;
+    const myOffer = mission.volunteerAssignments.find(
+      (v) =>
+        v.membership.account.id === viewer.accountId &&
+        OPEN_OFFER.includes(v.status),
+    );
+    const offered = mission.volunteerAssignments.some(
+      (v) => v.membership.account.id === viewer.accountId,
+    );
+    const isAcceptedVolunteer =
+      myOffer?.status === VolunteerAssignmentStatus.ACCEPTED;
     const base = {
       myOffer: myOffer ? { id: myOffer.id, status: myOffer.status } : null,
-      canComplete: isAcceptedVolunteer && mission.status === MissionStatus.IN_PROGRESS,
+      canComplete:
+        isAcceptedVolunteer && mission.status === MissionStatus.IN_PROGRESS,
     };
-    if (viewer.isAdmin) return { ...base, canSee: true, canSeePhotos: true, mayCancel: false, canOffer: false };
+    if (viewer.isAdmin)
+      return {
+        ...base,
+        canSee: true,
+        canSeePhotos: true,
+        mayCancel: false,
+        canOffer: false,
+      };
 
     const { membership } = viewer;
-    const inOrganization = (organizationId: string | null, roles?: MembershipRole[]): boolean =>
-      membership !== null && membership.organizationId === organizationId && (!roles || roles.includes(membership.role));
+    const inOrganization = (
+      organizationId: string | null,
+      roles?: MembershipRole[],
+    ): boolean =>
+      membership !== null &&
+      membership.organizationId === organizationId &&
+      (!roles || roleAllows(membership.role, roles));
 
     const isSubmitter = request.submittedById === viewer.accountId;
-    const isRequester = isSubmitter || inOrganization(request.requestingOrganizationId);
+    const isRequester =
+      isSubmitter || inOrganization(request.requestingOrganizationId);
     const contributorId = commitment.contributorOrganization.id;
     const isContributor = inOrganization(contributorId);
 
     // Only an organization member can belong to the lead, so a viewer without one skips the lookup.
-    const leadId = membership ? await this.leadOf(eventOf(request.eventId), leads) : null;
+    const leadId = membership
+      ? await this.leadOf(eventOf(request.eventId), leads)
+      : null;
     const isLead = inOrganization(leadId);
 
     return {
@@ -336,22 +551,47 @@ export class MissionService {
         inOrganization(request.requestingOrganizationId, REQUEST_MANAGERS) ||
         inOrganization(leadId, [MembershipRole.LEAD_COORDINATOR]) ||
         inOrganization(contributorId, COORDINATORS),
-      canOffer: inOrganization(contributorId, COORDINATORS) && OPEN_MISSION.includes(mission.status),
+      canOffer:
+        inOrganization(contributorId, COORDINATORS) &&
+        OPEN_MISSION.includes(mission.status),
     };
   }
 
-  private present(mission: MissionView, { canSee: _canSee, mayCancel, ...access }: MissionAccess): MissionResponseDto {
-    const canCancel = mayCancel && mission.commitment.status === CommitmentStatus.ACTIVE;
-    return toMissionResponse(mission, this.storageService.media, { ...access, canCancel });
+  private present(
+    mission: MissionView,
+    { canSee: _canSee, mayCancel, ...access }: MissionAccess,
+  ): MissionResponseDto {
+    const canCancel =
+      mayCancel && mission.commitment.status === CommitmentStatus.ACTIVE;
+    return toMissionResponse(mission, this.storageService.media, {
+      ...access,
+      canCancel,
+    });
   }
 
   // Missions the viewer was already allowed to list, each with its own viewer flags.
-  private async presentAll(viewer: MissionViewer, missions: MissionView[], leads: LeadCache = new Map()): Promise<MissionResponseDto[]> {
-    return Promise.all(missions.map(async (mission) => this.present(mission, await this.access(viewer, mission, leads))));
+  private async presentAll(
+    viewer: MissionViewer,
+    missions: MissionView[],
+    leads: LeadCache = new Map(),
+  ): Promise<MissionResponseDto[]> {
+    return Promise.all(
+      missions.map(async (mission) =>
+        this.present(mission, await this.access(viewer, mission, leads)),
+      ),
+    );
   }
 
-  private async leadOf(eventId: string, leads: LeadCache): Promise<string | null> {
-    if (!leads.has(eventId)) leads.set(eventId, (await this.repository.findEventLead(eventId))?.leadOrganizationId ?? null);
+  private async leadOf(
+    eventId: string,
+    leads: LeadCache,
+  ): Promise<string | null> {
+    if (!leads.has(eventId))
+      leads.set(
+        eventId,
+        (await this.repository.findEventLead(eventId))?.leadOrganizationId ??
+          null,
+      );
     return leads.get(eventId) ?? null;
   }
 
@@ -369,7 +609,8 @@ export class MissionService {
   private async storeProofs(photos: Buffer[]): Promise<StoredProof[]> {
     const stored: StoredProof[] = [];
     try {
-      for (const photo of photos) stored.push(await this.proofStorageService.store(photo));
+      for (const photo of photos)
+        stored.push(await this.proofStorageService.store(photo));
     } catch (error) {
       await this.discardProofs(stored);
       throw error;
@@ -378,6 +619,10 @@ export class MissionService {
   }
 
   private async discardProofs(proofs: StoredProof[]): Promise<void> {
-    await Promise.all(proofs.map((proof) => this.proofStorageService.discard(proof.privateObjectRef)));
+    await Promise.all(
+      proofs.map((proof) =>
+        this.proofStorageService.discard(proof.privateObjectRef),
+      ),
+    );
   }
 }

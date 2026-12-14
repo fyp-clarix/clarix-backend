@@ -1,16 +1,36 @@
 import { Controller, Get, Header } from '@nestjs/common';
-import { ApiForbiddenResponse, ApiOkResponse, ApiParam, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import {
+  ApiForbiddenResponse,
+  ApiOkResponse,
+  ApiParam,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import { CurrentMembership } from '../../organization/membership/decorators/current-membership.decorator.js';
 import { OrgRoles } from '../../organization/membership/decorators/org-roles.decorator.js';
 import type { ActiveMembership } from '../../organization/membership/membership.types.js';
-import { type ContributionReportDto, contributionReportSchema, type InventoryReportDto, inventoryReportSchema, type WalletStatementDto, walletStatementSchema } from '../dto/report.dto.js';
+import {
+  type ContributionReportDto,
+  contributionReportSchema,
+  type InventoryReportDto,
+  inventoryReportSchema,
+  type WalletStatementDto,
+  walletStatementSchema,
+} from '../dto/report.dto.js';
 import { ReportService } from '../report.service.js';
 
 // R2, R3 and the organization's R4, inside its workspace.
 @Controller('organizations/:orgId')
-@ApiParam({ name: 'orgId', type: String, format: 'uuid', description: 'The organization' })
+@ApiParam({
+  name: 'orgId',
+  type: String,
+  format: 'uuid',
+  description: 'The organization',
+})
 @ApiUnauthorizedResponse({ description: 'No valid session' })
-@ApiForbiddenResponse({ description: 'Not an active member with the role, or organization not verified' })
+@ApiForbiddenResponse({
+  description:
+    'Not an active member with the role, or organization not verified',
+})
 export class OrganizationReportController {
   constructor(private readonly reportService: ReportService) {}
 
@@ -18,7 +38,9 @@ export class OrganizationReportController {
   @OrgRoles('ORG_ADMIN', 'LEAD_COORDINATOR')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: contributionReportSchema })
-  contribution(@CurrentMembership() actor: ActiveMembership): Promise<ContributionReportDto> {
+  contribution(
+    @CurrentMembership() actor: ActiveMembership,
+  ): Promise<ContributionReportDto> {
     return this.reportService.contribution(actor.organizationId);
   }
 
@@ -26,7 +48,9 @@ export class OrganizationReportController {
   @OrgRoles()
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: inventoryReportSchema })
-  inventory(@CurrentMembership() actor: ActiveMembership): Promise<InventoryReportDto> {
+  inventory(
+    @CurrentMembership() actor: ActiveMembership,
+  ): Promise<InventoryReportDto> {
     return this.reportService.inventory(actor.organizationId);
   }
 
@@ -35,7 +59,11 @@ export class OrganizationReportController {
   @OrgRoles('ORG_ADMIN', 'LEAD_COORDINATOR')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ standardSchema: walletStatementSchema })
-  walletStatement(@CurrentMembership() actor: ActiveMembership): Promise<WalletStatementDto> {
-    return this.reportService.walletStatement({ organizationId: actor.organizationId });
+  walletStatement(
+    @CurrentMembership() actor: ActiveMembership,
+  ): Promise<WalletStatementDto> {
+    return this.reportService.walletStatement({
+      organizationId: actor.organizationId,
+    });
   }
 }

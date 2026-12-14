@@ -1,14 +1,24 @@
 import type { MediaUrl } from '../storage/storage.service.js';
-import type { MissionResponseDto, MissionViewerDto } from './dto/mission-response.dto.js';
+import type {
+  MissionResponseDto,
+  MissionViewerDto,
+} from './dto/mission-response.dto.js';
 import { volunteerCapOf, type MissionView } from './mission.repository.js';
 import { eventOf } from '../request/request-event.js';
 
-const proofUrl = (missionId: string, proofId: string) => `/api/v1/missions/${missionId}/proofs/${proofId}`;
+const proofUrl = (missionId: string, proofId: string) =>
+  `/api/v1/missions/${missionId}/proofs/${proofId}`;
 
-export function toMissionResponse(view: MissionView, media: MediaUrl, viewer: MissionViewerDto): MissionResponseDto {
+export function toMissionResponse(
+  view: MissionView,
+  media: MediaUrl,
+  viewer: MissionViewerDto,
+): MissionResponseDto {
   const { commitment } = view;
   const { item, contributorOrganization: org, declaration } = commitment;
   const { request } = item;
+  const origin =
+    commitment.assignment?.stockContribution.inventory.location ?? null;
 
   return {
     id: view.id,
@@ -28,9 +38,27 @@ export function toMissionResponse(view: MissionView, media: MediaUrl, viewer: Mi
       cancellationReason: commitment.cancellationReason,
     },
     volunteerCap: volunteerCapOf(item.unit, commitment.acceptedQuantity),
-    item: { id: item.id, description: item.description, unit: item.unit, category: item.category },
+    item: {
+      id: item.id,
+      description: item.description,
+      unit: item.unit,
+      category: item.category,
+    },
     // Only what the DTO declares: the submitter and requesting organization ids stay internal.
-    request: { id: request.id, title: request.title, location: request.location },
+    request: {
+      id: request.id,
+      title: request.title,
+      location: {
+        ...request.location,
+        latitude: request.location.latitude.toNumber(),
+        longitude: request.location.longitude.toNumber(),
+      },
+    },
+    origin: origin && {
+      ...origin,
+      latitude: origin.latitude.toNumber(),
+      longitude: origin.longitude.toNumber(),
+    },
     volunteers: view.volunteerAssignments.map((v) => ({
       id: v.id,
       membershipId: v.membershipId,
@@ -45,7 +73,12 @@ export function toMissionResponse(view: MissionView, media: MediaUrl, viewer: Mi
           submittedAt: declaration.submittedAt.toISOString(),
           claimedQuantity: declaration.claimedQuantity.toString(),
           photoCount: declaration.proofs.length,
-          photos: viewer.canSeePhotos ? declaration.proofs.map((p) => ({ id: p.id, url: proofUrl(view.id, p.id) })) : [],
+          photos: viewer.canSeePhotos
+            ? declaration.proofs.map((p) => ({
+                id: p.id,
+                url: proofUrl(view.id, p.id),
+              }))
+            : [],
           label: 'contributor-submitted' as const,
         }
       : null,

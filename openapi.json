@@ -2451,6 +2451,52 @@
                     "minLength": 1,
                     "maxLength": 500,
                     "example": "Synthetic ROS registration PPM-001-10-01012020"
+                  },
+                  "sites": {
+                    "default": [],
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200,
+                          "example": "Gudang Bantuan Kuantan"
+                        },
+                        "publicAddress": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 500,
+                          "example": "Jalan Gambut, Kuantan, Pahang"
+                        },
+                        "area": {
+                          "example": "Kuantan",
+                          "nullable": true,
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "latitude": {
+                          "type": "number",
+                          "minimum": 0.8,
+                          "maximum": 7.5
+                        },
+                        "longitude": {
+                          "type": "number",
+                          "minimum": 99.5,
+                          "maximum": 119.5
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "publicAddress",
+                        "latitude",
+                        "longitude"
+                      ],
+                      "additionalProperties": false
+                    }
                   }
                 },
                 "required": [
@@ -2513,6 +2559,47 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "example": "Darul Makmur Stadium"
+                          },
+                          "publicAddress": {
+                            "type": "string",
+                            "example": "Jalan Stadium, Kuantan, Pahang"
+                          },
+                          "area": {
+                            "nullable": true,
+                            "example": "Kuantan",
+                            "type": "string"
+                          },
+                          "latitude": {
+                            "type": "number"
+                          },
+                          "longitude": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "publicAddress",
+                          "area",
+                          "latitude",
+                          "longitude"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -2523,7 +2610,8 @@
                     "verificationEvidenceRef",
                     "reviewReason",
                     "reviewedAt",
-                    "createdAt"
+                    "createdAt",
+                    "sites"
                   ],
                   "additionalProperties": false
                 }
@@ -2596,6 +2684,47 @@
                       "type": "string",
                       "format": "date-time",
                       "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "sites": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "example": "Darul Makmur Stadium"
+                          },
+                          "publicAddress": {
+                            "type": "string",
+                            "example": "Jalan Stadium, Kuantan, Pahang"
+                          },
+                          "area": {
+                            "nullable": true,
+                            "example": "Kuantan",
+                            "type": "string"
+                          },
+                          "latitude": {
+                            "type": "number"
+                          },
+                          "longitude": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "publicAddress",
+                          "area",
+                          "latitude",
+                          "longitude"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -2606,7 +2735,8 @@
                     "verificationEvidenceRef",
                     "reviewReason",
                     "reviewedAt",
-                    "createdAt"
+                    "createdAt",
+                    "sites"
                   ],
                   "additionalProperties": false
                 }
@@ -2722,6 +2852,47 @@
                             "format": "date-time",
                             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                           },
+                          "sites": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "example": "Darul Makmur Stadium"
+                                },
+                                "publicAddress": {
+                                  "type": "string",
+                                  "example": "Jalan Stadium, Kuantan, Pahang"
+                                },
+                                "area": {
+                                  "nullable": true,
+                                  "example": "Kuantan",
+                                  "type": "string"
+                                },
+                                "latitude": {
+                                  "type": "number"
+                                },
+                                "longitude": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "publicAddress",
+                                "area",
+                                "latitude",
+                                "longitude"
+                              ],
+                              "additionalProperties": false
+                            }
+                          },
                           "applicant": {
                             "type": "object",
                             "properties": {
@@ -2756,6 +2927,7 @@
                           "reviewReason",
                           "reviewedAt",
                           "createdAt",
+                          "sites",
                           "applicant"
                         ],
                         "additionalProperties": false
@@ -3662,6 +3834,222 @@
         },
         "tags": [
           "Inventory"
+        ]
+      }
+    },
+    "/api/v1/organizations/{orgId}/sites": {
+      "get": {
+        "operationId": "OrganizationSitesController_listSites_v1",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "description": "The organization",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "name": {
+                            "type": "string",
+                            "example": "Darul Makmur Stadium"
+                          },
+                          "publicAddress": {
+                            "type": "string",
+                            "example": "Jalan Stadium, Kuantan, Pahang"
+                          },
+                          "area": {
+                            "nullable": true,
+                            "example": "Kuantan",
+                            "type": "string"
+                          },
+                          "latitude": {
+                            "type": "number"
+                          },
+                          "longitude": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "publicAddress",
+                          "area",
+                          "latitude",
+                          "longitude"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not an active member, or organization not verified"
+          },
+          "404": {
+            "description": "Organization not found"
+          }
+        },
+        "tags": [
+          "OrganizationSites"
+        ]
+      },
+      "post": {
+        "operationId": "OrganizationSitesController_addSite_v1",
+        "parameters": [
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "description": "The organization",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "example": "Gudang Bantuan Kuantan"
+                  },
+                  "publicAddress": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500,
+                    "example": "Jalan Gambut, Kuantan, Pahang"
+                  },
+                  "area": {
+                    "example": "Kuantan",
+                    "nullable": true,
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "latitude": {
+                    "type": "number",
+                    "minimum": 0.8,
+                    "maximum": 7.5
+                  },
+                  "longitude": {
+                    "type": "number",
+                    "minimum": 99.5,
+                    "maximum": 119.5
+                  }
+                },
+                "required": [
+                  "name",
+                  "publicAddress",
+                  "latitude",
+                  "longitude"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "name": {
+                      "type": "string",
+                      "example": "Darul Makmur Stadium"
+                    },
+                    "publicAddress": {
+                      "type": "string",
+                      "example": "Jalan Stadium, Kuantan, Pahang"
+                    },
+                    "area": {
+                      "nullable": true,
+                      "example": "Kuantan",
+                      "type": "string"
+                    },
+                    "latitude": {
+                      "type": "number"
+                    },
+                    "longitude": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "publicAddress",
+                    "area",
+                    "latitude",
+                    "longitude"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body, or a point outside Malaysia"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not an active member, or organization not verified"
+          },
+          "404": {
+            "description": "Organization not found"
+          },
+          "409": {
+            "description": "The organization already has ten sites"
+          }
+        },
+        "tags": [
+          "OrganizationSites"
         ]
       }
     },
@@ -5314,6 +5702,183 @@
         ]
       }
     },
+    "/api/v1/organizations/{orgId}/participations/{participationId}/contributions": {
+      "post": {
+        "operationId": "OrganizationEventController_contribute_v1",
+        "parameters": [
+          {
+            "name": "participationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          },
+          {
+            "name": "orgId",
+            "required": true,
+            "in": "path",
+            "description": "The organization",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "contributions": {
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "inventoryId": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "quantity": {
+                          "type": "string",
+                          "pattern": "^\\d{1,11}(\\.\\d{1,3})?$",
+                          "example": "50"
+                        }
+                      },
+                      "required": [
+                        "inventoryId",
+                        "quantity"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "contributions"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "eventId": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "organization": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "type": {
+                          "type": "string",
+                          "enum": [
+                            "NGO",
+                            "GOVERNMENT_AGENCY"
+                          ]
+                        },
+                        "logoUrl": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "type",
+                        "logoUrl"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "role": {
+                      "type": "string",
+                      "enum": [
+                        "LEAD",
+                        "PARTICIPANT"
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "PENDING",
+                        "ACTIVE",
+                        "DECLINED",
+                        "WITHDRAWN"
+                      ]
+                    },
+                    "invitedAt": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "acceptedAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "eventId",
+                    "organization",
+                    "role",
+                    "status",
+                    "invitedAt",
+                    "acceptedAt"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid body (at least one row, each once), or an inventory row that is not this organization’s"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not an active member with the required role, organization not verified, or a bad Origin/CSRF token"
+          },
+          "404": {
+            "description": "Organization not found"
+          },
+          "409": {
+            "description": "The organization is not taking part, the event is not active, or not enough stock"
+          }
+        },
+        "tags": [
+          "OrganizationEvent"
+        ]
+      }
+    },
     "/api/v1/organizations/{orgId}/participations/{participationId}/decline": {
       "post": {
         "operationId": "OrganizationEventController_decline_v1",
@@ -5486,6 +6051,40 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
+                  "place": {
+                    "type": "object",
+                    "properties": {
+                      "publicAddress": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500,
+                        "example": "Jalan Hamzah, Kota Bharu, Kelantan"
+                      },
+                      "area": {
+                        "example": "Kota Bharu",
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "latitude": {
+                        "type": "number",
+                        "minimum": 0.8,
+                        "maximum": 7.5
+                      },
+                      "longitude": {
+                        "type": "number",
+                        "minimum": 99.5,
+                        "maximum": 119.5
+                      }
+                    },
+                    "required": [
+                      "publicAddress",
+                      "latitude",
+                      "longitude"
+                    ],
+                    "additionalProperties": false
+                  },
                   "asOrganization": {
                     "default": false,
                     "type": "boolean"
@@ -5533,7 +6132,6 @@
                 "required": [
                   "title",
                   "description",
-                  "locationId",
                   "items"
                 ],
                 "additionalProperties": false
@@ -5949,6 +6547,40 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                   },
+                  "place": {
+                    "type": "object",
+                    "properties": {
+                      "publicAddress": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500,
+                        "example": "Jalan Hamzah, Kota Bharu, Kelantan"
+                      },
+                      "area": {
+                        "example": "Kota Bharu",
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "latitude": {
+                        "type": "number",
+                        "minimum": 0.8,
+                        "maximum": 7.5
+                      },
+                      "longitude": {
+                        "type": "number",
+                        "minimum": 99.5,
+                        "maximum": 119.5
+                      }
+                    },
+                    "required": [
+                      "publicAddress",
+                      "latitude",
+                      "longitude"
+                    ],
+                    "additionalProperties": false
+                  },
                   "asOrganization": {
                     "default": false,
                     "type": "boolean"
@@ -5996,7 +6628,6 @@
                 "required": [
                   "title",
                   "description",
-                  "locationId",
                   "items"
                 ],
                 "additionalProperties": false
@@ -7239,6 +7870,40 @@
                     "type": "string",
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "place": {
+                    "type": "object",
+                    "properties": {
+                      "publicAddress": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500,
+                        "example": "Jalan Hamzah, Kota Bharu, Kelantan"
+                      },
+                      "area": {
+                        "example": "Kota Bharu",
+                        "nullable": true,
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                      },
+                      "latitude": {
+                        "type": "number",
+                        "minimum": 0.8,
+                        "maximum": 7.5
+                      },
+                      "longitude": {
+                        "type": "number",
+                        "minimum": 99.5,
+                        "maximum": 119.5
+                      }
+                    },
+                    "required": [
+                      "publicAddress",
+                      "latitude",
+                      "longitude"
+                    ],
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -10635,6 +11300,16 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
+                    "missionStatus": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "CREATED",
+                        "IN_PROGRESS",
+                        "COMPLETED",
+                        "CANCELLED"
+                      ]
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -10655,6 +11330,7 @@
                     "item",
                     "stock",
                     "missionId",
+                    "missionStatus",
                     "createdAt",
                     "ownerDecidedAt"
                   ],
@@ -10935,6 +11611,16 @@
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
+                          "missionStatus": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "CREATED",
+                              "IN_PROGRESS",
+                              "COMPLETED",
+                              "CANCELLED"
+                            ]
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -10955,6 +11641,7 @@
                           "item",
                           "stock",
                           "missionId",
+                          "missionStatus",
                           "createdAt",
                           "ownerDecidedAt"
                         ],
@@ -11225,6 +11912,16 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
+                    "missionStatus": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "CREATED",
+                        "IN_PROGRESS",
+                        "COMPLETED",
+                        "CANCELLED"
+                      ]
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -11245,6 +11942,7 @@
                     "item",
                     "stock",
                     "missionId",
+                    "missionStatus",
                     "createdAt",
                     "ownerDecidedAt"
                   ],
@@ -11514,6 +12212,16 @@
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
+                          "missionStatus": {
+                            "nullable": true,
+                            "type": "string",
+                            "enum": [
+                              "CREATED",
+                              "IN_PROGRESS",
+                              "COMPLETED",
+                              "CANCELLED"
+                            ]
+                          },
                           "createdAt": {
                             "type": "string",
                             "format": "date-time",
@@ -11534,6 +12242,7 @@
                           "item",
                           "stock",
                           "missionId",
+                          "missionStatus",
                           "createdAt",
                           "ownerDecidedAt"
                         ],
@@ -11794,6 +12503,16 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
+                    "missionStatus": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "CREATED",
+                        "IN_PROGRESS",
+                        "COMPLETED",
+                        "CANCELLED"
+                      ]
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -11814,6 +12533,7 @@
                     "item",
                     "stock",
                     "missionId",
+                    "missionStatus",
                     "createdAt",
                     "ownerDecidedAt"
                   ],
@@ -12052,6 +12772,16 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
+                    "missionStatus": {
+                      "nullable": true,
+                      "type": "string",
+                      "enum": [
+                        "CREATED",
+                        "IN_PROGRESS",
+                        "COMPLETED",
+                        "CANCELLED"
+                      ]
+                    },
                     "createdAt": {
                       "type": "string",
                       "format": "date-time",
@@ -12072,6 +12802,7 @@
                     "item",
                     "stock",
                     "missionId",
+                    "missionStatus",
                     "createdAt",
                     "ownerDecidedAt"
                   ],
@@ -12296,12 +13027,20 @@
                             },
                             "publicAddress": {
                               "type": "string"
+                            },
+                            "latitude": {
+                              "type": "number"
+                            },
+                            "longitude": {
+                              "type": "number"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "publicAddress"
+                            "publicAddress",
+                            "latitude",
+                            "longitude"
                           ],
                           "additionalProperties": false
                         }
@@ -12310,6 +13049,33 @@
                         "id",
                         "title",
                         "location"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "origin": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "latitude": {
+                          "type": "number"
+                        },
+                        "longitude": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "latitude",
+                        "longitude"
                       ],
                       "additionalProperties": false
                     },
@@ -12499,6 +13265,7 @@
                     "volunteerCap",
                     "item",
                     "request",
+                    "origin",
                     "volunteers",
                     "completion",
                     "createdAt",
@@ -12856,12 +13623,20 @@
                             },
                             "publicAddress": {
                               "type": "string"
+                            },
+                            "latitude": {
+                              "type": "number"
+                            },
+                            "longitude": {
+                              "type": "number"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "publicAddress"
+                            "publicAddress",
+                            "latitude",
+                            "longitude"
                           ],
                           "additionalProperties": false
                         }
@@ -12870,6 +13645,33 @@
                         "id",
                         "title",
                         "location"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "origin": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "latitude": {
+                          "type": "number"
+                        },
+                        "longitude": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "latitude",
+                        "longitude"
                       ],
                       "additionalProperties": false
                     },
@@ -13059,6 +13861,7 @@
                     "volunteerCap",
                     "item",
                     "request",
+                    "origin",
                     "volunteers",
                     "completion",
                     "createdAt",
@@ -13314,12 +14117,20 @@
                             },
                             "publicAddress": {
                               "type": "string"
+                            },
+                            "latitude": {
+                              "type": "number"
+                            },
+                            "longitude": {
+                              "type": "number"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "publicAddress"
+                            "publicAddress",
+                            "latitude",
+                            "longitude"
                           ],
                           "additionalProperties": false
                         }
@@ -13328,6 +14139,33 @@
                         "id",
                         "title",
                         "location"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "origin": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "latitude": {
+                          "type": "number"
+                        },
+                        "longitude": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "latitude",
+                        "longitude"
                       ],
                       "additionalProperties": false
                     },
@@ -13517,6 +14355,7 @@
                     "volunteerCap",
                     "item",
                     "request",
+                    "origin",
                     "volunteers",
                     "completion",
                     "createdAt",
@@ -13829,12 +14668,20 @@
                                   },
                                   "publicAddress": {
                                     "type": "string"
+                                  },
+                                  "latitude": {
+                                    "type": "number"
+                                  },
+                                  "longitude": {
+                                    "type": "number"
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "publicAddress"
+                                  "publicAddress",
+                                  "latitude",
+                                  "longitude"
                                 ],
                                 "additionalProperties": false
                               }
@@ -13843,6 +14690,33 @@
                               "id",
                               "title",
                               "location"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "origin": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "latitude": {
+                                "type": "number"
+                              },
+                              "longitude": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "latitude",
+                              "longitude"
                             ],
                             "additionalProperties": false
                           },
@@ -14032,6 +14906,7 @@
                           "volunteerCap",
                           "item",
                           "request",
+                          "origin",
                           "volunteers",
                           "completion",
                           "createdAt",
@@ -14312,12 +15187,20 @@
                             },
                             "publicAddress": {
                               "type": "string"
+                            },
+                            "latitude": {
+                              "type": "number"
+                            },
+                            "longitude": {
+                              "type": "number"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "publicAddress"
+                            "publicAddress",
+                            "latitude",
+                            "longitude"
                           ],
                           "additionalProperties": false
                         }
@@ -14326,6 +15209,33 @@
                         "id",
                         "title",
                         "location"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "origin": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "latitude": {
+                          "type": "number"
+                        },
+                        "longitude": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "latitude",
+                        "longitude"
                       ],
                       "additionalProperties": false
                     },
@@ -14515,6 +15425,7 @@
                     "volunteerCap",
                     "item",
                     "request",
+                    "origin",
                     "volunteers",
                     "completion",
                     "createdAt",
@@ -14601,7 +15512,7 @@
             "name": "orgId",
             "required": true,
             "in": "path",
-            "description": "The lead organization",
+            "description": "An organization taking part: the lead sees every mission, others their own",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -14796,12 +15707,20 @@
                                   },
                                   "publicAddress": {
                                     "type": "string"
+                                  },
+                                  "latitude": {
+                                    "type": "number"
+                                  },
+                                  "longitude": {
+                                    "type": "number"
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "publicAddress"
+                                  "publicAddress",
+                                  "latitude",
+                                  "longitude"
                                 ],
                                 "additionalProperties": false
                               }
@@ -14810,6 +15729,33 @@
                               "id",
                               "title",
                               "location"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "origin": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "latitude": {
+                                "type": "number"
+                              },
+                              "longitude": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "latitude",
+                              "longitude"
                             ],
                             "additionalProperties": false
                           },
@@ -14999,6 +15945,7 @@
                           "volunteerCap",
                           "item",
                           "request",
+                          "origin",
                           "volunteers",
                           "completion",
                           "createdAt",
@@ -15039,7 +15986,7 @@
             "description": "No valid session"
           },
           "403": {
-            "description": "Not an active member, organization not verified, or not the event's lead organization"
+            "description": "Not an active member, organization not verified, or the organization is not taking part in the event"
           },
           "404": {
             "description": "Organization or event not found"
@@ -15253,12 +16200,20 @@
                                   },
                                   "publicAddress": {
                                     "type": "string"
+                                  },
+                                  "latitude": {
+                                    "type": "number"
+                                  },
+                                  "longitude": {
+                                    "type": "number"
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "publicAddress"
+                                  "publicAddress",
+                                  "latitude",
+                                  "longitude"
                                 ],
                                 "additionalProperties": false
                               }
@@ -15267,6 +16222,33 @@
                               "id",
                               "title",
                               "location"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "origin": {
+                            "nullable": true,
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "latitude": {
+                                "type": "number"
+                              },
+                              "longitude": {
+                                "type": "number"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "latitude",
+                              "longitude"
                             ],
                             "additionalProperties": false
                           },
@@ -15456,6 +16438,7 @@
                           "volunteerCap",
                           "item",
                           "request",
+                          "origin",
                           "volunteers",
                           "completion",
                           "createdAt",
@@ -23660,6 +24643,60 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "pageContext": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "maxLength": 300,
+                        "pattern": "^\\/[^?#]*$"
+                      },
+                      "view": {
+                        "description": "Where on the page, e.g. \"Workdesk › Allocation › Water (bottle)\"",
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      "entities": {
+                        "default": [],
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "event",
+                                "request",
+                                "mission",
+                                "organization",
+                                "appeal"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "label": {
+                              "type": "string",
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        }
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  },
                   "message": {
                     "type": "string",
                     "minLength": 1,

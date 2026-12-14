@@ -33,11 +33,13 @@ function sameThreshold(a: Prisma.Decimal | null, b: string | null): boolean {
 }
 
 // Below the alert level now, and not before: each fall is announced once, not every change while it stays low.
+// The alert level is the quantity at or below which a row counts as running low (2026-11-09 decision).
 function isLow(quantity: Prisma.Decimal, threshold: Prisma.Decimal | null): boolean {
-  return threshold !== null && quantity.lessThan(threshold);
+  return threshold !== null && quantity.lessThanOrEqualTo(threshold);
 }
 
-// The organization's stock holders hear when a row falls below its alert level.
+// The organization's stock holders hear when a row falls to or below its alert level, including whoever changed it:
+// the alert is about the stock, and the person who just used it up should see it too.
 function lowStock(
   organizationId: string,
   row: InventoryView,
@@ -49,6 +51,7 @@ function lowStock(
     {
       type: 'LOW_STOCK',
       to: [recipients.roles(organizationId, 'ORG_ADMIN', 'LEAD_COORDINATOR', 'COORDINATOR')],
+      includeActor: true,
       subjectType: 'OrganizationInventory',
       subjectId: row.id,
       params: { stockName: row.name, availableQuantity: after.quantity.toString(), lowStockThreshold: after.threshold!.toString(), unit: row.unit },
@@ -82,7 +85,8 @@ export class InventoryService {
     if (!category.allowedUnits.includes(dto.unit)) {
       throw new BadRequestException(`Unit must be one of: ${category.allowedUnits.join(', ')}`);
     }
-    if (!(await this.lookupService.findLocationById(dto.locationId))) throw new BadRequestException('Unknown location');
+    // One of the organization's own sites, or a shared place while it has declared none.
+    if (!(await this.lookupService.isStockLocation(actor.organizationId, dto.locationId))) throw new BadRequestException('Unknown location');
 
     let row: InventoryView;
     try {

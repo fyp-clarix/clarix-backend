@@ -39,26 +39,7 @@ export const REQUEST_PLACE = {
 } as const;
 export type RequestPlace = keyof typeof REQUEST_PLACE;
 
-export const STOCK_SITE = {
-  wakafBharu: '019a4b00-0000-7000-8000-000000000112',
-  kubangKerian: '019a4b00-0000-7000-8000-000000000113',
-  bachok: '019a4b00-0000-7000-8000-000000000114',
-  pengkalanKubor: '019a4b00-0000-7000-8000-000000000115',
-  umt: '019a4b00-0000-7000-8000-000000000122',
-  terengganuAirport: '019a4b00-0000-7000-8000-000000000123',
-  marang: '019a4b00-0000-7000-8000-000000000124',
-  inderaMahkota: '019a4b00-0000-7000-8000-000000000125',
-  gambang: '019a4b00-0000-7000-8000-000000000126',
-  pekan: '019a4b00-0000-7000-8000-000000000127',
-  klSentral: '019a4b00-0000-7000-8000-000000000128',
-  puchong: '019a4b00-0000-7000-8000-000000000129',
-  petalingJaya: '019a4b00-0000-7000-8000-000000000130',
-} as const;
-export type StockSite = keyof typeof STOCK_SITE;
-
-const requestIds = new Set<string>(Object.values(REQUEST_PLACE));
-const shared = Object.values(STOCK_SITE).filter((id) => requestIds.has(id));
-if (shared.length) throw new Error(`A place is both a request place and a stock site: ${shared.join(', ')}`);
+// Stock is held at each organization's own sites (stories/organizations.ts), not at these shared places.
 
 /** Units are the category's allowed units; `image` names an illustration in prisma/seed-media. */
 export type StockKind = { key: string; name: string; code: CategoryCode; unit: string; image: string; quantity: [number, number] };

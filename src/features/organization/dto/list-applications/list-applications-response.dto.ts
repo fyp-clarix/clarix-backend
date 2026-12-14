@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { locationSchema } from "../../../lookup/dto/list-locations-response.dto.js";
 import { OrganizationType, VerificationStatus } from "../../../../generated/prisma/enums.js";
 
 // System-administrator review view. The applicant's phone is left out: it is private to the
@@ -12,6 +13,8 @@ export const orgReviewItemSchema = z.strictObject({
   reviewReason: z.string().nullable(),
   reviewedAt: z.iso.datetime().nullable(),
   createdAt: z.iso.datetime(),
+  // The organization's own sites, declared when it applied.
+  sites: z.array(locationSchema),
   applicant: z.strictObject({
     id: z.uuid(),
     email: z.email(),

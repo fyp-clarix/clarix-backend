@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { quantitySchema as quantity, reviewReasonSchema } from '../../common/schemas.js';
+import {
+  quantitySchema as quantity,
+  reviewReasonSchema,
+} from '../../common/schemas.js';
 
 // Activity-log actions written by the mission feature (S4). Registered in activity-log.types.ts.
 // Keep this file free of Nest imports: it may import only zod, Prisma enums and common schemas.
@@ -17,7 +20,12 @@ export const missionActivityLogActions = {
     ...base,
     action: z.literal('ASSIGNMENT_PROPOSED'),
     subjectType: z.literal('EventAssignment'),
-    safeAfter: z.strictObject({ stockContributionId: z.uuid(), itemId: z.uuid(), quantity, status: z.literal('PROPOSED') }),
+    safeAfter: z.strictObject({
+      stockContributionId: z.uuid(),
+      itemId: z.uuid(),
+      quantity,
+      status: z.literal('PROPOSED'),
+    }),
   }),
   ASSIGNMENT_WITHDRAWN: z.strictObject({
     ...base,
@@ -39,13 +47,22 @@ export const missionActivityLogActions = {
     action: z.literal('ASSIGNMENT_ACCEPTED'),
     subjectType: z.literal('EventAssignment'),
     safeBefore: z.strictObject({ status: z.literal('PROPOSED') }),
-    safeAfter: z.strictObject({ status: z.literal('OWNER_ACCEPTED'), commitmentId: z.uuid(), missionId: z.uuid(), quantity }),
+    safeAfter: z.strictObject({
+      status: z.literal('OWNER_ACCEPTED'),
+      commitmentId: z.uuid(),
+      missionId: z.uuid(),
+      quantity,
+    }),
   }),
   VOLUNTEER_OFFERED: z.strictObject({
     ...base,
     action: z.literal('VOLUNTEER_OFFERED'),
     subjectType: z.literal('VolunteerAssignment'),
-    safeAfter: z.strictObject({ missionId: z.uuid(), membershipId: z.uuid(), status: z.literal('OFFERED') }),
+    safeAfter: z.strictObject({
+      missionId: z.uuid(),
+      membershipId: z.uuid(),
+      status: z.literal('OFFERED'),
+    }),
   }),
   VOLUNTEER_ACCEPTED: z.strictObject({
     ...base,
@@ -53,7 +70,10 @@ export const missionActivityLogActions = {
     subjectType: z.literal('VolunteerAssignment'),
     safeBefore: z.strictObject({ status: z.literal('OFFERED') }),
     // missionStarted: this acceptance moved the mission from CREATED to IN_PROGRESS.
-    safeAfter: z.strictObject({ status: z.literal('ACCEPTED'), missionStarted: z.boolean() }),
+    safeAfter: z.strictObject({
+      status: z.literal('ACCEPTED'),
+      missionStarted: z.boolean(),
+    }),
   }),
   VOLUNTEER_DECLINED: z.strictObject({
     ...base,
@@ -82,6 +102,10 @@ export const missionActivityLogActions = {
     subjectType: z.literal('Commitment'),
     reason: reviewReasonSchema,
     safeBefore: z.strictObject({ status: z.literal('ACTIVE') }),
-    safeAfter: z.strictObject({ status: z.literal('CANCELLED'), missionId: z.uuid(), cancelledQuantity: quantity }),
+    safeAfter: z.strictObject({
+      status: z.literal('CANCELLED'),
+      missionId: z.uuid(),
+      cancelledQuantity: quantity,
+    }),
   }),
 } as const;

@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { CurrentMembership } from '../../organization/membership/decorators/current-membership.decorator.js';
 import { OrgRoles } from '../../organization/membership/decorators/org-roles.decorator.js';
 import type { ActiveMembership } from '../../organization/membership/membership.types.js';
-import { type AcceptInvitationDto, acceptInvitationSchema } from '../dto/accept-invitation/accept-invitation.dto.js';
+import { type AcceptInvitationDto, acceptInvitationSchema, type ContributeStockDto, contributeStockSchema } from '../dto/accept-invitation/accept-invitation.dto.js';
 import { type ListParticipationsQueryDto, listParticipationsQuerySchema } from '../dto/list-participations/list-participations.dto.js';
 import {
   type ListParticipationsResponseDto,
@@ -56,6 +56,21 @@ export class OrganizationEventController {
     @Body({ schema: acceptInvitationSchema }) dto: AcceptInvitationDto,
   ): Promise<ParticipationResponseDto> {
     return this.participationService.accept(actor, participationId, dto);
+  }
+
+  // More stock after accepting (2026-12-14), from the organization's own inventory, while the event is active.
+  @Post(':participationId/contributions')
+  @HttpCode(200)
+  @OrgRoles('ORG_ADMIN', 'LEAD_COORDINATOR')
+  @ApiOkResponse({ standardSchema: participationResponseSchema })
+  @ApiBadRequestResponse({ description: 'Invalid body (at least one row, each once), or an inventory row that is not this organization’s' })
+  @ApiConflictResponse({ description: 'The organization is not taking part, the event is not active, or not enough stock' })
+  contribute(
+    @CurrentMembership() actor: ActiveMembership,
+    @Param('participationId', { schema: z.uuid() }) participationId: string,
+    @Body({ schema: contributeStockSchema }) dto: ContributeStockDto,
+  ): Promise<ParticipationResponseDto> {
+    return this.participationService.contribute(actor, participationId, dto);
   }
 
   @Post(':participationId/decline')

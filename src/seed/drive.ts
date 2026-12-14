@@ -11,7 +11,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { ApiClient, ApiError, type Session } from './api-client.js';
 import { eventCover, illustration, logo, proofPhoto } from './images.js';
 import { seededRandom } from './random.js';
-import { CATEGORY, REQUEST_PLACE, STOCK, STOCK_SITE, type StockKey } from './stories/catalogue.js';
+import { CATEGORY, REQUEST_PLACE, STOCK, type StockKey } from './stories/catalogue.js';
 import { APPEALS, EVENTS, type ItemSpec, type RequestSpec } from './stories/events.js';
 import { ORGANIZATIONS } from './stories/organizations.js';
 import { buildWorld, requestKey, SEED, type FundsRef, type Person, type Role } from './stories/world.js';
@@ -69,6 +69,8 @@ const one = (key: string, role: Role) => {
 const orgSpec = (key: string) => ORGANIZATIONS.find((o) => o.key === key)!;
 
 const orgId = new Map<string, string>();
+/** Each verified organization's own site ids, in the order its story declares them. */
+const siteIds = new Map<string, string[]>();
 const membershipId = new Map<string, string>();
 const inventory = new Map<string, Map<StockKey, string>>();
 
@@ -120,6 +122,7 @@ async function organizations() {
       name: spec.name,
       type: spec.type,
       verificationEvidenceRef: `${spec.key}-registration-certificate.pdf`,
+      sites: spec.sites,
     });
     orgId.set(spec.key, applied.id);
     if (spec.review.outcome === 'PENDING') continue;
@@ -130,6 +133,9 @@ async function organizations() {
     sessions.delete(applicant);
     const orgAdmin = await as(applicant);
     await api.upload(orgAdmin, 'PUT', `/organizations/${applied.id}/logo`, 'file', [await logo(index, spec.palette!)]);
+    // The API lists sites by name; keep the story's order, so the first declared site holds most of the stock.
+    const sites = await api.get<{ items: { id: string; name: string }[] }>(orgAdmin, `/organizations/${applied.id}/sites`);
+    siteIds.set(spec.key, spec.sites.map((declared) => sites.items.find((s) => s.name === declared.name)!.id));
     for (const member of orgPeople(spec.key).filter((p) => p.org!.role !== 'ORG_ADMIN')) {
       const added = await api.post<{ id: string }>(orgAdmin, `/organizations/${applied.id}/members`, { email: member.email, role: member.org!.role });
       membershipId.set(member.email, added.id);
@@ -142,13 +148,19 @@ async function organizations() {
 async function stock() {
   step('Inventory');
   let rows = 0;
+  const perOrg = new Map<string, number>();
   for (const row of world.stock) {
     const kind = STOCK[row.kind];
     const id = orgId.get(row.org)!;
+    // Spread over the organization's sites: every third row goes to a second site, when it has one.
+    const sites = siteIds.get(row.org)!;
+    const n = perOrg.get(row.org) ?? 0;
+    perOrg.set(row.org, n + 1);
+    const locationId = sites[n % 3 === 2 && sites.length > 1 ? 1 : 0];
     const coordinator = await as(one(row.org, 'COORDINATOR'));
     const created = await api.post<{ id: string }>(coordinator, `/organizations/${id}/inventory`, {
       categoryId: CATEGORY[kind.code],
-      locationId: STOCK_SITE[orgSpec(row.org).home],
+      locationId,
       name: kind.name,
       unit: kind.unit,
       availableQuantity: String(row.quantity),

@@ -333,6 +333,7 @@ model Organization {
   commitments               Commitment[]
   participations            EventParticipation[]
   inventory                 OrganizationInventory[]
+  sites                     Location[]               @relation("OrganizationSite")
   reviewableRecommendations AgentRecommendation[]    @relation("RecommendationReviewer")
 
   @@index([applicantId])
@@ -363,18 +364,28 @@ model OrganizationMembership {
 
 /// Public Malaysian place only; never a household or beneficiary address.
 model Location {
-  id            String   @id @default(uuid(7)) @db.Uuid
-  name          String   @db.VarChar(200)
-  publicAddress String   @db.VarChar(500)
-  latitude      Decimal  @db.Decimal(9, 6)
-  longitude     Decimal  @db.Decimal(9, 6)
+  id             String   @id @default(uuid(7)) @db.Uuid
+  name           String   @db.VarChar(200)
+  publicAddress  String   @db.VarChar(500)
+  latitude       Decimal  @db.Decimal(9, 6)
+  longitude      Decimal  @db.Decimal(9, 6)
   /// The town or district shown on public cards and the home map, e.g. "Kota Bharu".
-  area          String?  @db.VarChar(100)
-  sourceRef     String?  @db.VarChar(500)
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  area           String?  @db.VarChar(100)
+  sourceRef      String?  @db.VarChar(500)
+  /// Null for the shared public places (seeded lookup data). Set for an organization's own site, declared when it
+  /// applies (2026-12-14): its warehouse or office, a public place, never a home. Its stock is held at its sites.
+  organizationId String?  @db.Uuid
+  /// A point the requester picked on the map for one request (2026-12-14), not a shared place: never listed, and
+  /// no other request may use it. Its address and town come from the requester.
+  pickedForRequest Boolean @default(false)
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  organization Organization? @relation("OrganizationSite", fields: [organizationId], references: [id], onDelete: Restrict)
 
   requests  AidRequest[]
   inventory OrganizationInventory[]
+
+  @@index([organizationId])
 }
 
 /// Seeded lookup data. `allowedUnits` lists the units a RequestItem or inventory row may use.

@@ -1,19 +1,36 @@
 import { z } from 'zod';
 import { positiveQuantitySchema } from '../../../common/schemas.js';
-import { DecisionOutcome, ExecutionStatus, RecommendationSource, RecommendationStatus, RecommendationType } from '../../../generated/prisma/enums.js';
+import {
+  DecisionOutcome,
+  ExecutionStatus,
+  RecommendationSource,
+  RecommendationStatus,
+  RecommendationType,
+} from '../../../generated/prisma/enums.js';
 
 // What an agent proposes, by recommendation type (2026-12-01). PRIORITY and DUPLICATION_ALERT carry no action:
 // approving one only records that a person reviewed it.
 export const resourceMatchActionSchema = z.strictObject({
   portions: z
-    .array(z.strictObject({ stockContributionId: z.uuid(), itemId: z.uuid(), quantity: positiveQuantitySchema }))
+    .array(
+      z.strictObject({
+        stockContributionId: z.uuid(),
+        itemId: z.uuid(),
+        quantity: positiveQuantitySchema,
+      }),
+    )
     .min(1)
     .max(50),
 });
-export const volunteerMatchActionSchema = z.strictObject({ missionId: z.uuid(), membershipIds: z.array(z.uuid()).min(1).max(10) });
+export const volunteerMatchActionSchema = z.strictObject({
+  missionId: z.uuid(),
+  membershipIds: z.array(z.uuid()).min(1).max(10),
+});
 export const noActionSchema = z.strictObject({}).passthrough();
 /** REVIEW_FLAG: what to look at. Approving only acknowledges. */
-export const reviewFlagActionSchema = z.object({ kind: z.enum(['DUPLICATE', 'SUSPICIOUS_APPEAL']) }).passthrough();
+export const reviewFlagActionSchema = z
+  .object({ kind: z.enum(['DUPLICATE', 'SUSPICIOUS_APPEAL']) })
+  .passthrough();
 
 const json = z.record(z.string(), z.unknown());
 
@@ -22,14 +39,30 @@ export const createRecommendationSchema = z.strictObject({
   type: z.enum(RecommendationType),
   eventId: z.uuid().nullish(),
   itemId: z.uuid().nullish(),
-  reviewerOrganizationId: z.uuid().nullish().meta({ description: 'Whose role holders review it; none means the system admin' }),
+  reviewerOrganizationId: z
+    .uuid()
+    .nullish()
+    .meta({
+      description: 'Whose role holders review it; none means the system admin',
+    }),
   ruleVersion: z.string().min(1).max(50),
   safeInputSnapshot: json,
   proposedAction: json,
   scoreBreakdown: json.nullish(),
   explanation: z.string().min(1).max(4000),
-  inputHash: z.string().regex(/^[0-9a-f]{64}$/).nullish(),
-  subjectKey: z.string().min(1).max(200).nullish().meta({ description: 'What it is about when not one item; a newer one replaces the pending one with the same key' }),
+  inputHash: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullish(),
+  subjectKey: z
+    .string()
+    .min(1)
+    .max(200)
+    .nullish()
+    .meta({
+      description:
+        'What it is about when not one item; a newer one replaces the pending one with the same key',
+    }),
 });
 
 export const createUrgencySchema = z.strictObject({
@@ -41,7 +74,9 @@ export const createUrgencySchema = z.strictObject({
   explanation: z.string().min(1).max(4000),
 });
 
-export const decideRecommendationSchema = z.strictObject({ reason: z.string().trim().min(1).max(1000) });
+export const decideRecommendationSchema = z.strictObject({
+  reason: z.string().trim().min(1).max(1000),
+});
 
 export const listRecommendationsQuerySchema = z.strictObject({
   status: z.enum(RecommendationStatus).optional(),
@@ -66,14 +101,23 @@ export const recommendationSchema = z.strictObject({
   staleReason: z.string().nullable(),
   createdAt: z.iso.datetime(),
   /** What the suggestion is about, by name (any may be null: an appeal flag has no event or item). */
-  subject: z.strictObject({ eventTitle: z.string().nullable(), itemDescription: z.string().nullable(), requestTitle: z.string().nullable() }),
+  subject: z.strictObject({
+    eventTitle: z.string().nullable(),
+    itemDescription: z.string().nullable(),
+    requestTitle: z.string().nullable(),
+  }),
   decision: z
     .strictObject({
       outcome: z.enum(DecisionOutcome),
       reason: z.string(),
       reviewerId: z.uuid(),
       decidedAt: z.iso.datetime(),
-      execution: z.strictObject({ status: z.enum(ExecutionStatus), outcomeRef: z.string().nullable() }).nullable(),
+      execution: z
+        .strictObject({
+          status: z.enum(ExecutionStatus),
+          outcomeRef: z.string().nullable(),
+        })
+        .nullable(),
     })
     .nullable(),
 });
@@ -87,18 +131,31 @@ export const listRecommendationsResponseSchema = z.strictObject({
 
 export const urgencyResponseSchema = z.strictObject({ id: z.uuid() });
 
-export type CreateRecommendationDto = z.output<typeof createRecommendationSchema>;
+export type CreateRecommendationDto = z.output<
+  typeof createRecommendationSchema
+>;
 export type CreateUrgencyDto = z.output<typeof createUrgencySchema>;
-export type DecideRecommendationDto = z.output<typeof decideRecommendationSchema>;
-export type ListRecommendationsQueryDto = z.output<typeof listRecommendationsQuerySchema>;
+export type DecideRecommendationDto = z.output<
+  typeof decideRecommendationSchema
+>;
+export type ListRecommendationsQueryDto = z.output<
+  typeof listRecommendationsQuerySchema
+>;
 export type RecommendationDto = z.infer<typeof recommendationSchema>;
-export type ListRecommendationsResponseDto = z.infer<typeof listRecommendationsResponseSchema>;
+export type ListRecommendationsResponseDto = z.infer<
+  typeof listRecommendationsResponseSchema
+>;
 
 export const urgencyEntrySchema = z.strictObject({
   requestId: z.uuid(),
   requestTitle: z.string(),
   requestStatus: z.string(),
-  score: z.number().meta({ description: 'The score in use: the override if a person set one, else the agent\'s' }),
+  score: z
+    .number()
+    .meta({
+      description:
+        "The score in use: the override if a person set one, else the agent's",
+    }),
   agentScore: z.number(),
   overrideScore: z.number().nullable(),
   overrideReason: z.string().nullable(),
@@ -107,7 +164,9 @@ export const urgencyEntrySchema = z.strictObject({
   explanation: z.string(),
   assessedAt: z.iso.datetime(),
 });
-export const urgencyListSchema = z.strictObject({ items: z.array(urgencyEntrySchema).meta({ description: 'Most urgent first' }) });
+export const urgencyListSchema = z.strictObject({
+  items: z.array(urgencyEntrySchema).meta({ description: 'Most urgent first' }),
+});
 export type UrgencyListDto = z.infer<typeof urgencyListSchema>;
 
 export const createReminderSchema = z.strictObject({
@@ -130,8 +189,16 @@ export type CreateBriefingDto = z.output<typeof createBriefingSchema>;
 export const briefingSchema = z.strictObject({
   eventId: z.uuid(),
   summary: z.string(),
-  facts: json.meta({ description: 'The figures the summary was written from; show them beside it' }),
-  writtenBy: z.enum(['MODEL', 'TEMPLATE']).meta({ description: 'MODEL: written by the language model from the facts; TEMPLATE: the fallback' }),
+  facts: json.meta({
+    description:
+      'The figures the summary was written from; show them beside it',
+  }),
+  writtenBy: z
+    .enum(['MODEL', 'TEMPLATE'])
+    .meta({
+      description:
+        'MODEL: written by the language model from the facts; TEMPLATE: the fallback',
+    }),
   ruleVersion: z.string(),
   createdAt: z.iso.datetime(),
 });

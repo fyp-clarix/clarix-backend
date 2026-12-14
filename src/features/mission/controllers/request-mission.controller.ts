@@ -1,9 +1,16 @@
 import { Controller, Get, Header, Param } from '@nestjs/common';
-import { ApiNotFoundResponse, ApiOkResponse, ApiUnauthorizedResponse } from '@nestjs/swagger';
+import {
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
 import { z } from 'zod';
 import { CurrentSession } from '../../auth/decorators/current-session.decorator.js';
 import type { AuthenticatedSession } from '../../auth/session/session.types.js';
-import { type RequestMissionsResponseDto, requestMissionsResponseSchema } from '../dto/mission-response.dto.js';
+import {
+  type RequestMissionsResponseDto,
+  requestMissionsResponseSchema,
+} from '../dto/mission-response.dto.js';
 import { MissionService } from '../mission.service.js';
 
 // The portions of one request, for its requester to follow and cancel. The same people who see the

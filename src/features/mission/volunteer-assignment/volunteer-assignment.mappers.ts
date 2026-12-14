@@ -3,7 +3,9 @@ import type { MyVolunteerAssignmentDto } from './dto/my-volunteer-assignments.dt
 import { eventOf } from '../../request/request-event.js';
 
 // One offer as the volunteer sees it: enough of the mission to decide, without the other volunteers or proof.
-export function toMyVolunteerAssignment(view: MyVolunteerAssignmentView): MyVolunteerAssignmentDto {
+export function toMyVolunteerAssignment(
+  view: MyVolunteerAssignmentView,
+): MyVolunteerAssignmentDto {
   const { mission } = view;
   const { item } = mission.commitment;
   const { request } = item;

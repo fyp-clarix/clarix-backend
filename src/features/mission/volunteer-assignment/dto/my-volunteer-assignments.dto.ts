@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { MissionStatus, VolunteerAssignmentStatus } from '../../../../generated/prisma/enums.js';
+import {
+  MissionStatus,
+  VolunteerAssignmentStatus,
+} from '../../../../generated/prisma/enums.js';
 import { quantitySchema } from '../../../../common/schemas.js';
 
 // A volunteer's own offers and accepted missions, with enough of the mission to decide.
@@ -13,7 +16,10 @@ export const myVolunteerAssignmentSchema = z.strictObject({
     status: z.enum(MissionStatus),
     quantity: quantitySchema,
     item: z.strictObject({ description: z.string(), unit: z.string() }),
-    request: z.strictObject({ title: z.string(), location: z.strictObject({ name: z.string(), publicAddress: z.string() }) }),
+    request: z.strictObject({
+      title: z.string(),
+      location: z.strictObject({ name: z.string(), publicAddress: z.string() }),
+    }),
     event: z.strictObject({ id: z.uuid(), title: z.string() }),
   }),
 });
@@ -32,6 +38,12 @@ export const listMyVolunteerAssignmentsResponseSchema = z.strictObject({
   offset: z.number().int(),
 });
 
-export type MyVolunteerAssignmentDto = z.output<typeof myVolunteerAssignmentSchema>;
-export type ListMyVolunteerAssignmentsQueryDto = z.output<typeof listMyVolunteerAssignmentsQuerySchema>;
-export type ListMyVolunteerAssignmentsResponseDto = z.output<typeof listMyVolunteerAssignmentsResponseSchema>;
+export type MyVolunteerAssignmentDto = z.output<
+  typeof myVolunteerAssignmentSchema
+>;
+export type ListMyVolunteerAssignmentsQueryDto = z.output<
+  typeof listMyVolunteerAssignmentsQuerySchema
+>;
+export type ListMyVolunteerAssignmentsResponseDto = z.output<
+  typeof listMyVolunteerAssignmentsResponseSchema
+>;

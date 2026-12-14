@@ -278,7 +278,7 @@ export class ReportService {
       );
       if (
         row.lowStockThreshold !== null &&
-        row.availableQuantity.lt(row.lowStockThreshold)
+        row.availableQuantity.lte(row.lowStockThreshold) // at or below, as the alert level is defined
       ) {
         belowAlertLevel.push({
           inventoryId: row.id,
@@ -730,7 +730,13 @@ export class ReportService {
     const actions = query.action ? [query.action] : [...PUBLIC_LEDGER_ACTIONS];
     const [counts, { items, total }] = await Promise.all([
       this.repository.countByAction(),
-      this.repository.publicEntries(actions, query, query.organizationId ? await this.repository.organizationSubjects(query.organizationId) : undefined),
+      this.repository.publicEntries(
+        actions,
+        query,
+        query.organizationId
+          ? await this.repository.organizationSubjects(query.organizationId)
+          : undefined,
+      ),
     ]);
     const ids = (action: string) =>
       items.filter((i) => i.action === action).map((i) => i.subjectId);
@@ -882,7 +888,11 @@ function stockOf(
       .add(category, unit, 'declared', s.contributedQuantity)
       .add(category, unit, 'left', s.remainingQuantity);
     for (const a of s.assignments) {
-      if (a.status === EventAssignmentStatus.OWNER_ACCEPTED)
+      // A cancelled portion gave its stock back (2026-12-14): it is no longer allocated.
+      if (
+        a.status === EventAssignmentStatus.OWNER_ACCEPTED &&
+        a.commitment?.status !== CommitmentStatus.CANCELLED
+      )
         stock.add(category, unit, 'allocated', a.quantity);
       if (a.commitment?.status === CommitmentStatus.COMPLETED)
         stock.add(category, unit, 'delivered', a.commitment.acceptedQuantity);

@@ -26,26 +26,34 @@ export class InternalAgentController {
 
   @Post('urgency')
   @ApiCreatedResponse({ standardSchema: urgencyResponseSchema })
-  recordUrgency(@Body({ schema: createUrgencySchema }) dto: CreateUrgencyDto): Promise<{ id: string }> {
+  recordUrgency(
+    @Body({ schema: createUrgencySchema }) dto: CreateUrgencyDto,
+  ): Promise<{ id: string }> {
     return this.agentService.recordUrgency(dto);
   }
 
   // A stalled-mission reminder: a notification only, at most daily per mission and stage.
   @Post('reminders')
   @HttpCode(204)
-  remind(@Body({ schema: createReminderSchema }) dto: CreateReminderDto): Promise<void> {
+  remind(
+    @Body({ schema: createReminderSchema }) dto: CreateReminderDto,
+  ): Promise<void> {
     return this.agentService.remind(dto);
   }
 
   @Post('briefings')
   @ApiCreatedResponse({ standardSchema: urgencyResponseSchema })
-  recordBriefing(@Body({ schema: createBriefingSchema }) dto: CreateBriefingDto): Promise<{ id: string }> {
+  recordBriefing(
+    @Body({ schema: createBriefingSchema }) dto: CreateBriefingDto,
+  ): Promise<{ id: string }> {
     return this.agentService.recordBriefing(dto);
   }
 
   @Post('recommendations')
   @ApiCreatedResponse({ standardSchema: recommendationSchema })
-  createRecommendation(@Body({ schema: createRecommendationSchema }) dto: CreateRecommendationDto): Promise<RecommendationDto> {
+  createRecommendation(
+    @Body({ schema: createRecommendationSchema }) dto: CreateRecommendationDto,
+  ): Promise<RecommendationDto> {
     return this.agentService.createAutomated(dto);
   }
 }

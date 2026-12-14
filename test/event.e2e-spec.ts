@@ -193,7 +193,8 @@ describe('Events (e2e)', () => {
     });
 
     // Checklist test 2.
-    it('denies a COORDINATOR and an ORG_ADMIN accepting leadership with 403', async () => {
+    // An ORG_ADMIN may do whatever a LEAD_COORDINATOR may (2026-12-14), accepting leadership included.
+    it('denies a COORDINATOR accepting leadership with 403, and lets an ORG_ADMIN accept', async () => {
       const coordinator = await person('coordinator');
       const orgAdmin = await person('orgadmin');
       const org = await organization('Lead Org', [[orgAdmin, 'ORG_ADMIN'], [coordinator, 'COORDINATOR']]);
@@ -201,8 +202,9 @@ describe('Events (e2e)', () => {
       const invitation = await inviteLead(event.id, org.id).expect(201);
 
       await accept(org.id, invitation.body.id, coordinator).expect(403);
-      await accept(org.id, invitation.body.id, orgAdmin).expect(403);
       await expect(prisma.event.findUniqueOrThrow({ where: { id: event.id } })).resolves.toMatchObject({ status: 'AWAITING_LEAD' });
+      await accept(org.id, invitation.body.id, orgAdmin).expect(200);
+      await expect(prisma.event.findUniqueOrThrow({ where: { id: event.id } })).resolves.toMatchObject({ status: 'ACTIVE' });
     });
 
     // Checklist test 7.
@@ -340,6 +342,34 @@ describe('Events (e2e)', () => {
       const logs = await prisma.activityLog.findMany({ where: { action: { in: ['EVENT_INVITATION_ACCEPTED', 'EVENT_STOCK_CONTRIBUTED', 'INVENTORY_UPDATED'] }, actorId: partner.accountId } });
       expect(logs).toHaveLength(5);
       expect(new Set(logs.map((l) => l.correlationId)).size).toBe(1);
+    });
+
+    // 2026-12-14: an organization taking part may declare more stock later, while the event is active.
+    it('lets a taking-part organization declare more stock after accepting', async () => {
+      const lead = await person('lead');
+      const partner = await person('partner');
+      const outsider = await person('outsider');
+      const leadOrg = await organization('Lead Org', [[lead, 'LEAD_COORDINATOR']]);
+      const partnerOrg = await organization('Partner Org', [[partner, 'ORG_ADMIN']]);
+      const outsiderOrg = await organization('Outsider Org', [[outsider, 'ORG_ADMIN']]);
+      const rice = await stock(partnerOrg.id, 'Rice', '100');
+      const event = await activeEvent(lead, leadOrg.id);
+      const invitation = await invite(event.id, partnerOrg.id, lead).expect(201);
+      const more = (orgId: string, who: Session, contributions: object[]) =>
+        send('post', `/organizations/${orgId}/participations/${invitation.body.id}/contributions`, who, { contributions });
+
+      // Not before accepting, and never for another organization's participation.
+      await more(partnerOrg.id, partner, [{ inventoryId: rice.id, quantity: '10' }]).expect(409);
+      await accept(partnerOrg.id, invitation.body.id, partner, [{ inventoryId: rice.id, quantity: '30' }]).expect(200);
+      await more(outsiderOrg.id, outsider, [{ inventoryId: rice.id, quantity: '10' }]).expect(404);
+      await more(partnerOrg.id, partner, []).expect(400);
+      await more(partnerOrg.id, partner, [{ inventoryId: rice.id, quantity: '70.001' }]).expect(409);
+
+      await more(partnerOrg.id, partner, [{ inventoryId: rice.id, quantity: '20' }]).expect(200);
+      const rows = await prisma.eventStockContribution.findMany({ where: { participationId: invitation.body.id }, orderBy: { createdAt: 'asc' } });
+      expect(rows.map((c) => c.contributedQuantity.toString())).toEqual(['30', '20']);
+      expect((await prisma.organizationInventory.findUniqueOrThrow({ where: { id: rice.id } })).availableQuantity.toString()).toBe('50');
+      expect(await prisma.activityLog.count({ where: { action: 'EVENT_STOCK_CONTRIBUTED', actorId: partner.accountId } })).toBe(2);
     });
 
     it('refuses too much stock with 409 and rolls the whole acceptance back', async () => {

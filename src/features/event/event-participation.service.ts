@@ -18,6 +18,7 @@ import type { ListParticipationsResponseDto } from './dto/list-participations/li
 import type { ParticipationResponseDto } from './dto/participation-response.dto.js';
 import { toParticipationResponse } from './event.mappers.js';
 import { EventRepository, type InvitationView } from './event.repository.js';
+import { roleAllows } from '../organization/membership/membership.roles.js';
 
 // An organization's side of events: its invitations, and accepting or declining them.
 // Every method runs behind @OrgRoles, so the actor is an active member of a verified organization.
@@ -57,8 +58,8 @@ export class EventParticipationService {
     const isLead = invitation.role === ParticipationRole.LEAD;
 
     if (isLead) {
-      if (actor.role !== MembershipRole.LEAD_COORDINATOR) {
-        throw new ForbiddenException('Only a LEAD_COORDINATOR can accept leadership of an event');
+      if (!roleAllows(actor.role, [MembershipRole.LEAD_COORDINATOR])) {
+        throw new ForbiddenException('Only an ORG_ADMIN or LEAD_COORDINATOR can accept leadership of an event');
       }
       if (invitation.event.status !== EventStatus.AWAITING_LEAD) throw new ConflictException('This event already has a lead');
     } else if (invitation.event.status !== EventStatus.ACTIVE) {
@@ -117,10 +118,46 @@ export class EventParticipationService {
       });
     }
 
+    await this.declareStock(actor, invitation.id, event, isLead ? actor.organizationId : context.leadOrganizationId, names, contributions, correlationId);
+
+    return toParticipationResponse(await this.repository.findParticipation(invitation.id), this.storage.media);
+  }
+
+  /**
+   * More stock declared for an event the organization already takes part in (2026-12-14 decision): the same rows as
+   * on accepting, taken from its inventory, while the event is active. Each declaration is a new contribution row.
+   */
+  @Transactional()
+  async contribute(actor: ActiveMembership, participationId: string, { contributions }: AcceptInvitationDto): Promise<ParticipationResponseDto> {
+    const participation = await this.repository.findInvitation(participationId, actor.organizationId);
+    if (!participation) throw new NotFoundException('Participation not found');
+    if (participation.status !== ParticipationStatus.ACTIVE) throw new ConflictException('Your organization is not taking part in this event');
+    if (participation.event.status !== EventStatus.ACTIVE) throw new ConflictException('This event is not active');
+
+    const correlationId = randomUUID();
+    const context = await this.notices.participation(participation.id);
+    const names = { eventTitle: context.eventTitle, organizationName: context.organizationName };
+    const event = { subjectType: 'Event', subjectId: participation.eventId } as const;
+    await this.declareStock(actor, participation.id, event, context.leadOrganizationId, names, contributions, correlationId);
+
+    return toParticipationResponse(await this.repository.findParticipation(participation.id), this.storage.media);
+  }
+
+  // Moves each declared amount out of the organization's inventory into a new event contribution, logged and
+  // announced to the lead. A refused row (not enough stock, another organization's row) rolls the whole call back.
+  private async declareStock(
+    actor: ActiveMembership,
+    participationId: string,
+    event: { subjectType: 'Event'; subjectId: string },
+    leadOrganizationId: string | null,
+    names: { eventTitle: string; organizationName: string },
+    contributions: AcceptInvitationDto['contributions'],
+    correlationId: string,
+  ): Promise<void> {
     for (const { inventoryId, quantity } of contributions) {
       const stock = await this.inventoryService.takeForContribution(actor, inventoryId, quantity, correlationId);
       const contributedQuantity = new Prisma.Decimal(quantity).toString();
-      const contribution = await this.repository.createContribution({ participationId: invitation.id, inventoryId, quantity: contributedQuantity });
+      const contribution = await this.repository.createContribution({ participationId, inventoryId, quantity: contributedQuantity });
 
       await this.domainEvents.emit({
         log: {
@@ -129,17 +166,15 @@ export class EventParticipationService {
           subjectType: 'EventStockContribution',
           subjectId: contribution.id,
           correlationId,
-          safeAfter: { participationId: invitation.id, inventoryId, contributedQuantity },
+          safeAfter: { participationId, inventoryId, contributedQuantity },
         },
-        notify: this.toLead(isLead ? actor.organizationId : context.leadOrganizationId, {
+        notify: this.toLead(leadOrganizationId, {
           type: 'EVENT_STOCK_CONTRIBUTED',
           ...event,
           params: { ...names, stockName: stock.name, quantity: contributedQuantity, unit: stock.unit },
         }),
       });
     }
-
-    return toParticipationResponse(await this.repository.findParticipation(invitation.id), this.storage.media);
   }
 
   // PENDING → DECLINED. Declining the lead invitation leaves the event waiting; the system admin

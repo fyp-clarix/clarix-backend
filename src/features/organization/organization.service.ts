@@ -16,12 +16,17 @@ import { WalletService } from "../wallet/wallet.service.js";
 import type { OrgListApplicationsQueryDto } from "./dto/list-applications/list-applications.dto.js";
 import type { OrgListApplicationsResponseDto } from "./dto/list-applications/list-applications-response.dto.js";
 
-// Prisma returns Dates; the API sends ISO strings.
+// Prisma returns Dates and Decimal coordinates; the API sends ISO strings and plain numbers.
+function toSites(sites: ApplicationView["sites"]) {
+  return sites.map((site) => ({ ...site, latitude: site.latitude.toNumber(), longitude: site.longitude.toNumber() }));
+}
+
 function toApplicationResponse(application: ApplicationView): OrgApplicationResponseDto {
   return {
     ...application,
     reviewedAt: application.reviewedAt?.toISOString() ?? null,
     createdAt: application.createdAt.toISOString(),
+    sites: toSites(application.sites),
   };
 }
 
@@ -37,7 +42,7 @@ export class OrganizationService {
   ) {}
 
   @Transactional()
-  async apply(applicantId: string, { name, type, verificationEvidenceRef }: OrgApplyDto): Promise<OrgApplicationResponseDto> {
+  async apply(applicantId: string, { name, type, verificationEvidenceRef, sites }: OrgApplyDto): Promise<OrgApplicationResponseDto> {
     if (await this.membershipService.findActiveByAccountId(applicantId)) {
       throw new ConflictException('You are already an active member of an organization');
     }
@@ -47,7 +52,11 @@ export class OrganizationService {
     const wallet = this.walletService.toStoredWallet(this.walletService.generateWallet());
 
     try {
-      application = await this.repository.create({ applicantId, name, type, verificationEvidenceRef }, wallet);
+      application = await this.repository.create(
+        { applicantId, name, type, verificationEvidenceRef },
+        wallet,
+        sites.map((site) => ({ ...site, area: site.area ?? null, sourceRef: "Declared by the organization when applying" })),
+      );
     } catch (e) {
       // Organization_one_pending_per_applicant: the only unique index a new row can break.
       if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
@@ -218,6 +227,6 @@ export class OrganizationService {
   }
 }
 
-function toReviewRow<T extends { reviewedAt: Date | null; createdAt: Date }>(item: T) {
-  return { ...item, reviewedAt: item.reviewedAt?.toISOString() ?? null, createdAt: item.createdAt.toISOString() };
+function toReviewRow<T extends { reviewedAt: Date | null; createdAt: Date; sites: ApplicationView["sites"] }>(item: T) {
+  return { ...item, reviewedAt: item.reviewedAt?.toISOString() ?? null, createdAt: item.createdAt.toISOString(), sites: toSites(item.sites) };
 }

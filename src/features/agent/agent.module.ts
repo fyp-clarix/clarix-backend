@@ -10,7 +10,11 @@ import { UrgencyController } from './controllers/urgency.controller.js';
 // Agent outputs (urgency, recommendations) and the human decisions on them (2026-12-01).
 @Module({
   imports: [MissionModule, DomainEventModule],
-  controllers: [InternalAgentController, RecommendationController, UrgencyController],
+  controllers: [
+    InternalAgentController,
+    RecommendationController,
+    UrgencyController,
+  ],
   providers: [AgentService, AgentRepository],
   exports: [AgentService],
 })

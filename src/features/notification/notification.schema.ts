@@ -50,6 +50,9 @@ export function notificationType<
       subjectId: z.uuid(),
       params: z.strictObject(definition.params),
       sourceKey: sourceKeySchema.optional(),
+      // The actor is normally left out of their own action's notifications; true keeps them in (e.g. a low-stock
+      // alert, which is about the stock's state, not about who changed it).
+      includeActor: z.boolean().optional(),
     }),
   };
 }

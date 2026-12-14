@@ -25,7 +25,7 @@ export class NotificationService {
 
   /**
    * Writes the notifications of one event, in the caller's transaction: they commit or roll back with the
-   * action. Each recipient group is expanded now, the actor is left out, and a (recipient, type, source) that
+   * action. Each recipient group is expanded now, the actor is left out (unless the spec has includeActor), and a (recipient, type, source) that
    * already exists is not written again. Called by DomainEventService only.
    */
   async notify(
@@ -48,7 +48,7 @@ export class NotificationService {
           await Promise.all(spec.to.map((r) => this.repository.accountsFor(r)))
         ).flat(),
       );
-      if (source.actorId) recipients.delete(source.actorId);
+      if (source.actorId && !spec.includeActor) recipients.delete(source.actorId);
       for (const recipientId of recipients) {
         rows.push({
           recipientId,

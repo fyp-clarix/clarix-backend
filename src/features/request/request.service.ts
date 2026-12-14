@@ -18,6 +18,7 @@ import type { ListRequestsResponseDto, RequestItemResponseDto, RequestResponseDt
 import type { UpdateItemDto } from './dto/update-item.dto.js';
 import type { UpdateRequestDto } from './dto/update-request.dto.js';
 import { toRequestResponse } from './request.mappers.js';
+import type { RequestPlaceInputDto } from './dto/request-place.dto.js';
 import { RequestRepository, type ItemView, type RequestView } from './request.repository.js';
 
 // The organization roles that create and edit their organization's requests (the same roles that edit inventory).
@@ -60,7 +61,7 @@ export class RequestService {
       requestingOrganizationId = membership.organizationId;
     }
 
-    await this.requireLocation(dto.locationId);
+    const locationId = await this.placeOf(dto);
     const requester = { submittedById: auth.accountId, requestingOrganizationId };
     const items = [];
     for (const [index, item] of dto.items.entries()) {
@@ -74,7 +75,7 @@ export class RequestService {
       });
     }
 
-    const request = await this.repository.createRequest({ eventId, ...requester, locationId: dto.locationId, title: dto.title, description: dto.description, items });
+    const request = await this.repository.createRequest({ eventId, ...requester, locationId, title: dto.title, description: dto.description, items });
 
     const correlationId = randomUUID();
     await this.domainEvents.emit({
@@ -84,7 +85,7 @@ export class RequestService {
         subjectType: 'AidRequest',
         subjectId: request.id,
         correlationId,
-        safeAfter: { eventId, requestingOrganizationId, locationId: dto.locationId, status: 'OPEN' },
+        safeAfter: { eventId, requestingOrganizationId, locationId, status: 'OPEN' },
       },
       notify: await this.toLead(request.id, (context) => ({
         type: 'REQUEST_SUBMITTED',
@@ -120,10 +121,11 @@ export class RequestService {
     const request = await this.findEditableRequest(auth, requestId);
 
     const changedText = (['title', 'description'] as const).filter((field) => dto[field] !== undefined && dto[field] !== request[field]);
-    const locationChanged = dto.locationId !== undefined && dto.locationId !== request.location.id;
+    // A picked point is always a change; a shared place only when it differs.
+    const locationChanged = dto.place !== undefined || (dto.locationId !== undefined && dto.locationId !== request.location.id);
 
     if (locationChanged) {
-      await this.requireLocation(dto.locationId!);
+      if (dto.locationId !== undefined) await this.requireLocation(dto.locationId);
       for (const item of request.items) await this.repository.lockItem(item.id);
       const progress = await this.repository.findProgress(request.items.map((item) => item.id));
       if ([...progress.values()].some((p) => p.hasContribution)) {
@@ -131,11 +133,13 @@ export class RequestService {
       }
     }
     if (!locationChanged && changedText.length === 0) return this.withProgress(request);
+    // Saved only once the change is allowed, so a refused edit leaves no stray place behind.
+    const locationId = locationChanged ? await this.placeOf(dto as { locationId?: string; place?: RequestPlaceInputDto }) : undefined;
 
     const updated = await this.repository.updateRequest(request.id, {
       title: changedText.includes('title') ? dto.title : undefined,
       description: changedText.includes('description') ? dto.description : undefined,
-      locationId: locationChanged ? dto.locationId : undefined,
+      locationId,
     });
 
     await this.domainEvents.emit({
@@ -145,7 +149,7 @@ export class RequestService {
         subjectType: 'AidRequest',
         subjectId: request.id,
         safeBefore: locationChanged ? { locationId: request.location.id } : {},
-        safeAfter: { ...(locationChanged ? { locationId: dto.locationId } : {}), ...(changedText.length ? { changedText } : {}) },
+        safeAfter: { ...(locationId ? { locationId } : {}), ...(changedText.length ? { changedText } : {}) },
       },
     });
 
@@ -292,8 +296,15 @@ export class RequestService {
     return REQUESTER_ROLES.includes(membership.role) ? 'manage' : 'view';
   }
 
+  // The request's location id: the shared place given, or a new place for the point picked on the map.
+  private async placeOf(dto: { locationId?: string; place?: RequestPlaceInputDto }): Promise<string> {
+    if (dto.place) return this.lookupService.createRequestPlace(dto.place);
+    await this.requireLocation(dto.locationId!);
+    return dto.locationId!;
+  }
+
   private async requireLocation(locationId: string): Promise<void> {
-    if (!(await this.lookupService.findLocationById(locationId))) throw new BadRequestException('Unknown location');
+    if (!(await this.lookupService.isSharedLocation(locationId))) throw new BadRequestException('Unknown location');
   }
 
   // The item's type comes from its category; the unit must be one the category allows.

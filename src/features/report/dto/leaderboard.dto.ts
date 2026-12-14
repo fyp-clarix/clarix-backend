@@ -45,22 +45,17 @@ export const leaderboardEntrySchema = z.strictObject({
   kind: z.enum(['ORGANIZATION', 'PERSON']),
   id: z.uuid(),
   name: z.string(),
-  pictureUrl: z
-    .string()
-    .nullable()
-    .meta({
-      description:
-        "An organization's logo; a person's picture only on the signed-in route",
-    }),
+  pictureUrl: z.string().nullable().meta({
+    description:
+      "An organization's logo; a person's picture only on the signed-in route",
+  }),
   points: z.number(),
   deliveries: z.number().int(),
   volunteerMissions: z.number().int(),
-  donated: z
-    .string()
-    .meta({
-      description: 'Confirmed donations, TRNSK (USDC on screen)',
-      example: '25.5',
-    }),
+  donated: z.string().meta({
+    description: 'Confirmed donations, TRNSK (USDC on screen)',
+    example: '25.5',
+  }),
   contributions: z.number().int(),
   categories: z
     .array(
@@ -84,13 +79,10 @@ export const leaderboardSchema = z.strictObject({
     volunteer: z.number(),
     perUsdc: z.number(),
   }),
-  participants: z
-    .number()
-    .int()
-    .meta({
-      description:
-        'Everyone with a contribution under these filters, before the limit',
-    }),
+  participants: z.number().int().meta({
+    description:
+      'Everyone with a contribution under these filters, before the limit',
+  }),
   totals: z.strictObject({
     points: z.number(),
     deliveries: z.number().int(),

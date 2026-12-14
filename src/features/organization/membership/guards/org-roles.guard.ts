@@ -10,6 +10,7 @@ import { z } from 'zod';
 import { MembershipRole, VerificationStatus } from '../../../../generated/prisma/enums.js';
 import { MembershipService } from '../membership.service.js';
 import type { OrgRequest } from '../membership.types.js';
+import { roleAllows } from '../membership.roles.js';
 
 export const ORG_ROLES_KEY = 'orgRoles';
 // Every @OrgRoles route names its organization with this route parameter, e.g. /organizations/:orgId/members.
@@ -51,7 +52,7 @@ export class OrgRolesGuard implements CanActivate {
       throw new ForbiddenException('Organization is not verified');
     }
     if (!access.membership) throw new ForbiddenException('You are not an active member of this organization');
-    if (roles.length > 0 && !roles.includes(access.membership.role)) {
+    if (!roleAllows(access.membership.role, roles)) {
       throw new ForbiddenException('Your organization role does not allow this action');
     }
 
