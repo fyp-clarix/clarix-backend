@@ -2,6 +2,8 @@ import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import type { MembershipRole } from '../src/generated/prisma/enums.js';
+import sharp from 'sharp';
+import { ProofStorageService } from '../src/features/storage/proof-storage.service.js';
 import { PrismaService } from '../src/prisma/prisma.service.js';
 import {
   API,
@@ -502,6 +504,84 @@ describe('Agent outputs (e2e)', () => {
     await asUser('post', `/recommendations/${flag.body.id}/approve`, admin, {
       reason: 'Checked',
     }).expect(200);
+  });
+
+  // Delivery evidence review (evidence-v1, 2026-12-14): flag and notify only, never change the mission.
+  it('tells the requester and the lead why delivery proof looks wrong, and leaves the mission as it is', async () => {
+    const w = await world();
+    const m = await mission(w);
+    await prisma.mission.update({ where: { id: m.missionId }, data: { status: 'COMPLETED' } });
+    const evidenceFlag = (overrides: object = {}) => ({
+      type: 'REVIEW_FLAG',
+      eventId: w.event.id,
+      reviewerOrganizationId: w.leadOrg.id,
+      ruleVersion: 'evidence-v1',
+      safeInputSnapshot: {},
+      proposedAction: {
+        kind: 'SUSPICIOUS_EVIDENCE',
+        missionId: m.missionId,
+        requestId: w.requestId,
+        reasons: ['REUSED_PHOTO', 'TOO_FAST'],
+        photoReview: { confidence: 0.9, notes: ['boxes of food on a table'] },
+      },
+      explanation: 'The delivery proof for Food packs may need a look.',
+      subjectKey: `evidence:${m.missionId}`,
+      ...overrides,
+    });
+
+    // A mission of another request, or an unknown reason, is refused.
+    await internal('/recommendations', evidenceFlag({ proposedAction: { ...evidenceFlag().proposedAction, requestId: w.event.id } })).expect(400);
+    await internal('/recommendations', evidenceFlag({ proposedAction: { ...evidenceFlag().proposedAction, reasons: ['LOOKS_ODD'] } })).expect(400);
+
+    await internal('/recommendations', evidenceFlag()).expect(201);
+    // A refresh replaces it without telling anyone again.
+    const flag = await internal('/recommendations', evidenceFlag({ explanation: 'Refreshed.' })).expect(201);
+    // An AI reading's notes are short phrases, never essays.
+    await internal('/recommendations', evidenceFlag({ proposedAction: { ...evidenceFlag().proposedAction, photoReview: { confidence: 0.9, notes: ['x'.repeat(201)] } } })).expect(400);
+
+    // Once, to the member who asked and the lead's lead coordinators (not its other coordinators), with the reasons.
+    const notices = await prisma.notification.findMany({ where: { type: 'DELIVERY_EVIDENCE_FLAGGED' }, orderBy: { recipientId: 'asc' } });
+    expect(notices.map((n) => n.recipientId).sort()).toEqual([w.lead.accountId, w.member.accountId].sort());
+    for (const n of notices)
+      expect(n).toMatchObject({
+        subjectType: 'Mission',
+        subjectId: m.missionId,
+        params: { itemDescription: 'Food packs', requestTitle: 'Food', organizationName: 'Lead Org', reasons: ['REUSED_PHOTO', 'TOO_FAST'] },
+      });
+    await expect(readyNotices()).resolves.toEqual([]);
+
+    // The lead acknowledges; the mission and its portion are untouched.
+    // The requester is told, but deciding is the lead's: to anyone else the flag doesn't exist.
+    await asUser('post', `/recommendations/${flag.body.id}/approve`, w.member, { reason: 'x' }).expect(404);
+    await asUser('post', `/recommendations/${flag.body.id}/approve`, w.lead, { reason: 'Asked the contributor' }).expect(200);
+    await expect(prisma.mission.findUniqueOrThrow({ where: { id: m.missionId } })).resolves.toMatchObject({ status: 'COMPLETED' });
+    await expect(prisma.aidRequest.findUniqueOrThrow({ where: { id: w.requestId } })).resolves.toMatchObject({ status: 'OPEN' });
+  });
+
+  it('streams a completed mission’s proof photo to the agents service only', async () => {
+    const w = await world();
+    const m = await mission(w);
+    const { commitmentId } = await prisma.mission.findUniqueOrThrow({ where: { id: m.missionId } });
+    const photo = await sharp({ create: { width: 320, height: 240, channels: 3, background: '#7a6f5c' } }).jpeg().toBuffer();
+    const stored = await app.get(ProofStorageService).store(photo);
+    const declaration = await prisma.completionDeclaration.create({
+      data: { commitmentId, submittedById: w.lead.accountId, claimedQuantity: '20', proofs: { create: stored } },
+      select: { proofs: { select: { id: true } } },
+    });
+    const path = `${API}/internal/agent/missions/${m.missionId}/proofs/${declaration.proofs[0].id}`;
+
+    // Not completed yet: nothing to review.
+    await http().get(path).set('Authorization', service()).expect(404);
+    await prisma.mission.update({ where: { id: m.missionId }, data: { status: 'COMPLETED' } });
+
+    const res = await http().get(path).set('Authorization', service()).buffer(true).expect(200);
+    expect(res.headers['content-type']).toBe(stored.contentType);
+    expect(res.headers['cache-control']).toBe('private, no-store');
+    expect(Number(res.headers['content-length'])).toBe(stored.byteSize);
+    // A person, even the lead, can't use the service route.
+    const blocked = await asUser('get', path.slice(API.length), w.lead);
+    expect([401, 403]).toContain(blocked.status);
+    await http().get(path).expect((r) => expect([401, 403]).toContain(r.status));
   });
 
   it('serves the newest briefing to the organizations taking part only', async () => {

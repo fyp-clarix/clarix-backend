@@ -316,6 +316,43 @@ describe('Provider orders (e2e)', () => {
       await expect(deposits(orderId)).resolves.toHaveLength(1);
     });
 
+    // Regression (2026-12-14): the balance read straight from the chain, so it stayed whole after Withdraw until the
+    // deposit was mined, and the same tokens could be withdrawn twice.
+    it('takes a confirmed withdrawal off the balance at once, until it is paid out or given up', async () => {
+      const owner = await person('owner');
+      const wallet = await personalWallet(owner, '100');
+      const balance = async () => (await request(app.getHttpServer()).get(`${API}/wallets/me`).set('Cookie', owner.cookie).expect(200)).body.balances.trnsk as string;
+      chain.holdTransfers();
+
+      const { body } = await post('/wallets/me/off-ramp', owner, { tokenAmount: '40' }).expect(201);
+      const orderId = body.order.id as string;
+      // Before Transak asks for the deposit: already deducted, and not spendable a second time.
+      expect(await balance()).toBe('60');
+      await post('/wallets/me/off-ramp', owner, { tokenAmount: '70' }).expect(409);
+
+      // Sent but not mined: the chain still shows 100, the wallet 60.
+      transak.setOrder({ id: 'tk-held', partnerOrderId: orderId, isBuyOrSell: 'SELL', status: 'AWAITING_PAYMENT_FROM_USER', walletAddress: depositAddress, cryptoAmount: '40' });
+      await sweep();
+      await expect(deposits(orderId)).resolves.toHaveLength(1);
+      await expect(chainService.balances(wallet.address)).resolves.toMatchObject({ trnsk: '100' });
+      expect(await balance()).toBe('60');
+
+      // Mined: counted once, not twice.
+      chain.mineHeld();
+      expect(await balance()).toBe('60');
+      transak.setOrder({ id: 'tk-held', isBuyOrSell: 'SELL', status: 'COMPLETED' });
+      await sweep();
+      await expect(order(orderId)).resolves.toMatchObject({ status: 'CONFIRMED' });
+      expect(await balance()).toBe('60');
+
+      // A withdrawal never submitted to Transak is cancelled after the hour, and gives its tokens back.
+      const { body: abandoned } = await post('/wallets/me/off-ramp', owner, { tokenAmount: '25' }).expect(201);
+      expect(await balance()).toBe('35');
+      await service.sweep(new Date(Date.now() + 61 * 60_000));
+      await expect(order(abandoned.order.id)).resolves.toMatchObject({ status: 'CANCELLED' });
+      expect(await balance()).toBe('60');
+    });
+
     // 4 (withdrawal) and 8 (organization roles).
     it('lets the organization’s ORG_ADMINs and LEAD_COORDINATORs withdraw, and refuses other roles and organizations', async () => {
       const admin = await person('admin');

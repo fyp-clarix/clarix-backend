@@ -121,8 +121,26 @@ export class WalletService {
     return this.chain.sendToken(privateKey, walletAddressSchema.parse(to), amount);
   }
 
+  /**
+   * The wallet's balances, its TRNSK less what its withdrawals under way will still take (2026-12-14). A withdrawal's
+   * deposit is sent only once Transak asks for it, and is mined after that; until then the chain still shows the
+   * tokens, so the balance looked undeducted after Withdraw and the same tokens could be withdrawn or donated twice.
+   * A deposit already mined is on-chain and not counted again; a reverted one left the tokens where they were.
+   */
+  async spendable(wallet: { id: string; address: string }): Promise<{ trnsk: string; eth: string }> {
+    const [balances, pending] = await Promise.all([this.chain.balances(wallet.address), this.repository.findPendingWithdrawals(wallet.id)]);
+    let reserved = 0n;
+    for (const order of pending) {
+      if (order.depositTxHash && (await this.chain.receiptStatus(order.depositTxHash)) !== 'PENDING') continue;
+      reserved += this.chain.toUnits(order.tokenAmount!.toFixed());
+    }
+    if (reserved === 0n) return balances;
+    const left = this.chain.toUnits(balances.trnsk) - reserved;
+    return { ...balances, trnsk: this.chain.fromUnits(left > 0n ? left : 0n) };
+  }
+
   private async describe(wallet: WalletView): Promise<WalletResponseDto> {
-    const [balances, history] = await Promise.all([this.chain.balances(wallet.address), this.repository.findHistory(wallet.id)]);
+    const [balances, history] = await Promise.all([this.spendable(wallet), this.repository.findHistory(wallet.id)]);
     return toWalletResponse(wallet, balances, history);
   }
 

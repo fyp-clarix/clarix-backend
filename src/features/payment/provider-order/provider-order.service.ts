@@ -64,7 +64,8 @@ export class ProviderOrderService {
       : await this.repository.findPersonalWallet(owner.accountId);
     if (!wallet) throw new ConflictException('organizationId' in owner ? 'This organization has no wallet' : 'Your account has no wallet');
 
-    const { trnsk } = await this.chainService.balances(wallet.address);
+    // Less what earlier withdrawals still under way will take, so the same tokens can't be withdrawn twice.
+    const { trnsk } = await this.walletService.spendable(wallet);
     if (this.chainService.toUnits(trnsk) < this.chainService.toUnits(dto.tokenAmount)) {
       throw new ConflictException('Not enough TRNSK in this wallet');
     }

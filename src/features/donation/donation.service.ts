@@ -199,7 +199,8 @@ export class DonationService {
     if (wanted.gt(remaining))
       throw new ConflictException('More than the item still needs');
 
-    const { trnsk } = await this.chainService.balances(donorWallet.address);
+    // Tokens promised to a withdrawal under way are not the donor's to give.
+    const { trnsk } = await this.walletService.spendable(donorWallet);
     if (wanted.gt(trnsk))
       throw new ConflictException(
         'Not enough TRNSK in your wallet; add funds first',

@@ -50,6 +50,10 @@ export class ChainService {
     return this.driver.waitForReceipt(txHash, timeoutMs);
   }
 
+  receiptStatus(txHash: string): Promise<ReceiptStatus> {
+    return this.driver.receiptStatus(txHash);
+  }
+
   async tokenReceived(txHash: string, to: string): Promise<string> {
     return this.fromUnits(await this.driver.tokenReceived(txHash, to));
   }

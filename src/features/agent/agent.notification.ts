@@ -19,6 +19,20 @@ export const missionStallStages = [
   'NOT_COMPLETED',
 ] as const;
 
+/** Why the delivery evidence review (evidence-v1, 2026-12-14) flagged a completed mission's proof. */
+export const evidenceFlagReasons = [
+  'REUSED_PHOTO',
+  'TOO_FAST',
+  'SMALL_PHOTOS',
+  'REPEATED_PHOTO',
+  // From an AI reading of the photos (evidence-v2): they don't show the item, aren't a delivery photo, can't show
+  // the quantity claimed (off for now in the agents), or it wasn't sure.
+  'PHOTO_MISMATCH',
+  'NOT_A_PHOTO',
+  'QUANTITY_MISMATCH',
+  'PHOTO_DOUBT',
+] as const;
+
 export const agentNotifications = {
   // To the reviewer organization's LEAD_COORDINATORs (allocation and shortages), or the system admins.
   RECOMMENDATION_READY: notificationType('RECOMMENDATION_READY', {
@@ -28,6 +42,19 @@ export const agentNotifications = {
       recommendationType: z.enum(RecommendationType),
       eventTitle: text.nullable(),
       itemDescription: text.nullable(),
+    },
+  }),
+  // The delivery evidence review flagged a completed mission's proof (2026-12-14): to the requester (the member, or
+  // the requesting organization's coordinators and admins) and the event lead's LEAD_COORDINATORs, with the reasons.
+  // Only a flag: the mission stays completed until a person decides otherwise.
+  DELIVERY_EVIDENCE_FLAGGED: notificationType('DELIVERY_EVIDENCE_FLAGGED', {
+    kind: NotificationKind.ACTION,
+    subjectType: 'Mission',
+    params: {
+      itemDescription: text,
+      requestTitle: text,
+      organizationName: text,
+      reasons: z.array(z.enum(evidenceFlagReasons)).min(1),
     },
   }),
   // A mission that isn't moving: to whoever can move it (the contributing organization's coordinators, the

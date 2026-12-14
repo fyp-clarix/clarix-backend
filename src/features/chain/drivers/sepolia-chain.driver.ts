@@ -89,6 +89,14 @@ export class SepoliaChainDriver implements ChainDriver {
     }
   }
 
+  async receiptStatus(txHash: string): Promise<ReceiptStatus> {
+    return this.rpc(async () => {
+      const receipt = await this.provider.getTransactionReceipt(txHash);
+      if (!receipt) return 'PENDING';
+      return receipt.status === 1 ? 'CONFIRMED' : 'FAILED';
+    });
+  }
+
   async tokenReceived(txHash: string, to: string): Promise<bigint> {
     return this.rpc(async () => {
       const receipt = await this.provider.getTransactionReceipt(txHash);

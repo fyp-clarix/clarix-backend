@@ -7,6 +7,7 @@ import {
   RecommendationStatus,
   RecommendationType,
 } from '../../../generated/prisma/enums.js';
+import { evidenceFlagReasons } from '../agent.notification.js';
 
 // What an agent proposes, by recommendation type (2026-12-01). PRIORITY and DUPLICATION_ALERT carry no action:
 // approving one only records that a person reviewed it.
@@ -27,10 +28,25 @@ export const volunteerMatchActionSchema = z.strictObject({
   membershipIds: z.array(z.uuid()).min(1).max(10),
 });
 export const noActionSchema = z.strictObject({}).passthrough();
-/** REVIEW_FLAG: what to look at. Approving only acknowledges. */
-export const reviewFlagActionSchema = z
-  .object({ kind: z.enum(['DUPLICATE', 'SUSPICIOUS_APPEAL']) })
-  .passthrough();
+/** SUSPICIOUS_EVIDENCE: a completed mission whose proof looks wrong. Its requester and the lead are told why. */
+export const evidenceFlagActionSchema = z.strictObject({
+  kind: z.literal('SUSPICIOUS_EVIDENCE'),
+  missionId: z.uuid(),
+  requestId: z.uuid(),
+  reasons: z.array(z.enum(evidenceFlagReasons)).min(1).max(evidenceFlagReasons.length),
+  // What the model saw, when it looked at the photos: shown on the flag, labelled as an AI reading.
+  photoReview: z
+    .strictObject({
+      confidence: z.number().min(0).max(1),
+      notes: z.array(z.string().min(1).max(200)).max(3),
+    })
+    .optional(),
+});
+/** REVIEW_FLAG: what to look at. Approving only acknowledges; nothing it names is changed. */
+export const reviewFlagActionSchema = z.union([
+  evidenceFlagActionSchema,
+  z.object({ kind: z.enum(['DUPLICATE', 'SUSPICIOUS_APPEAL']) }).passthrough(),
+]);
 
 const json = z.record(z.string(), z.unknown());
 

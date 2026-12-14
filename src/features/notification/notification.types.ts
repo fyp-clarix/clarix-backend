@@ -75,6 +75,7 @@ export const notifySpecSchema = z.discriminatedUnion('type', [
 
   health.SYSTEM_HEALTH_ALERT.schema,
   agent.RECOMMENDATION_READY.schema,
+  agent.DELIVERY_EVIDENCE_FLAGGED.schema,
   agent.MISSION_STALLED.schema,
 ]);
 

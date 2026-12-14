@@ -12,6 +12,8 @@ export interface ChainDriver {
   /** Tops the sender up with gas if needed, then signs and broadcasts a TRNSK transfer. Returns its hash. */
   sendToken(fromPrivateKey: string, to: string, amount: bigint): Promise<string>;
   waitForReceipt(txHash: string, timeoutMs: number): Promise<ReceiptStatus>;
+  /** The receipt as it stands now, without waiting: PENDING while the transaction is not mined. */
+  receiptStatus(txHash: string): Promise<ReceiptStatus>;
   /** TRNSK the transaction moved to `to`; 0 when it moved none (verifies an on-ramp delivery). */
   tokenReceived(txHash: string, to: string): Promise<bigint>;
 }

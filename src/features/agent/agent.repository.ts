@@ -315,6 +315,26 @@ export class AgentRepository {
     });
   }
 
+  /** A completed mission's request, item and contributor, for a delivery evidence flag (2026-12-14). */
+  evidenceSubject(missionId: string) {
+    return this.txHost.tx.mission.findUnique({
+      where: { id: missionId },
+      select: {
+        commitment: {
+          select: {
+            contributorOrganization: { select: { name: true } },
+            item: {
+              select: {
+                description: true,
+                request: { select: { id: true, eventId: true, title: true, submittedById: true, requestingOrganizationId: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+  }
+
   /** Display names for a notification about a suggestion. */
   async subjectNames(
     eventId: string | null,

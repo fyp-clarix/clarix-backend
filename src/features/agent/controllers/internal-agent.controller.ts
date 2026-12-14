@@ -1,4 +1,15 @@
-import { Body, Controller, HttpCode, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  Param,
+  Post,
+  StreamableFile,
+} from '@nestjs/common';
+import { z } from 'zod';
+import { MissionService } from '../../mission/mission.service.js';
 import { ApiCreatedResponse, ApiExcludeController } from '@nestjs/swagger';
 import { AgentServiceOnly } from '../../auth/decorators/agent-access.decorator.js';
 import { AgentService } from '../agent.service.js';
@@ -22,7 +33,27 @@ import {
 @AgentServiceOnly()
 @ApiExcludeController()
 export class InternalAgentController {
-  constructor(private readonly agentService: AgentService) {}
+  constructor(
+    private readonly agentService: AgentService,
+    private readonly missionService: MissionService,
+  ) {}
+
+  // A completed mission's proof photo, for the delivery evidence review to look at (2026-12-14). Never cached.
+  @Get('missions/:missionId/proofs/:proofId')
+  @Header('Cache-Control', 'private, no-store')
+  async proof(
+    @Param('missionId', { schema: z.uuid() }) missionId: string,
+    @Param('proofId', { schema: z.uuid() }) proofId: string,
+  ): Promise<StreamableFile> {
+    const object = await this.missionService.openProofForReview(
+      missionId,
+      proofId,
+    );
+    return new StreamableFile(object.body, {
+      type: object.contentType,
+      length: object.byteSize ?? undefined,
+    });
+  }
 
   @Post('urgency')
   @ApiCreatedResponse({ standardSchema: urgencyResponseSchema })

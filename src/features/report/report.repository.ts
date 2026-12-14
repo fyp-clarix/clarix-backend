@@ -399,6 +399,17 @@ export class ReportRepository {
     return [...assignments, ...commitments, ...donations].map((r) => r.id);
   }
 
+  /** Ids of the event's public records' subjects: its accepted proposals, completed commitments and donations. */
+  async eventSubjects(eventId: string): Promise<string[]> {
+    const inEvent = { item: { request: { eventId } } };
+    const [assignments, commitments, donations] = await Promise.all([
+      this.db.eventAssignment.findMany({ where: inEvent, select: { id: true } }),
+      this.db.commitment.findMany({ where: inEvent, select: { id: true } }),
+      this.db.donation.findMany({ where: inEvent, select: { id: true } }),
+    ]);
+    return [...assignments, ...commitments, ...donations].map((r) => r.id);
+  }
+
   async publicEntries(
     actions: string[],
     page: { limit: number; offset: number },

@@ -719,9 +719,22 @@ export class ReportService {
 
   ledger(query: PublicLedgerQueryDto): Promise<PublicLedgerDto> {
     return this.publicCache.get(
-      `ledger:${query.action ?? '*'}:${query.organizationId ?? '*'}:${query.limit}:${query.offset}`,
+      `ledger:${query.action ?? '*'}:${query.organizationId ?? '*'}:${query.eventId ?? '*'}:${query.limit}:${query.offset}`,
       () => this.buildLedger(query),
     ) as Promise<PublicLedgerDto>;
+  }
+
+  /** The records an organization and/or event filter allows (both: records of that organization in that event). */
+  private async ledgerSubjects(query: PublicLedgerQueryDto): Promise<string[] | undefined> {
+    const [byOrg, byEvent] = await Promise.all([
+      query.organizationId ? this.repository.organizationSubjects(query.organizationId) : undefined,
+      query.eventId ? this.repository.eventSubjects(query.eventId) : undefined,
+    ]);
+    if (byOrg && byEvent) {
+      const inEvent = new Set(byEvent);
+      return byOrg.filter((id) => inEvent.has(id));
+    }
+    return byOrg ?? byEvent;
   }
 
   private async buildLedger(
@@ -730,13 +743,7 @@ export class ReportService {
     const actions = query.action ? [query.action] : [...PUBLIC_LEDGER_ACTIONS];
     const [counts, { items, total }] = await Promise.all([
       this.repository.countByAction(),
-      this.repository.publicEntries(
-        actions,
-        query,
-        query.organizationId
-          ? await this.repository.organizationSubjects(query.organizationId)
-          : undefined,
-      ),
+      this.repository.publicEntries(actions, query, await this.ledgerSubjects(query)),
     ]);
     const ids = (action: string) =>
       items.filter((i) => i.action === action).map((i) => i.subjectId);

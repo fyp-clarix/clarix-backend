@@ -3,6 +3,7 @@ import { Wallet, keccak256, toUtf8Bytes } from 'ethers';
 import type { ChainDriver, ReceiptStatus } from '../../src/features/chain/chain.types.js';
 
 type Transfer = { to: string; amount: bigint; status: ReceiptStatus };
+type Unmined = { hash: string; from: string; to: string; amount: bigint };
 
 // An in-memory chain for the e2e suite, which replaces CHAIN_DRIVER with it (helpers.ts). No network, no
 // keys: tests fund wallets directly and can force a revert, hold receipts back or take the network away.
@@ -13,6 +14,8 @@ export class FakeChainDriver implements ChainDriver {
   private sent = 0;
   private failNextSend = false;
   private holdingReceipts = false;
+  private holdingTransfers = false;
+  private readonly unmined: Unmined[] = [];
   private down = false;
 
   async init(): Promise<void> {}
@@ -40,6 +43,23 @@ export class FakeChainDriver implements ChainDriver {
     this.holdingReceipts = hold;
   }
 
+  /**
+   * Sends are broadcast but not mined until mineHeld(), as on Sepolia: the tokens stay in the sender's balance and the
+   * receipt is PENDING meanwhile. (holdReceipts moves the tokens at once and only holds the receipt back.)
+   */
+  holdTransfers(hold = true): void {
+    this.holdingTransfers = hold;
+  }
+
+  /** Mines every held transfer. */
+  mineHeld(): void {
+    for (const { hash, from, to, amount } of this.unmined.splice(0)) {
+      this.tokens.set(from, this.balanceOf(from) - amount);
+      this.fund(to, amount);
+      this.transfers.set(hash, { to, amount, status: 'CONFIRMED' });
+    }
+  }
+
   /** Sends fail before anything is broadcast, as when Sepolia is unreachable. */
   unavailable(down = true): void {
     this.down = down;
@@ -50,6 +70,8 @@ export class FakeChainDriver implements ChainDriver {
     this.transfers.clear();
     this.failNextSend = false;
     this.holdingReceipts = false;
+    this.holdingTransfers = false;
+    this.unmined.length = 0;
     this.down = false;
   }
 
@@ -68,6 +90,11 @@ export class FakeChainDriver implements ChainDriver {
       this.transfers.set(hash, { to, amount: 0n, status: 'FAILED' });
       return hash;
     }
+    if (this.holdingTransfers) {
+      this.unmined.push({ hash, from: from.toLowerCase(), to, amount });
+      this.transfers.set(hash, { to, amount, status: 'PENDING' });
+      return hash;
+    }
     this.tokens.set(from.toLowerCase(), this.balanceOf(from) - amount);
     this.fund(to, amount);
     this.transfers.set(hash, { to, amount, status: 'CONFIRMED' });
@@ -75,6 +102,11 @@ export class FakeChainDriver implements ChainDriver {
   }
 
   async waitForReceipt(txHash: string): Promise<ReceiptStatus> {
+    if (this.holdingReceipts) return 'PENDING';
+    return this.transfers.get(txHash)?.status ?? 'PENDING';
+  }
+
+  async receiptStatus(txHash: string): Promise<ReceiptStatus> {
     if (this.holdingReceipts) return 'PENDING';
     return this.transfers.get(txHash)?.status ?? 'PENDING';
   }

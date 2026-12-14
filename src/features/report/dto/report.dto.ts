@@ -339,6 +339,13 @@ export const publicLedgerQuerySchema = z.strictObject({
       description:
         "Only this organization's records: stock it accepted, missions it completed, donations to its wallet",
     }),
+  eventId: z
+    .uuid()
+    .optional()
+    .meta({
+      description:
+        "Only this event's records: stock accepted for its requests, missions completed for them, donations to them",
+    }),
 });
 
 export const publicLedgerSchema = z.strictObject({

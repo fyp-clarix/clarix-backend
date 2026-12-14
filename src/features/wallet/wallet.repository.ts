@@ -2,7 +2,7 @@ import { TransactionHost } from '@nestjs-cls/transactional';
 import type { TransactionalAdapterPrisma } from '@nestjs-cls/transactional-adapter-prisma';
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { ProviderOrderStatus } from '../../generated/prisma/enums.js';
+import { ProviderOrderPurpose, ProviderOrderStatus } from '../../generated/prisma/enums.js';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 
 export const walletView = {
@@ -93,6 +93,14 @@ export class WalletRepository {
     return this.txHost.tx.wallet.findUnique({
       where: { organizationId },
       select: walletView,
+    });
+  }
+
+  /** The wallet's withdrawals still under way: confirmed by their owner, not yet paid out, failed or cancelled. */
+  findPendingWithdrawals(walletId: string) {
+    return this.txHost.tx.providerOrder.findMany({
+      where: { walletId, purpose: ProviderOrderPurpose.OFF_RAMP, status: ProviderOrderStatus.PENDING, tokenAmount: { not: null } },
+      select: { tokenAmount: true, depositTxHash: true },
     });
   }
 

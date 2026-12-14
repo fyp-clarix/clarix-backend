@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { Transactional } from '@nestjs-cls/transactional';
 import {
   BadRequestException,
@@ -44,6 +45,7 @@ import {
   type CreateReminderDto,
   type OverrideUrgencyDto,
   resourceMatchActionSchema,
+  evidenceFlagActionSchema,
   reviewFlagActionSchema,
   volunteerMatchActionSchema,
 } from './dto/agent.dto.js';
@@ -293,6 +295,7 @@ export class AgentService {
     dto: CreateRecommendationDto,
   ): Promise<RecommendationDto> {
     validateAction(dto.type, dto.proposedAction);
+    await this.checkEvidenceFlag(dto);
     const replaced = dto.subjectKey
       ? await this.repository.supersedeKey(dto.type, dto.subjectKey)
       : await this.repository.supersede({
@@ -309,7 +312,18 @@ export class AgentService {
     return toDto(created);
   }
 
+  /** An evidence flag must name a mission of the request it names, in its event, reviewed by that event's lead. */
+  private async checkEvidenceFlag(dto: CreateRecommendationDto): Promise<void> {
+    const flag = evidenceFlagActionSchema.safeParse(dto.proposedAction);
+    if (dto.type !== RecommendationType.REVIEW_FLAG || !flag.success) return;
+    const request = (await this.repository.evidenceSubject(flag.data.missionId))?.commitment.item.request;
+    if (!request || request.id !== flag.data.requestId || !dto.eventId || request.eventId !== dto.eventId)
+      throw new BadRequestException('The evidence flag names a mission outside its request or event');
+  }
+
   private async announce(recommendation: RecommendationView): Promise<void> {
+    const flag = evidenceFlagActionSchema.safeParse(recommendation.proposedAction);
+    if (recommendation.type === RecommendationType.REVIEW_FLAG && flag.success) return this.announceEvidence(recommendation, flag.data);
     const names = await this.repository.subjectNames(
       recommendation.eventId,
       recommendation.itemId,
@@ -325,6 +339,33 @@ export class AgentService {
             recommendationType: recommendation.type,
             eventTitle: names.eventTitle,
             itemDescription: names.itemDescription,
+          },
+          sourceKey: `recommendation:${recommendation.id}`,
+        },
+      ],
+    });
+  }
+
+  /**
+   * A delivery evidence flag (2026-12-14) is told to the requester as well as the lead, with the reasons, and links to
+   * the mission. It changes nothing: the mission stays completed and the portion counted until a person acts.
+   */
+  private async announceEvidence(recommendation: RecommendationView, flag: z.infer<typeof evidenceFlagActionSchema>): Promise<void> {
+    const subject = await this.repository.evidenceSubject(flag.missionId);
+    if (!subject) return;
+    const { item, contributorOrganization } = subject.commitment;
+    await this.domainEvents.emit({
+      notify: [
+        {
+          type: 'DELIVERY_EVIDENCE_FLAGGED',
+          to: [recipients.requester(item.request), ...recipients.lead(recommendation.reviewerOrganizationId)],
+          subjectType: 'Mission',
+          subjectId: flag.missionId,
+          params: {
+            itemDescription: item.description,
+            requestTitle: item.request.title,
+            organizationName: contributorOrganization.name,
+            reasons: flag.reasons,
           },
           sourceKey: `recommendation:${recommendation.id}`,
         },

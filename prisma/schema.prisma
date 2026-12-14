@@ -618,6 +618,7 @@ model ProofArtifact {
   declaration CompletionDeclaration @relation(fields: [declarationId], references: [id], onDelete: Restrict)
 
   @@index([declarationId])
+  @@index([sha256])
 }
 
 /// commitmentId is set only after owner acceptance creates the commitment.

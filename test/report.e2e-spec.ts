@@ -259,5 +259,13 @@ describe('Reports (e2e)', () => {
     expect(partner.items.map((i: { action: string }) => i.action)).toEqual(['MISSION_COMPLETED', 'ASSIGNMENT_ACCEPTED']);
     expect(partner.total).toBe(2);
     expect((await get(`/public/ledger?organizationId=${w.lead.id}`).expect(200)).body.items).toEqual([]);
+
+    // One event's records (2026-12-14, for its transparency report), alone or with an organization.
+    const inEvent = (await get(`/public/ledger?eventId=${w.event.id}`).expect(200)).body;
+    expect(inEvent.total).toBe(3);
+    const other = await prisma.event.create({ data: { createdById: w.member.accountId, title: 'Another event', status: 'ACTIVE' } });
+    expect((await get(`/public/ledger?eventId=${other.id}`).expect(200)).body).toMatchObject({ items: [], total: 0 });
+    const both = (await get(`/public/ledger?eventId=${w.event.id}&organizationId=${w.partner.id}`).expect(200)).body;
+    expect(both.total).toBe(2);
   });
 });

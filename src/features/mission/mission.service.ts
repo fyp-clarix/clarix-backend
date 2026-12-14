@@ -363,6 +363,24 @@ export class MissionService {
     return object;
   }
 
+  /**
+   * One proof photo for the delivery evidence review (2026-12-14), on the agents' service route only: no viewer, so
+   * the route's service token is the check. Only a completed mission's proof; never its storage reference.
+   */
+  async openProofForReview(
+    missionId: string,
+    proofId: string,
+  ): Promise<StoredObject> {
+    const mission = await this.repository.findMission(missionId);
+    if (!mission || mission.status !== MissionStatus.COMPLETED)
+      throw new NotFoundException('Proof not found');
+    const proof = await this.repository.findProof(missionId, proofId);
+    const object =
+      proof && (await this.proofStorageService.open(proof.privateObjectRef));
+    if (!object) throw new NotFoundException('Proof not found');
+    return object;
+  }
+
   @Transactional()
   private async completeMission(
     actorId: string,
