@@ -13,6 +13,8 @@ import { E2E_FRONTEND_ORIGIN } from './constants.js';
 import { FakeAuditChainDriver } from './fake-audit-chain.driver.js';
 import { FakeChainDriver } from './fake-chain.driver.js';
 import { FakeTransakClient } from './fake-transak.client.js';
+import { FastPasswordService } from './fast-password.service.js';
+import { PasswordService } from '../../src/features/auth/services/password.service.js';
 
 export const ORIGIN = E2E_FRONTEND_ORIGIN;
 export const API = '/api/v1';
@@ -27,6 +29,8 @@ export async function createTestApp(): Promise<INestApplication<App>> {
     .useValue(new FakeTransakClient())
     .overrideProvider(AUDIT_CHAIN_DRIVER)
     .useValue(new FakeAuditChainDriver())
+    .overrideProvider(PasswordService)
+    .useClass(FastPasswordService)
     .compile();
   const app = moduleRef.createNestApplication<INestApplication<App>>();
   configureApp(app);

@@ -12,15 +12,18 @@ const HASH_OPTIONS: argon2.HashOptions = {
 
 @Injectable()
 export class PasswordService implements OnModuleInit {
+  // Tests swap in a lighter cost (test/e2e/helpers.ts); production always uses HASH_OPTIONS.
+  protected readonly options: argon2.HashOptions = HASH_OPTIONS;
+
   // Same options as real hashes, so verifying against it costs the same time.
   private dummyHash!: string;
 
   async onModuleInit() {
-    this.dummyHash = await argon2.hash(randomBytes(32), HASH_OPTIONS);
+    this.dummyHash = await argon2.hash(randomBytes(32), this.options);
   }
 
   hash(password: string): Promise<string> {
-    return argon2.hash(password, HASH_OPTIONS);
+    return argon2.hash(password, this.options);
   }
 
   // With no stored hash (unknown email), still spend a full verify so timing does not reveal which emails exist.
