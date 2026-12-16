@@ -48,15 +48,15 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         }),
       ],
     }),
-    ObserveModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (config: ConfigService<Env, true>) => ({
-        appKey: config.getOrThrow('OBSERVE_APP_KEY', { infer: true }),
-        appSecret: config.getOrThrow('OBSERVE_APP_SECRET', { infer: true }),
-        serviceId: 'clarix-backend',
-      }),
-    }),
+    // ObserveModule.forRootAsync({
+    //   imports: [ConfigModule],
+    //   inject: [ConfigService],
+    //   useFactory: (config: ConfigService<Env, true>) => ({
+    //     appKey: config.getOrThrow('OBSERVE_APP_KEY', { infer: true }),
+    //     appSecret: config.getOrThrow('OBSERVE_APP_SECRET', { infer: true }),
+    //     serviceId: 'clarix-backend',
+    //   }),
+    // }),
     PrismaModule,
     AuthModule,
     AccountModule,

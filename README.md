@@ -48,7 +48,7 @@ Swagger UI at `/api/docs` lists every route; `npm run openapi:export` writes the
 | `npm run test:e2e` | End-to-end tests against a disposable PostgreSQL |
 | `npm run openapi:export` | Build, then write `openapi.json` (no database needed); the frontend generates its types from it |
 | `npm run db:seed:lookup` | Load the lookup data (categories, units) |
-| `npm run db:seed:reset` / `db:seed:all` | Reset the database, then drive the demo scenario through the API (with funding and donations) |
+| `npm run db:seed:reset` / `db:seed:all` | Reset the database, then drive the demo scenario through the API (with funding and donations). The last chapter plays the copilot and needs `AGENT_SERVICE_TOKEN`, `AGENT_DELEGATION_SECRET` and a `DATABASE_URL` that is the database behind the API; without them it is skipped |
 
 The e2e suite truncates every table; it needs a local PostgreSQL and `redis-server` installed (it starts its own throwaway Redis). Its setup refuses non-local database hosts; never point it at Supabase. `openapi:export` rebuilds `dist/`, which restarts a running `start:dev`.
 

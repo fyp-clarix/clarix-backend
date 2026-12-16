@@ -52,8 +52,19 @@ export class SiriusDesk {
   static async open(api: ApiClient, known: Session): Promise<SiriusDesk | null> {
     const { AGENT_SERVICE_TOKEN: serviceToken, AGENT_DELEGATION_SECRET: secret, DATABASE_URL: connectionString } = process.env;
     if (!serviceToken || !secret || !connectionString) return null;
-    const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
-    const found = await prisma.account.findUnique({ where: { id: known.accountId }, select: { id: true } });
+    // One connection, kept for the whole chapter: a hosted pooler allows few clients and the running API holds most.
+    const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString, max: 1, idleTimeoutMillis: 0 }) });
+    let found: { id: string } | null = null;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        found = await prisma.account.findUnique({ where: { id: known.accountId }, select: { id: true } });
+        break;
+      } catch (error) {
+        // The pooler is full for the moment (the API and the agents service are busy with what was just seeded).
+        if (attempt === 20 || !/max clients|too many clients|EMAXCONN/i.test(String(error))) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 3000));
+      }
+    }
     if (!found) {
       await prisma.$disconnect();
       throw new Error('DATABASE_URL is not the database behind SEED_API_URL: the Sirius chapter writes copilot threads there, so both must be one environment');

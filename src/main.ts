@@ -3,13 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module.js';
 import { type Env } from './config/index.js';
 import { SwaggerModule } from '@nestjs/swagger';
-import { ObserveInstrument } from './app.module.js';
+// import { ObserveInstrument } from './app.module.js';
 import { configureApp } from './app.setup.js';
 import { createOpenApiDocument } from './openapi/openapi.document.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
-    instrument: ObserveInstrument,
+    // instrument: ObserveInstrument,
   });
   const configService = app.get<ConfigService<Env, true>>(ConfigService);
 
