@@ -28,6 +28,9 @@ export const envSchema = z.object({
   OBSERVE_APP_SECRET: z.string().trim().min(1),
 
   DATABASE_URL: z.string().min(1),
+  // Most connections the backend opens at once. A hosted pooler in session mode allows few clients in all (Supabase:
+  // 15) and the agents service holds up to 5, so the backend stays at 6; a query waits for a free one, never fails.
+  DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(6),
 
   // Live updates (S8): Redis pub/sub carries them to every backend instance. rediss:// (TLS) for Upstash, which
   // holds the password: a secret. The e2e suite starts its own throwaway redis-server.
