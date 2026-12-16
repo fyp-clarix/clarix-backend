@@ -74,3 +74,14 @@ const ATTACHMENT_ROUTES = [
 export const attachmentRoute = (method: string, path: string) =>
   ATTACHMENT_ROUTES.find((r) => r.method === method && r.pattern.test(path)) ??
   null;
+
+const DONATION_ROUTE = route('POST', '/requests/:id/items/:id/donations');
+
+/**
+ * What a nudge may propose (2026-12-16): a copilot-writable route with a plain JSON body. Never money (a donation
+ * needs the full confirm card) and never an upload, since one tap approves every step of a nudge.
+ */
+export const isNudgeWritable = (method: string, path: string) =>
+  isCopilotWritable(method, path) &&
+  !attachmentRoute(method, path) &&
+  !(DONATION_ROUTE.method === method && DONATION_ROUTE.pattern.test(path));

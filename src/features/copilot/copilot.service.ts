@@ -1,14 +1,24 @@
+import { Transactional } from '@nestjs-cls/transactional';
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import type { Env } from '../../config/env.schema.js';
 import type { Prisma } from '../../generated/prisma/client.js';
-import { CopilotMessageRole } from '../../generated/prisma/enums.js';
+import {
+  CopilotMessageRole,
+  PendingActionStatus,
+} from '../../generated/prisma/enums.js';
+import { AgentsClient } from '../agent/client/agents.client.js';
 import { bodyHash } from '../auth/delegation/copilot-action-gate.js';
 import { DelegationService } from '../auth/delegation/delegation.service.js';
 import type {
@@ -21,27 +31,61 @@ import {
 } from '../auth/guards/session.guard.js';
 import { ProofStorageService } from '../storage/proof-storage.service.js';
 import { HttpAdapterHost } from '@nestjs/core';
-import { attachmentRoute, isCopilotWritable } from './copilot-routes.js';
+import {
+  attachmentRoute,
+  isCopilotWritable,
+  isNudgeWritable,
+} from './copilot-routes.js';
 import {
   type ActionView,
   CopilotRepository,
   type MessageView,
   type ThreadView,
 } from './copilot.repository.js';
-import type {
-  ActionDto,
-  ActionResultDto,
-  AttachmentDto,
-  CreateActionDto,
-  MessageDto,
-  PageContextDto,
-  ThreadDto,
-  TurnDto,
+import {
+  type ActionDto,
+  type ActionResultDto,
+  agentFillResponseSchema,
+  agentNudgeResponseSchema,
+  agentNudgeSchema,
+  type AgentNudgeDto,
+  type AnswerNudgeDto,
+  type AttachmentDto,
+  type CreateActionDto,
+  type MessageDto,
+  type NudgeDto,
+  type PageContextDto,
+  pageContextSchema,
+  type SignalDto,
+  type ThreadDto,
+  type TurnDto,
 } from './dto/copilot.dto.js';
+import { NudgeStore } from './nudge.store.js';
 
 /** How long a confirm card stays answerable. */
 const ACTION_TTL_MS = 15 * 60 * 1000;
 const DEFAULT_TITLE = 'New conversation';
+/** Each account's thread for the nudges it accepted; found by this title, so no schema change (2026-12-16). */
+export const NUDGE_THREAD_TITLE = 'Sirius · on the go';
+
+const NUDGE_TIMEOUT_MS = 4000;
+const NUDGE_FILL_TIMEOUT_MS = 30 * 1000;
+const NUDGE_EXECUTE_TIMEOUT_MS = 5 * 60 * 1000;
+
+/** An offered nudge as Redis keeps it until the user answers: the agent's full proposal and the page it was for. */
+const storedNudgeSchema = z.object({
+  nudge: agentNudgeSchema,
+  pageContext: pageContextSchema,
+});
+export type StoredNudge = z.output<typeof storedNudgeSchema>;
+
+/** A server nudge the user accepted: its confirmed actions and the agents service's stream as it runs them. */
+export type NudgeRun = {
+  threadId: string;
+  actionIds: string[];
+  kind: string;
+  stream: AsyncIterable<Uint8Array>;
+};
 
 /** What the backend sends the agents service for one turn. */
 export type AgentTurn = {
@@ -63,6 +107,7 @@ export type AgentTurn = {
  */
 @Injectable()
 export class CopilotService {
+  private readonly logger = new Logger(CopilotService.name);
   private readonly agentsUrl: string | undefined;
   private readonly serviceToken: string | undefined;
 
@@ -71,6 +116,8 @@ export class CopilotService {
     private readonly delegation: DelegationService,
     private readonly files: ProofStorageService,
     private readonly http: HttpAdapterHost,
+    private readonly agents: AgentsClient,
+    private readonly nudges: NudgeStore,
     config: ConfigService<Env, true>,
   ) {
     this.agentsUrl = config.get('AGENTS_URL', { infer: true });
@@ -360,6 +407,266 @@ export class CopilotService {
   ): Promise<void> {
     if (!(await this.repository.recordResult(id, delegation.threadId, status)))
       throw new ConflictException('This action was not confirmed and used');
+  }
+
+  // ── Proactive nudges (2026-12-16) ──
+
+  /**
+   * The browser says what the user is looking at; the agents service (rules only, with a read-only token) may
+   * answer with one offer. Its full proposal stays in Redis under the account's key; the browser gets what to show.
+   */
+  async signal(
+    auth: AuthenticatedSession,
+    dto: SignalDto,
+  ): Promise<{ nudge: NudgeDto | null }> {
+    this.requireAgents();
+    if (!(await this.nudges.allow(auth.accountId)))
+      throw new HttpException(
+        'Too many signals; try again in a minute',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+
+    const answer = agentNudgeResponseSchema.safeParse(
+      await this.agents.json(
+        '/v1/nudges',
+        {
+          accountId: auth.accountId,
+          platformRole: auth.platformRole,
+          delegatedToken: this.delegation.mintReadOnly(auth),
+          signal: dto,
+        },
+        NUDGE_TIMEOUT_MS,
+      ),
+    );
+    // A nudge that is not exactly what the browser may show, or proposes a write outside the allow-list, is dropped.
+    if (!answer.success) {
+      this.logger.warn(
+        `Dropped a malformed nudge (${answer.error.issues.map((i) => i.path.join('.')).join(', ')})`,
+      );
+      return { nudge: null };
+    }
+    const nudge = answer.data.nudge;
+    if (!nudge || dto.muted.includes(nudge.key)) return { nudge: null };
+    if (nudge.proposal.type === 'server') {
+      const refused = nudge.proposal.actions.find(
+        (action) => !isNudgeWritable(action.method, action.path),
+      );
+      if (refused) {
+        this.logger.warn(
+          `Dropped a ${nudge.kind} nudge: ${refused.method} ${refused.path} is not a change a nudge may make`,
+        );
+        return { nudge: null };
+      }
+    }
+
+    const id = randomUUID();
+    const stored: StoredNudge = { nudge, pageContext: dto.pageContext };
+    await this.nudges.put(auth.accountId, id, stored);
+    const { proposal, ...display } = nudge;
+    return {
+      nudge: {
+        id,
+        ...display,
+        proposal:
+          proposal.type === 'server'
+            ? { type: 'server', steps: proposal.actions.length }
+            : proposal,
+      },
+    };
+  }
+
+  /** Takes the nudge out of Redis, so it is answered at most once and only by the account it was offered to. */
+  async takeNudge(auth: AuthenticatedSession, id: string): Promise<StoredNudge> {
+    const stored = storedNudgeSchema.safeParse(
+      await this.nudges.take(auth.accountId, id),
+    );
+    if (!stored.success)
+      throw new ConflictException(
+        'This suggestion was already answered or has expired',
+      );
+    return stored.data;
+  }
+
+  /**
+   * The user accepted a server nudge. Their tap is the approval (FR-14): each step becomes a CONFIRMED action in
+   * the account's nudge thread, and the agents service then makes exactly those calls through the action gate.
+   * If the agents service cannot be reached, the actions are withdrawn and nothing runs.
+   */
+  async startNudge(
+    auth: AuthenticatedSession,
+    nudge: AgentNudgeDto,
+  ): Promise<NudgeRun> {
+    if (nudge.proposal.type !== 'server')
+      throw new BadRequestException('This suggestion has nothing to run');
+    this.requireAgents();
+    const { threadId, actions } = await this.approveNudge(auth, nudge);
+    const actionIds = actions.map((action) => action.id);
+    try {
+      const upstream = await this.agents.post(
+        '/v1/nudges/execute',
+        {
+          threadId,
+          accountId: auth.accountId,
+          platformRole: auth.platformRole,
+          delegatedToken: this.delegation.mint({
+            sessionId: auth.sessionId,
+            accountId: auth.accountId,
+            threadId,
+          }),
+          kind: nudge.kind,
+          actions,
+          recheck: nudge.proposal.recheck,
+        },
+        NUDGE_EXECUTE_TIMEOUT_MS,
+        'text/event-stream',
+      );
+      if (!upstream.body)
+        throw new ServiceUnavailableException(
+          'The copilot is not available right now',
+        );
+      return {
+        threadId,
+        actionIds,
+        kind: nudge.kind,
+        stream: upstream.body as unknown as AsyncIterable<Uint8Array>,
+      };
+    } catch (error) {
+      await this.finishNudge(
+        threadId,
+        actionIds,
+        'Not carried out: the assistant could not be reached.',
+      );
+      throw error;
+    }
+  }
+
+  /** Records the approval: the nudge thread (made on first use), what was approved, and one confirmed action a step. */
+  @Transactional()
+  private async approveNudge(auth: AuthenticatedSession, nudge: AgentNudgeDto) {
+    const thread =
+      (await this.repository.findThreadByTitle(
+        auth.accountId,
+        NUDGE_THREAD_TITLE,
+      )) ??
+      (await this.repository.createThread(auth.accountId, NUDGE_THREAD_TITLE));
+    const now = new Date();
+    const actions: {
+      id: string;
+      method: string;
+      path: string;
+      body: Record<string, unknown> | null;
+    }[] = [];
+    for (const step of nudge.proposal.type === 'server'
+      ? nudge.proposal.actions
+      : []) {
+      const action = await this.repository.createAction({
+        threadId: thread.id,
+        accountId: auth.accountId,
+        tool: step.tool,
+        method: step.method,
+        path: step.path,
+        body: (step.body ?? undefined) as Prisma.InputJsonValue | undefined,
+        // Hashed as createAction does, so the action gate matches the call the agents service makes.
+        bodyHash: bodyHash(step.body ?? {}),
+        attachmentIds: [],
+        uploadField: null,
+        summary: { title: step.title, fields: step.fields },
+        status: PendingActionStatus.CONFIRMED,
+        decidedAt: now,
+        expiresAt: new Date(now.getTime() + ACTION_TTL_MS),
+      });
+      actions.push({
+        id: action.id,
+        method: step.method,
+        path: step.path,
+        body: step.body ?? null,
+      });
+    }
+    await this.repository.addMessage(
+      thread.id,
+      CopilotMessageRole.USER,
+      `Approved: ${nudge.ask}`,
+      [
+        {
+          type: 'nudge-answer',
+          kind: nudge.kind,
+          key: nudge.key,
+          actionIds: actions.map((action) => action.id),
+        },
+      ],
+    );
+    await this.repository.touchThread(thread.id);
+    return { threadId: thread.id, actions };
+  }
+
+  /** The end of a nudge's run: steps it did not use are withdrawn, and the outcome is stored as the reply. */
+  async finishNudge(
+    threadId: string,
+    actionIds: string[],
+    text: string,
+    links: { label: string; href: string }[] = [],
+  ): Promise<void> {
+    await this.repository.cancelUnused(actionIds);
+    await this.repository.addMessage(
+      threadId,
+      CopilotMessageRole.ASSISTANT,
+      text,
+      links.length ? [{ type: 'nudge-result', links }] : undefined,
+    );
+  }
+
+  /**
+   * The user accepted a fill nudge: the agents service (read-only token) works out values for the work form, and
+   * the browser puts them in. Nothing is saved; the user still submits the form.
+   */
+  async fillNudge(
+    auth: AuthenticatedSession,
+    { nudge, pageContext }: StoredNudge,
+    form: AnswerNudgeDto['form'],
+  ): Promise<{
+    form: string;
+    values: Record<string, unknown>;
+    note?: string;
+  }> {
+    if (nudge.proposal.type !== 'fill' || form?.name !== nudge.proposal.form)
+      throw new BadRequestException(
+        'Send the current values of the form this suggestion fills',
+      );
+    this.requireAgents();
+    const known =
+      pageContext.form?.name === form.name ? pageContext.form.fields : [];
+    const answer = agentFillResponseSchema.safeParse(
+      await this.agents.json(
+        '/v1/nudges/fill',
+        {
+          accountId: auth.accountId,
+          platformRole: auth.platformRole,
+          delegatedToken: this.delegation.mintReadOnly(auth),
+          kind: nudge.kind,
+          form: {
+            name: form.name,
+            fields: known.length ? known : Object.keys(form.values),
+            values: form.values,
+          },
+          pageContext,
+        },
+        NUDGE_FILL_TIMEOUT_MS,
+      ),
+    );
+    if (!answer.success) {
+      this.logger.warn('The agents service sent an unusable form fill');
+      throw new ServiceUnavailableException(
+        'The copilot is not available right now',
+      );
+    }
+    return { form: form.name, ...answer.data };
+  }
+
+  private requireAgents(): void {
+    if (!this.agents.configured || !this.delegation.enabled)
+      throw new ServiceUnavailableException(
+        'The copilot is not available right now',
+      );
   }
 
   private async ownThread(

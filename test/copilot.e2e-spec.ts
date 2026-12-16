@@ -32,6 +32,17 @@ describe('Copilot and agents (e2e)', () => {
   }[] = [];
   let slowTurn = false;
   const serviceAuth = () => `Service ${process.env.AGENT_SERVICE_TOKEN}`;
+  // Proactive nudges (2026-12-16): what the stub was asked, and what it answers next.
+  const nudgeCalls: any[] = [];
+  const fillCalls: any[] = [];
+  const matchCalls: any[] = [];
+  const executions: any[] = [];
+  const DONE =
+    'event: done\ndata: {"text":"Appeal filed.","links":[{"label":"Open appeals","href":"/appeals"},{"label":"Elsewhere","href":"//evil.example"}],"kind":"file-appeal"}\n\n';
+  let nextNudge: unknown = null;
+  let executeFails = false;
+  // Stands in for the agents service running an accepted nudge; a test replaces it to make the delegated calls.
+  let execute: (run: any) => Promise<string> = async () => DONE;
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -45,7 +56,38 @@ describe('Copilot and agents (e2e)', () => {
       let raw = '';
       req.on('data', (c) => (raw += c));
       req.on('end', () => {
-        turns.push(JSON.parse(raw));
+        const body = JSON.parse(raw);
+        const json = (answer: unknown) => {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(answer));
+        };
+        if (req.url === '/v1/nudges') {
+          nudgeCalls.push(body);
+          if (nextNudge === 'down') return void res.writeHead(500).end();
+          return json({ nudge: nextNudge });
+        }
+        if (req.url === '/v1/nudges/fill') {
+          fillCalls.push(body);
+          return json({
+            values: { title: 'Rice for 40 families', items: [{ unit: 'kg' }] },
+            note: 'Check the quantity.',
+          });
+        }
+        if (req.url === '/v1/matches') {
+          matchCalls.push(body);
+          return void res.writeHead(204).end();
+        }
+        if (req.url === '/v1/nudges/execute') {
+          executions.push(body);
+          if (executeFails) return void res.writeHead(500).end();
+          res.writeHead(200, { 'content-type': 'text/event-stream' });
+          res.write('event: progress\ndata: {"text":"Filing…"}\n\n');
+          return void execute(body).then(
+            (end) => res.end(end),
+            () => res.destroy(),
+          );
+        }
+        turns.push(body);
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         res.write('event: progress\ndata: {"text":"Thinking…"}\n\n');
         res.write('event: token\ndata: {"text":"Hello"}\n\n');
@@ -72,6 +114,11 @@ describe('Copilot and agents (e2e)', () => {
     await resetDatabase(app);
     turns.length = 0;
     slowTurn = false;
+    nudgeCalls.length = fillCalls.length = matchCalls.length = 0;
+    executions.length = 0;
+    nextNudge = null;
+    executeFails = false;
+    execute = async () => DONE;
   });
 
   afterAll(async () => {
@@ -179,8 +226,13 @@ describe('Copilot and agents (e2e)', () => {
       ['USER', 'I need water filters'],
       ['ASSISTANT', 'Hello there'],
     ]);
+    // A chat that was opened but never spoken in is not listed.
+    const unused = await asUser('post', '/copilot/threads', me).expect(201);
     const threads = await asUser('get', '/copilot/threads', me).expect(200);
     expect(threads.body.items[0].title).toBe('I need water filters');
+    expect(
+      threads.body.items.map((t: { id: string }) => t.id),
+    ).not.toContain(unused.body.id);
   });
 
   it('passes the page the user is on to the agents, and refuses a malformed one', async () => {
@@ -361,6 +413,324 @@ describe('Copilot and agents (e2e)', () => {
     ).resolves.toBe(1);
   });
 
+  describe('nudges', () => {
+    const page = {
+      path: '/appeals/new',
+      view: 'New appeal',
+      entities: [],
+      form: { name: 'new-appeal', fields: ['title', 'items'], filled: [] },
+    };
+    const signal = (who: Person, extra: object = {}) =>
+      asUser('post', '/copilot/signals', who, {
+        trigger: 'form',
+        pageContext: page,
+        ...extra,
+      });
+    const answer = (who: Person, id: string, body: object) =>
+      asUser('post', `/copilot/nudges/${id}/answer`, who, body);
+    const step = {
+      tool: 'create_appeal',
+      method: 'POST',
+      path: '/appeals',
+      body: appeal,
+      title: 'File an appeal',
+      fields: [{ label: 'Title', value: 'Water filters' }],
+    };
+    const nudge = (proposal: object, extra: object = {}) => ({
+      kind: 'file-appeal',
+      key: 'file-appeal:water-filters',
+      ask: 'File the water filter appeal now?',
+      accept: 'Do it',
+      fields: [{ label: 'Item', value: 'Filters' }],
+      proposal,
+      ...extra,
+    });
+    const server = (actions: object[] = [step]) =>
+      nudge({ type: 'server', actions, recheck: { title: 'Water filters' } });
+    const offer = async (who: Person, proposal: unknown) => {
+      nextNudge = proposal;
+      const res = await signal(who).expect(200);
+      return res.body.nudge.id as string;
+    };
+
+    it('offers what to show and keeps the prepared steps to itself', async () => {
+      const me = await person('me');
+      nextNudge = server();
+      const res = await signal(me, { muted: ['other:1'] }).expect(200);
+      expect(res.body.nudge).toEqual({
+        id: expect.any(String),
+        kind: 'file-appeal',
+        key: 'file-appeal:water-filters',
+        ask: 'File the water filter appeal now?',
+        accept: 'Do it',
+        fields: [{ label: 'Item', value: 'Filters' }],
+        proposal: { type: 'server', steps: 1 },
+      });
+      expect(res.text).not.toContain('/appeals"');
+      expect(res.text).not.toContain('recheck');
+      // The agents get the signal as sent, who it is about, and a token.
+      expect(nudgeCalls.at(-1)).toEqual({
+        accountId: me.accountId,
+        platformRole: 'MEMBER',
+        delegatedToken: expect.any(String),
+        signal: { trigger: 'form', pageContext: page, muted: ['other:1'] },
+      });
+
+      // Nothing to offer is a plain null; a screen or fill proposal goes to the browser whole.
+      nextNudge = null;
+      await signal(me)
+        .expect(200)
+        .expect((r) => expect(r.body).toEqual({ nudge: null }));
+      const screen = {
+        type: 'screen',
+        action: { do: 'navigate', href: '/missions/abc' },
+      };
+      nextNudge = nudge(screen);
+      await signal(me)
+        .expect(200)
+        .expect((r) => expect(r.body.nudge.proposal).toEqual(screen));
+
+      // The agents failing is a 503, so the browser stays quiet.
+      nextNudge = 'down';
+      await signal(me).expect(503);
+
+      // A malformed signal is refused, and so is a delegated token: only the user's browser signals.
+      await signal(me, { trigger: 'view', live: { resource: 'x', id: me.accountId } }).expect(400);
+      await signal(me, { pageContext: { ...page, form: { name: 'f', values: { a: 1 } } } }).expect(400);
+      await asCopilot('post', '/copilot/signals', nudgeCalls.at(-1).delegatedToken, {
+        trigger: 'view',
+        pageContext: page,
+      }).expect(403);
+
+      // A turn takes the wider page context too.
+      const thread = await asUser('post', '/copilot/threads', me).expect(201);
+      await asUser('post', `/copilot/threads/${thread.body.id}/turns`, me, {
+        message: 'Help me fill this',
+        pageContext: { ...page, dialog: 'new-appeal' },
+      }).expect(200);
+      expect(turns.at(-1)!.pageContext).toEqual({ ...page, dialog: 'new-appeal' });
+    });
+
+    it('drops a nudge that proposes a change outside the allow-list, or is not what the browser may show', async () => {
+      const me = await person('me');
+      const id = '019a0000-0000-7000-8000-0000000000e1';
+      const dropped: unknown[] = [
+        server([{ ...step, path: '/wallets/me/off-ramp', body: { tokenAmount: '5' } }]),
+        // One bad step drops the whole nudge.
+        server([step, { ...step, method: 'DELETE' }]),
+        // Never money, never an upload.
+        server([{ ...step, path: `/requests/${id}/items/${id}/donations` }]),
+        server([{ ...step, method: 'PUT', path: '/auth/me/avatar' }]),
+        server([]),
+        nudge({ type: 'screen', action: { do: 'navigate', href: '//evil.example/x' } }),
+        nudge({ type: 'screen', action: { do: 'navigate', href: '/\\evil.example' } }),
+        nudge({ type: 'screen', action: { do: 'navigate', href: 'https://evil.example' } }),
+        { ...server(), ask: 'x'.repeat(91) },
+        { ...server(), accept: 'x'.repeat(21) },
+        nudge({ type: 'something-else' }),
+      ];
+      for (const proposal of dropped) {
+        nextNudge = proposal;
+        await signal(me)
+          .expect(200)
+          .expect((r) => expect(r.body).toEqual({ nudge: null }));
+      }
+      // One the user dismissed is never offered again.
+      nextNudge = server();
+      await signal(me, { muted: ['file-appeal:water-filters'] })
+        .expect(200)
+        .expect((r) => expect(r.body).toEqual({ nudge: null }));
+      await signal(me)
+        .expect(200)
+        .expect((r) => expect(r.body.nudge).not.toBeNull());
+    });
+
+    it('takes at most 20 signals a minute from one account', async () => {
+      const me = await person('me');
+      const other = await person('other');
+      for (let i = 0; i < 20; i++) await signal(me).expect(200);
+      await signal(me).expect(429);
+      expect(nudgeCalls).toHaveLength(20);
+      await signal(other).expect(200);
+    });
+
+    it('is answered once, and only by the account it was offered to', async () => {
+      const me = await person('me');
+      const other = await person('other');
+      const id = await offer(me, server());
+
+      await answer(other, id, { decision: 'accept' }).expect(409);
+      await answer(me, id, { decision: 'maybe' }).expect(400);
+      await answer(me, id, { decision: 'decline' }).expect(204);
+      await answer(me, id, { decision: 'decline' }).expect(409);
+      await answer(me, id, { decision: 'accept' }).expect(409);
+      await answer(me, '019a0000-0000-7000-8000-0000000000e1', {
+        decision: 'accept',
+      }).expect(409);
+      // Declined: nothing was prepared or run.
+      await expect(prisma.pendingAction.count()).resolves.toBe(0);
+      expect(executions).toHaveLength(0);
+    });
+
+    it('runs an accepted nudge as confirmed actions: each step once, exactly as stored, and never with the read-only token', async () => {
+      const me = await person('me');
+      const id = await offer(me, server());
+      const readOnly = nudgeCalls.at(-1).delegatedToken as string;
+
+      // The signal's token reads, and writes nothing: not a plain write, not copilot bookkeeping.
+      const thread = await asUser('post', '/copilot/threads', me).expect(201);
+      await asCopilot('get', '/auth/me', readOnly).expect(200);
+      await asCopilot('post', '/appeals', readOnly, appeal).expect(403);
+      await asCopilot('post', `/copilot/threads/${thread.body.id}/actions`, readOnly, card()).expect(403);
+      await asCopilot('post', '/notifications/read-all', readOnly).expect(403);
+
+      const seen: Record<string, unknown> = {};
+      execute = async (run) => {
+        const [first] = run.actions;
+        seen.stored = await prisma.pendingAction.findUniqueOrThrow({
+          where: { id: first.id },
+        });
+        const call = (token: string, body: object) =>
+          asCopilot('post', first.path, token, body, first.id).then((r) => r.status);
+        // Not with the read-only token, not with another body; then once.
+        seen.readOnly = await call(readOnly, first.body);
+        seen.changed = await call(run.delegatedToken, { ...first.body, title: 'Something else' });
+        seen.made = await call(run.delegatedToken, first.body);
+        seen.replayed = await call(run.delegatedToken, first.body);
+        seen.reported = (
+          await asCopilot('post', `/copilot/actions/${first.id}/result`, run.delegatedToken, {
+            status: 'EXECUTED',
+          })
+        ).status;
+        return DONE;
+      };
+      const res = await answer(me, id, { decision: 'accept' }).expect(200);
+      expect(res.headers['content-type']).toContain('text/event-stream');
+      expect(res.headers['cache-control']).toBe('no-store, no-transform');
+      expect(res.text.indexOf('event: progress')).toBeLessThan(res.text.indexOf('event: done'));
+      expect(res.text).toContain('Appeal filed.');
+
+      // What the agents were asked to run: the stored steps by id, in the user's nudge thread.
+      const run = executions.at(-1);
+      expect(run).toEqual({
+        threadId: expect.any(String),
+        accountId: me.accountId,
+        platformRole: 'MEMBER',
+        delegatedToken: expect.any(String),
+        kind: 'file-appeal',
+        actions: [{ id: expect.any(String), method: 'POST', path: '/appeals', body: appeal }],
+        recheck: { title: 'Water filters' },
+      });
+      // The tap was the approval: the action was already CONFIRMED when the agents got it.
+      expect(seen.stored).toMatchObject({
+        threadId: run.threadId,
+        accountId: me.accountId,
+        status: 'CONFIRMED',
+        decidedAt: expect.any(Date),
+        consumedAt: null,
+        tool: 'create_appeal',
+        summary: { title: 'File an appeal', fields: [{ label: 'Title', value: 'Water filters' }] },
+      });
+      expect(seen).toMatchObject({ readOnly: 403, changed: 403, made: 201, replayed: 403, reported: 204 });
+      await expect(prisma.aidRequest.count()).resolves.toBe(1);
+      await expect(
+        prisma.pendingAction.findUniqueOrThrow({ where: { id: run.actions[0].id } }),
+      ).resolves.toMatchObject({ status: 'EXECUTED', consumedAt: expect.any(Date) });
+      // The write is logged under the action the user approved.
+      await expect(
+        prisma.activityLog.findMany({ where: { correlationId: run.actions[0].id } }),
+      ).resolves.toMatchObject(expect.arrayContaining([expect.objectContaining({ action: 'AID_REQUEST_CREATED', actorId: me.accountId })]));
+
+      // Kept in the account's own nudge thread, which the next accepted nudge reuses.
+      const threads = await asUser('get', '/copilot/threads', me).expect(200);
+      expect(threads.body.items.map((t: { id: string; title: string }) => [t.id, t.title])).toContainEqual([
+        run.threadId,
+        'Sirius · on the go',
+      ]);
+      const messages = await asUser('get', `/copilot/threads/${run.threadId}/messages`, me).expect(200);
+      expect(messages.body.items).toMatchObject([
+        {
+          role: 'USER',
+          content: 'Approved: File the water filter appeal now?',
+          parts: [{ type: 'nudge-answer', kind: 'file-appeal', actionIds: [run.actions[0].id] }],
+        },
+        {
+          role: 'ASSISTANT',
+          content: 'Appeal filed.',
+          // Only a same-site link is kept.
+          parts: [{ type: 'nudge-result', links: [{ label: 'Open appeals', href: '/appeals' }] }],
+        },
+      ]);
+
+      // A run that ends in an error, having made no call: its steps are withdrawn with it.
+      execute = async () => 'event: error\ndata: {"message":"That appeal is already filed."}\n\n';
+      const again = await answer(me, await offer(me, server([step, step])), { decision: 'accept' }).expect(200);
+      expect(again.text).toContain('event: error');
+      expect(executions.at(-1).threadId).toBe(run.threadId);
+      await expect(
+        prisma.pendingAction.groupBy({ by: ['status'], _count: true, orderBy: { status: 'asc' } }),
+      ).resolves.toMatchObject([
+        { status: 'CANCELLED', _count: 2 },
+        { status: 'EXECUTED', _count: 1 },
+      ]);
+      await expect(prisma.copilotMessage.findFirst({ where: { threadId: run.threadId }, orderBy: { createdAt: 'desc' } })).resolves.toMatchObject({
+        role: 'ASSISTANT',
+        content: 'That appeal is already filed.',
+      });
+    });
+
+    it('answers 503 and withdraws the approval when the agents cannot be reached to run it', async () => {
+      const me = await person('me');
+      const id = await offer(me, server());
+      executeFails = true;
+      await answer(me, id, { decision: 'accept' }).expect(503);
+      await expect(prisma.pendingAction.findMany()).resolves.toMatchObject([{ status: 'CANCELLED', consumedAt: null }]);
+      await expect(prisma.aidRequest.count()).resolves.toBe(0);
+      // The nudge was answered all the same.
+      await answer(me, id, { decision: 'accept' }).expect(409);
+    });
+
+    it('fills the form on screen from the agents and saves nothing', async () => {
+      const me = await person('me');
+      const fill = nudge({ type: 'fill', form: 'new-appeal' }, { kind: 'fill-request-items' });
+      const values = { title: 'Rice', items: [] };
+
+      // Too much of the form is refused outright; another form's values use the nudge up.
+      let id = await offer(me, fill);
+      await answer(me, id, {
+        decision: 'accept',
+        form: { name: 'new-appeal', values: { title: 'x'.repeat(4001) } },
+      }).expect(400);
+      await answer(me, id, { decision: 'accept', form: { name: 'stock', values } }).expect(400);
+      await answer(me, id, { decision: 'accept', form: { name: 'new-appeal', values } }).expect(409);
+
+      id = await offer(me, fill);
+      const res = await answer(me, id, { decision: 'accept', form: { name: 'new-appeal', values } }).expect(200);
+      expect(res.headers['cache-control']).toBe('no-store, no-transform');
+      expect(res.text).toBe(
+        'event: fill\ndata: {"form":"new-appeal","values":{"title":"Rice for 40 families","items":[{"unit":"kg"}]},"note":"Check the quantity."}\n\n' +
+          'event: done\ndata: {"text":"Check the quantity.","kind":"fill-request-items"}\n\n',
+      );
+      expect(fillCalls.at(-1)).toEqual({
+        accountId: me.accountId,
+        platformRole: 'MEMBER',
+        delegatedToken: expect.any(String),
+        kind: 'fill-request-items',
+        form: { name: 'new-appeal', fields: ['title', 'items'], values },
+        pageContext: page,
+      });
+      // Its token only reads, and nothing was prepared.
+      await asCopilot('post', '/appeals', fillCalls.at(-1).delegatedToken, appeal).expect(403);
+      await expect(prisma.pendingAction.count()).resolves.toBe(0);
+      await expect(prisma.copilotThread.count()).resolves.toBe(0);
+
+      // A screen nudge is the browser's to carry out; answering it here only ends it.
+      id = await offer(me, nudge({ type: 'screen', action: { do: 'open-dialog', dialog: 'complete-mission', params: {} } }));
+      const screen = await answer(me, id, { decision: 'accept' }).expect(200);
+      expect(screen.text).toBe('event: done\ndata: {"text":"Done.","kind":"file-appeal"}\n\n');
+    });
+  });
+
   describe('recommendations', () => {
     async function organization(
       name: string,
@@ -453,7 +823,11 @@ describe('Copilot and agents (e2e)', () => {
       };
     }
 
-    const suggest = (w: Awaited<ReturnType<typeof world>>, quantity: string) =>
+    const suggest = (
+      w: Awaited<ReturnType<typeof world>>,
+      quantity: string,
+      extra: object = {},
+    ) =>
       http()
         .post(`${API}/internal/agent/recommendations`)
         .set('Authorization', serviceAuth())
@@ -470,6 +844,7 @@ describe('Copilot and agents (e2e)', () => {
             ],
           },
           explanation: 'Same place.',
+          ...extra,
         })
         .expect(201);
 
@@ -534,6 +909,82 @@ describe('Copilot and agents (e2e)', () => {
         }),
       ).resolves.toMatchObject({ status: 'STALE' });
       await expect(prisma.eventAssignment.count()).resolves.toBe(0);
+    });
+
+    it('refreshes a reviewer’s suggestions through the agents, then marks what no longer holds STALE', async () => {
+      const w = await world();
+      const outsider = await person('outsider');
+      const rec = await suggest(w, '60');
+      await prisma.eventStockContribution.update({
+        where: { id: w.stock.id },
+        data: { remainingQuantity: '10' },
+      });
+
+      // Only someone who may list suggestions may refresh them.
+      await asUser('post', '/recommendations/refresh', outsider).expect(403);
+      await asUser('post', '/recommendations/refresh', w.leadCoordinator, {
+        eventId: 'x',
+      }).expect(400);
+      expect(matchCalls).toHaveLength(0);
+
+      await asUser('post', '/recommendations/refresh', w.leadCoordinator, {
+        eventId: w.event.id,
+      }).expect(204);
+      expect(matchCalls).toEqual([
+        {
+          accountId: w.leadCoordinator.accountId,
+          platformRole: 'MEMBER',
+          delegatedToken: expect.any(String),
+          eventId: w.event.id,
+        },
+      ]);
+      await expect(
+        prisma.agentRecommendation.findUniqueOrThrow({
+          where: { id: rec.body.id },
+        }),
+      ).resolves.toMatchObject({ status: 'STALE' });
+      // The agents read as the reviewer, and can write nothing with that token.
+      const token = matchCalls[0].delegatedToken as string;
+      await asCopilot('get', '/recommendations', token).expect(200);
+      await asCopilot('post', '/appeals', token, appeal).expect(403);
+      await asCopilot('post', '/recommendations/refresh', token).expect(403);
+
+      await asUser('post', '/recommendations/refresh', w.staff).expect(204);
+      expect(matchCalls.at(-1)).not.toHaveProperty('eventId');
+    });
+
+    it('sweeps stale suggestions for the agents service only', async () => {
+      const w = await world();
+      const rec = await suggest(w, '60');
+      await prisma.eventStockContribution.update({
+        where: { id: w.stock.id },
+        data: { remainingQuantity: '10' },
+      });
+      const sweep = `${API}/internal/agent/recommendations/sweep`;
+
+      await http().post(sweep).expect(401);
+      await asUser('post', '/internal/agent/recommendations/sweep', w.leadCoordinator).expect(401);
+      await http().post(sweep).set('Authorization', 'Service wrong').expect(401);
+      await expect(
+        prisma.agentRecommendation.findUniqueOrThrow({ where: { id: rec.body.id } }),
+      ).resolves.toMatchObject({ status: 'PENDING' });
+
+      await http().post(sweep).set('Authorization', serviceAuth()).expect(204);
+      await expect(
+        prisma.agentRecommendation.findUniqueOrThrow({ where: { id: rec.body.id } }),
+      ).resolves.toMatchObject({ status: 'STALE', staleReason: expect.any(String) });
+    });
+
+    it('records a suggestion without a notice when the agents ask for none', async () => {
+      const w = await world();
+      const quiet = await suggest(w, '60', { announce: false });
+      expect(quiet.body).not.toHaveProperty('announce');
+      await expect(prisma.notification.count({ where: { type: 'RECOMMENDATION_READY' } })).resolves.toBe(0);
+
+      // By default a new one is announced, as before.
+      await prisma.agentRecommendation.update({ where: { id: quiet.body.id }, data: { status: 'REJECTED' } });
+      await suggest(w, '60');
+      await expect(prisma.notification.count({ where: { type: 'RECOMMENDATION_READY' } })).resolves.toBe(1);
     });
 
     it('replaces an agent’s still-pending suggestion for the same item with its newer one', async () => {

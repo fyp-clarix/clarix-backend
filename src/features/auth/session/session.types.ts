@@ -11,4 +11,8 @@ export type AuthenticatedSession = {
 /** Set when the copilot calls as the user (a delegated token): which thread it is working in. */
 export type RequestDelegation = { sessionId: string; accountId: string; threadId: string };
 
-export type AuthenticatedRequest = Request & { auth?: AuthenticatedSession; delegation?: RequestDelegation };
+/** `threadId` is null for a read-only token, which SessionGuard lets through on safe methods only. */
+export type AuthenticatedRequest = Request & {
+  auth?: AuthenticatedSession;
+  delegation?: Omit<RequestDelegation, 'threadId'> & { threadId: string | null };
+};

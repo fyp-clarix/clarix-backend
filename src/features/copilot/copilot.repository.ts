@@ -57,9 +57,10 @@ export class CopilotRepository {
     >,
   ) {}
 
+  /** The account's chats, newest first. One nothing was ever said in is not a chat yet, so it is left out. */
   listThreads(accountId: string) {
     return this.txHost.tx.copilotThread.findMany({
-      where: { accountId },
+      where: { accountId, messages: { some: {} } },
       orderBy: { updatedAt: 'desc' },
       take: 50,
       select: threadView,
@@ -76,6 +77,15 @@ export class CopilotRepository {
   findThread(id: string) {
     return this.txHost.tx.copilotThread.findUnique({
       where: { id },
+      select: threadView,
+    });
+  }
+
+  /** The account's oldest thread with this title: where its accepted nudges are kept. */
+  findThreadByTitle(accountId: string, title: string) {
+    return this.txHost.tx.copilotThread.findFirst({
+      where: { accountId, title },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       select: threadView,
     });
   }
@@ -178,6 +188,18 @@ export class CopilotRepository {
       data: { status, decidedAt: new Date() },
     });
     return count === 1;
+  }
+
+  /** Confirmed actions that were never used are withdrawn, so an approval does not outlive its run. */
+  async cancelUnused(ids: string[]): Promise<void> {
+    await this.txHost.tx.pendingAction.updateMany({
+      where: {
+        id: { in: ids },
+        status: PendingActionStatus.CONFIRMED,
+        consumedAt: null,
+      },
+      data: { status: PendingActionStatus.CANCELLED },
+    });
   }
 
   /** The copilot reports how a confirmed, consumed action went. */

@@ -18,8 +18,8 @@ import {
   createBriefingSchema,
   type CreateReminderDto,
   createReminderSchema,
-  type CreateRecommendationDto,
-  createRecommendationSchema,
+  type CreateAutomatedRecommendationDto,
+  createAutomatedRecommendationSchema,
   type CreateUrgencyDto,
   createUrgencySchema,
   type RecommendationDto,
@@ -83,8 +83,16 @@ export class InternalAgentController {
   @Post('recommendations')
   @ApiCreatedResponse({ standardSchema: recommendationSchema })
   createRecommendation(
-    @Body({ schema: createRecommendationSchema }) dto: CreateRecommendationDto,
+    @Body({ schema: createAutomatedRecommendationSchema })
+    dto: CreateAutomatedRecommendationDto,
   ): Promise<RecommendationDto> {
     return this.agentService.createAutomated(dto);
+  }
+
+  // The stale check over pending suggestions, asked for (debounced) after any change the agents service hears.
+  @Post('recommendations/sweep')
+  @HttpCode(204)
+  sweepRecommendations(): Promise<void> {
+    return this.agentService.sweepAll();
   }
 }

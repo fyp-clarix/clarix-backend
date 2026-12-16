@@ -81,6 +81,22 @@ export const createRecommendationSchema = z.strictObject({
     }),
 });
 
+/** A background agent's recommendation: it may ask for no notification (a refresh the reviewer is already watching). */
+export const createAutomatedRecommendationSchema =
+  createRecommendationSchema.extend({
+    announce: z
+      .boolean()
+      .default(true)
+      .meta({
+        description: 'false: record it without the RECOMMENDATION_READY notice',
+      }),
+  });
+
+/** Compute matches now for the caller's organization's active events, or for one of them. */
+export const refreshRecommendationsSchema = z.strictObject({
+  eventId: z.uuid().optional(),
+});
+
 export const createUrgencySchema = z.strictObject({
   requestId: z.uuid(),
   ruleVersion: z.string().min(1).max(50),
@@ -149,6 +165,12 @@ export const urgencyResponseSchema = z.strictObject({ id: z.uuid() });
 
 export type CreateRecommendationDto = z.output<
   typeof createRecommendationSchema
+>;
+export type CreateAutomatedRecommendationDto = z.output<
+  typeof createAutomatedRecommendationSchema
+>;
+export type RefreshRecommendationsDto = z.output<
+  typeof refreshRecommendationsSchema
 >;
 export type CreateUrgencyDto = z.output<typeof createUrgencySchema>;
 export type DecideRecommendationDto = z.output<

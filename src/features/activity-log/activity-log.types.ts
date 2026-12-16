@@ -70,6 +70,13 @@ export const recordActivityLogSchema = z.discriminatedUnion('action', [
   agent.URGENCY_OVERRIDE_CLEARED,
 ]);
 
+/**
+ * A request-wide correlation id, kept in the request's CLS context (2026-12-16). SessionGuard sets it to the
+ * PendingAction id when a delegated token makes a confirmed write, and ActivityLogService.record then puts it on
+ * every entry that request logs (in place of the service's own grouping id, which only ever groups one request).
+ */
+export const ACTIVITY_CORRELATION_ID = Symbol('activity-correlation-id');
+
 export const activityLogPageSchema = z.strictObject({
   limit: z.number().int().min(1).max(100).default(50),
   offset: z.number().int().min(0).default(0),

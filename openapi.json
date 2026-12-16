@@ -23351,6 +23351,47 @@
         ]
       }
     },
+    "/api/v1/recommendations/refresh": {
+      "post": {
+        "operationId": "RecommendationController_refresh_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Matches recomputed and out-of-date suggestions marked STALE"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "403": {
+            "description": "Not an organization member or the system admin"
+          },
+          "503": {
+            "description": "The agents service is not configured or not reachable"
+          }
+        },
+        "tags": [
+          "Recommendation"
+        ]
+      }
+    },
     "/api/v1/recommendations/{recommendationId}": {
       "get": {
         "operationId": "RecommendationController_get_v1",
@@ -24732,6 +24773,47 @@
                           ],
                           "additionalProperties": false
                         }
+                      },
+                      "dialog": {
+                        "description": "The dialog open on the page, e.g. \"allocate\"",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "form": {
+                        "description": "The work form on screen: its field names and which are filled. Never their values",
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "fields": {
+                            "default": [],
+                            "maxItems": 40,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            }
+                          },
+                          "filled": {
+                            "default": [],
+                            "maxItems": 40,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            }
+                          }
+                        },
+                        "required": [
+                          "name"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -24797,6 +24879,468 @@
           },
           "503": {
             "description": "The agents service is not configured or not reachable"
+          }
+        },
+        "tags": [
+          "Copilot"
+        ]
+      }
+    },
+    "/api/v1/copilot/signals": {
+      "post": {
+        "operationId": "CopilotController_signal_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "trigger": {
+                    "type": "string",
+                    "enum": [
+                      "view",
+                      "dialog",
+                      "form",
+                      "live",
+                      "done"
+                    ]
+                  },
+                  "pageContext": {
+                    "type": "object",
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "maxLength": 300,
+                        "pattern": "^\\/[^?#]*$"
+                      },
+                      "view": {
+                        "description": "Where on the page, e.g. \"Workdesk › Allocation › Water (bottle)\"",
+                        "type": "string",
+                        "maxLength": 300
+                      },
+                      "entities": {
+                        "default": [],
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "event",
+                                "request",
+                                "mission",
+                                "organization",
+                                "appeal"
+                              ]
+                            },
+                            "id": {
+                              "type": "string",
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                            },
+                            "label": {
+                              "type": "string",
+                              "maxLength": 200
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "id",
+                            "label"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "dialog": {
+                        "description": "The dialog open on the page, e.g. \"allocate\"",
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 80
+                      },
+                      "form": {
+                        "description": "The work form on screen: its field names and which are filled. Never their values",
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 60
+                          },
+                          "fields": {
+                            "default": [],
+                            "maxItems": 40,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            }
+                          },
+                          "filled": {
+                            "default": [],
+                            "maxItems": 40,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 60
+                            }
+                          }
+                        },
+                        "required": [
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "path"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "live": {
+                    "description": "The record a live update named; only with trigger \"live\"",
+                    "type": "object",
+                    "properties": {
+                      "resource": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      }
+                    },
+                    "required": [
+                      "resource",
+                      "id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "doneKind": {
+                    "description": "The nudge kind just completed; only with trigger \"done\"",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "muted": {
+                    "default": [],
+                    "description": "Nudge keys the user dismissed this session; never offered again",
+                    "maxItems": 50,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    }
+                  }
+                },
+                "required": [
+                  "trigger",
+                  "pageContext"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "One nudge to offer, or null. A server proposal shows only its number of steps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "nudge": {
+                      "nullable": true,
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "kind": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9-]{0,59}$"
+                        },
+                        "key": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160,
+                          "description": "\"kind:subjectId\"; what goes into muted when dismissed"
+                        },
+                        "ask": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 90
+                        },
+                        "accept": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 20
+                        },
+                        "fields": {
+                          "default": [],
+                          "maxItems": 8,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "label": {
+                                "type": "string",
+                                "maxLength": 40
+                              },
+                              "value": {
+                                "type": "string",
+                                "maxLength": 200
+                              }
+                            },
+                            "required": [
+                              "label",
+                              "value"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "warning": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "proposal": {
+                          "oneOf": [
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "server"
+                                  ]
+                                },
+                                "steps": {
+                                  "type": "integer",
+                                  "minimum": 1,
+                                  "maximum": 9007199254740991
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "steps"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "fill"
+                                  ]
+                                },
+                                "form": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 60
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "form"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "enum": [
+                                    "screen"
+                                  ]
+                                },
+                                "action": {
+                                  "oneOf": [
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "do": {
+                                          "type": "string",
+                                          "enum": [
+                                            "navigate"
+                                          ]
+                                        },
+                                        "href": {
+                                          "type": "string",
+                                          "maxLength": 300,
+                                          "pattern": "^\\/(?![/\\\\])[^\\s\\\\]*$"
+                                        }
+                                      },
+                                      "required": [
+                                        "do",
+                                        "href"
+                                      ],
+                                      "additionalProperties": false
+                                    },
+                                    {
+                                      "type": "object",
+                                      "properties": {
+                                        "do": {
+                                          "type": "string",
+                                          "enum": [
+                                            "open-dialog"
+                                          ]
+                                        },
+                                        "dialog": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 80
+                                        },
+                                        "params": {
+                                          "default": {},
+                                          "type": "object",
+                                          "additionalProperties": {}
+                                        }
+                                      },
+                                      "required": [
+                                        "do",
+                                        "dialog",
+                                        "params"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  ]
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "action"
+                              ],
+                              "additionalProperties": false
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                        "key",
+                        "ask",
+                        "accept",
+                        "fields",
+                        "proposal"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "nudge"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "429": {
+            "description": "Over 20 signals a minute for this account"
+          },
+          "503": {
+            "description": "The agents service or the nudge store is not available"
+          }
+        },
+        "tags": [
+          "Copilot"
+        ]
+      }
+    },
+    "/api/v1/copilot/nudges/{nudgeId}/answer": {
+      "post": {
+        "operationId": "CopilotController_answerNudge_v1",
+        "parameters": [
+          {
+            "name": "nudgeId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "accept",
+                      "decline"
+                    ]
+                  },
+                  "form": {
+                    "description": "Only when accepting a fill nudge: the current values of that work form",
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      "values": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "values"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "decision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Server-sent events for an accepted nudge: \"progress\" ({ text }) while its steps run, \"fill\" ({ form, values, note? }) with values for the work form on screen, then \"done\" ({ text, links?, kind }) or \"error\" ({ message }), after which the stream ends. A server nudge runs to the end and its outcome is stored even if the page closes."
+          },
+          "204": {
+            "description": "Declined"
+          },
+          "400": {
+            "description": "A fill nudge accepted without the values of its form"
+          },
+          "401": {
+            "description": "No valid session"
+          },
+          "409": {
+            "description": "Unknown, expired or already answered"
+          },
+          "503": {
+            "description": "The agents service or the nudge store is not available; nothing was run"
           }
         },
         "tags": [

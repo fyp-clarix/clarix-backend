@@ -11,6 +11,8 @@ import type { Env } from '../../../config/env.schema.js';
 import { getRequestOrigin } from './request-origin.js';
 import { DelegationService } from '../delegation/delegation.service.js';
 import { apiPath, CopilotActionGate } from '../delegation/copilot-action-gate.js';
+import { ClsService } from 'nestjs-cls';
+import { ACTIVITY_CORRELATION_ID } from '../../activity-log/activity-log.types.js';
 
 export const COPILOT_ACTION_HEADER = 'x-copilot-action';
 /** The backend's own signature on an attachment upload it makes for a confirmed action. */
@@ -30,6 +32,7 @@ export class SessionGuard implements CanActivate {
     private readonly sessionService: SessionService,
     private readonly delegation: DelegationService,
     private readonly actionGate: CopilotActionGate,
+    private readonly cls: ClsService,
     config: ConfigService<Env, true>,
   ) {
     this.allowedOrigins = new Set(config.getOrThrow('FRONTEND_ORIGINS', { infer: true }));
@@ -91,14 +94,18 @@ export class SessionGuard implements CanActivate {
     const session = await this.sessionService.validateById(delegation.sessionId, delegation.accountId);
     if (!session) throw new UnauthorizedException();
 
-    if (isUnsafe && !flag(COPILOT_WRITABLE_KEY)) {
+    // A read-only token (no thread, 2026-12-16) never writes: not a confirmed action, not copilot bookkeeping.
+    const { threadId } = delegation;
+    if (isUnsafe && !threadId) throw new ForbiddenException('This token can only read');
+
+    if (isUnsafe && threadId && !flag(COPILOT_WRITABLE_KEY)) {
       const actionId = request.headers[COPILOT_ACTION_HEADER];
       const allowed =
         typeof actionId === 'string' &&
         (await this.actionGate.consume({
           actionId,
           accountId: delegation.accountId,
-          threadId: delegation.threadId,
+          threadId,
           method: request.method,
           path: apiPath(request.originalUrl),
           body: request.body,
@@ -106,6 +113,8 @@ export class SessionGuard implements CanActivate {
           executor: this.delegation.verifyExecutor(actionId, request.headers[COPILOT_EXECUTOR_HEADER]),
         }));
       if (!allowed) throw new ForbiddenException('The copilot can only make a change the user confirmed');
+      // Every activity-log entry this write makes carries the action's id, so it traces back to the user's approval.
+      this.cls.set(ACTIVITY_CORRELATION_ID, actionId);
     }
 
     request.auth = { ...session, csrfToken: '' };

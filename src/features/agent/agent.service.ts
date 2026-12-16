@@ -6,6 +6,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import {
@@ -24,7 +25,9 @@ import type {
   AuthenticatedSession,
   RequestDelegation,
 } from '../auth/session/session.types.js';
+import { DelegationService } from '../auth/delegation/delegation.service.js';
 import { DomainEventService } from '../domain-event/domain-event.service.js';
+import { AgentsClient } from './client/agents.client.js';
 import { recipients } from '../notification/recipients.js';
 import { EventAssignmentService } from '../mission/event-assignment/event-assignment.service.js';
 import { VolunteerAssignmentService } from '../mission/volunteer-assignment/volunteer-assignment.service.js';
@@ -33,8 +36,10 @@ import {
   type RecommendationView,
 } from './agent.repository.js';
 import {
+  type CreateAutomatedRecommendationDto,
   type CreateRecommendationDto,
   type CreateUrgencyDto,
+  type RefreshRecommendationsDto,
   type DecideRecommendationDto,
   type ListRecommendationsQueryDto,
   type ListRecommendationsResponseDto,
@@ -73,6 +78,9 @@ const REVIEWER_ROLES: Record<RecommendationType, MembershipRole[]> = {
   REVIEW_FLAG: [MembershipRole.LEAD_COORDINATOR],
 };
 
+/** How long a reviewer's refresh waits for the agents service to compute matches. */
+const MATCHES_TIMEOUT_MS = 20 * 1000;
+
 /**
  * Agent outputs and the human decisions on them (FR-04, FR-06, FR-14, FR-15; 2026-12-01). Agents write
  * non-binding outputs (urgency, recommendations) here; nothing changes aid data until a permitted person
@@ -86,6 +94,8 @@ export class AgentService {
     private readonly assignments: EventAssignmentService,
     private readonly volunteers: VolunteerAssignmentService,
     private readonly domainEvents: DomainEventService,
+    private readonly agents: AgentsClient,
+    private readonly delegation: DelegationService,
   ) {}
 
   /** A new assessment from the triage agent. A person's override carries forward, so re-scoring never undoes it. */
@@ -292,7 +302,7 @@ export class AgentService {
   /** A background agent's suggestion; it replaces the same agent's still-pending one for the same subject. */
   @Transactional()
   async createAutomated(
-    dto: CreateRecommendationDto,
+    dto: CreateAutomatedRecommendationDto,
   ): Promise<RecommendationDto> {
     validateAction(dto.type, dto.proposedAction);
     await this.checkEvidenceFlag(dto);
@@ -308,7 +318,8 @@ export class AgentService {
       toCreate(dto, { source: RecommendationSource.AUTOMATED }),
     );
     // Only a suggestion that is new for its subject is announced; a refreshed one replaces the one already seen.
-    if (replaced.count === 0) await this.announce(created);
+    // One made for a reviewer who asked for a refresh is not announced at all (announce: false, 2026-12-16).
+    if (dto.announce && replaced.count === 0) await this.announce(created);
     return toDto(created);
   }
 
@@ -421,6 +432,40 @@ export class AgentService {
       limit: query.limit,
       offset: query.offset,
     };
+  }
+
+  /**
+   * A reviewer asks for fresh matches (2026-12-16): the agents service computes them now, as this user reading
+   * with a read-only token, and records them through createAutomated without a notice. Then anything pending that
+   * no longer holds is marked STALE, so the next list shows only what can still be approved.
+   */
+  async refresh(
+    auth: AuthenticatedSession,
+    dto: RefreshRecommendationsDto,
+  ): Promise<void> {
+    const scope = await this.reviewScope(auth);
+    if (!this.agents.configured || !this.delegation.enabled)
+      throw new ServiceUnavailableException(
+        'The copilot is not available right now',
+      );
+    const answer = await this.agents.post(
+      '/v1/matches',
+      {
+        accountId: auth.accountId,
+        platformRole: auth.platformRole,
+        delegatedToken: this.delegation.mintReadOnly(auth),
+        ...(dto.eventId && { eventId: dto.eventId }),
+      },
+      MATCHES_TIMEOUT_MS,
+    );
+    // Its answer carries nothing the backend needs; read it so the connection is released.
+    await answer.arrayBuffer().catch(() => undefined);
+    await this.sweep({ reviewerOrganizationId: scope, eventId: dto.eventId });
+  }
+
+  /** The stale check over every pending suggestion; the agents service asks for it after a change it hears. */
+  sweepAll(): Promise<void> {
+    return this.sweep({});
   }
 
   async get(

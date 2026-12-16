@@ -12,12 +12,17 @@ import {
   ApiConflictResponse,
   ApiCreatedResponse,
   ApiForbiddenResponse,
+  ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
+  ApiServiceUnavailableResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { z } from 'zod';
-import { CopilotWritable } from '../../auth/decorators/agent-access.decorator.js';
+import {
+  CopilotWritable,
+  UserOnly,
+} from '../../auth/decorators/agent-access.decorator.js';
 import { CurrentDelegation } from '../../auth/decorators/current-delegation.decorator.js';
 import { CurrentSession } from '../../auth/decorators/current-session.decorator.js';
 import type {
@@ -36,6 +41,8 @@ import {
   listRecommendationsResponseSchema,
   type RecommendationDto,
   recommendationSchema,
+  type RefreshRecommendationsDto,
+  refreshRecommendationsSchema,
 } from '../dto/agent.dto.js';
 
 // Agent suggestions for the people who decide them (FR-14, FR-15; 2026-12-01): an organization's role holders see
@@ -62,6 +69,27 @@ export class RecommendationController {
     query: ListRecommendationsQueryDto,
   ): Promise<ListRecommendationsResponseDto> {
     return this.agentService.list(auth, query);
+  }
+
+  // The reviewer asks for matches computed now; nothing is announced, and the list afterwards holds the result.
+  @Post('refresh')
+  @UserOnly()
+  @HttpCode(204)
+  @ApiNoContentResponse({
+    description: 'Matches recomputed and out-of-date suggestions marked STALE',
+  })
+  @ApiForbiddenResponse({
+    description: 'Not an organization member or the system admin',
+  })
+  @ApiServiceUnavailableResponse({
+    description: 'The agents service is not configured or not reachable',
+  })
+  refresh(
+    @CurrentSession() auth: AuthenticatedSession,
+    @Body({ schema: refreshRecommendationsSchema })
+    dto: RefreshRecommendationsDto,
+  ): Promise<void> {
+    return this.agentService.refresh(auth, dto);
   }
 
   @Get(':recommendationId')

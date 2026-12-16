@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { ClsService } from 'nestjs-cls';
 import { z } from 'zod';
 import { ActivityLogRepository } from './activity-log.repository.js';
 import {
+  ACTIVITY_CORRELATION_ID,
   activityLogPageSchema,
   recordActivityLogSchema,
   type ActivityLogPageInput,
@@ -10,11 +12,20 @@ import {
 
 @Injectable()
 export class ActivityLogService {
-  constructor(private readonly repository: ActivityLogRepository) {}
+  constructor(
+    private readonly repository: ActivityLogRepository,
+    private readonly cls: ClsService,
+  ) {}
 
   // Use the caller's CLS transaction; a log failure must fail the whole workflow.
   record(input: RecordActivityLogInput) {
-    const data = recordActivityLogSchema.parse(input);
+    // A write the copilot made for the user is logged under the PendingAction the user approved.
+    const correlationId = this.cls.isActive()
+      ? this.cls.get<string | undefined>(ACTIVITY_CORRELATION_ID)
+      : undefined;
+    const data = recordActivityLogSchema.parse(
+      correlationId ? { ...input, correlationId } : input,
+    );
     return this.repository.create(data);
   }
 
