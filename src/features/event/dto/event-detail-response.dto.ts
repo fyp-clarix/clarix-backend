@@ -13,7 +13,8 @@ export const contributionResponseSchema = z.strictObject({
     // The item's picture; null shows the category icon.
     imageUrl: z.string().nullable(),
     category: z.strictObject({ id: z.uuid(), code: z.string(), name: z.string() }),
-    location: z.strictObject({ id: z.uuid(), name: z.string() }),
+    // The site holding the stock, with its point for the allocation map (2026-12-16). Sites are public places.
+    location: z.strictObject({ id: z.uuid(), name: z.string(), latitude: z.number(), longitude: z.number() }),
   }),
   contributedQuantity: quantitySchema,
   remainingQuantity: quantitySchema,
@@ -34,7 +35,11 @@ export const eventDetailResponseSchema = z.strictObject({
     })
     .nullable(),
   participations: z.array(
-    participationResponseSchema.extend({ contributions: z.array(contributionResponseSchema) }),
+    participationResponseSchema.extend({
+      // The organization's first site, so one with no declared stock still has a place on the allocation map (2026-12-16).
+      site: z.strictObject({ name: z.string(), latitude: z.number(), longitude: z.number() }).nullable(),
+      contributions: z.array(contributionResponseSchema),
+    }),
   ),
 });
 

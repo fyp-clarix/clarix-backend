@@ -339,6 +339,15 @@ describe('Events (e2e)', () => {
         [flour.id, '50', '50'],
       ]);
 
+      // The event shows where each stock line is held, as a point for the allocation map (2026-12-16).
+      const place = await prisma.location.findUniqueOrThrow({ where: { id: seeded.bukitJalil } });
+      const detail = await send('get', `/events/${event.id}`, partner).expect(200);
+      const mine = detail.body.participations.find((p: { id: string }) => p.id === invitation.body.id);
+      expect(mine.contributions.map((c: { inventory: { location: object } }) => c.inventory.location)).toEqual(
+        Array(2).fill({ id: place.id, name: place.name, latitude: place.latitude.toNumber(), longitude: place.longitude.toNumber() }),
+      );
+      expect(mine).toHaveProperty('site');
+
       const logs = await prisma.activityLog.findMany({ where: { action: { in: ['EVENT_INVITATION_ACCEPTED', 'EVENT_STOCK_CONTRIBUTED', 'INVENTORY_UPDATED'] }, actorId: partner.accountId } });
       expect(logs).toHaveLength(5);
       expect(new Set(logs.map((l) => l.correlationId)).size).toBe(1);

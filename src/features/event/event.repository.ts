@@ -42,7 +42,8 @@ const contributionView = {
       unit: true,
       imageKey: true,
       category: { select: { id: true, code: true, name: true } },
-      location: { select: { id: true, name: true } },
+      // Where the stock is held: an organization's own site, a public place. Its point puts it on the allocation map.
+      location: { select: { id: true, name: true, latitude: true, longitude: true } },
     },
   },
 } satisfies Prisma.EventStockContributionSelect;
@@ -54,6 +55,13 @@ const eventDetailView = {
     orderBy: [{ role: 'asc' }, { invitedAt: 'asc' }, { id: 'asc' }],
     select: {
       ...participationView,
+      // With its first site, so an organization that has declared no stock still has a place on the allocation map.
+      organization: {
+        select: {
+          ...participationView.organization.select,
+          sites: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: 1, select: { name: true, latitude: true, longitude: true } },
+        },
+      },
       acceptedLead: { select: { id: true, displayName: true, avatarKey: true } },
       stockContributions: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: contributionView },
     },

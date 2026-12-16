@@ -20,6 +20,12 @@ export function toParticipationResponse({ invitedAt, acceptedAt, organization, .
   };
 }
 
+// Prisma returns Decimal coordinates; the API sends plain numbers.
+const point = (at: { latitude: { toNumber(): number }; longitude: { toNumber(): number } }) => ({
+  latitude: at.latitude.toNumber(),
+  longitude: at.longitude.toNumber(),
+});
+
 export function toEventDetailResponse({ participations, ...event }: EventDetailView, media: MediaUrl): EventDetailResponseDto {
   const lead = participations.find((p) => p.role === 'LEAD' && p.status === 'ACTIVE' && p.acceptedLead);
 
@@ -35,11 +41,12 @@ export function toEventDetailResponse({ participations, ...event }: EventDetailV
             avatarUrl: media(lead.acceptedLead.avatarKey),
           }
         : null,
-    participations: participations.map(({ acceptedLead: _lead, stockContributions, ...participation }) => ({
-      ...toParticipationResponse(participation, media),
-      contributions: stockContributions.map(({ contributedQuantity, remainingQuantity, createdAt, inventory: { imageKey, ...inventory }, ...contribution }) => ({
+    participations: participations.map(({ acceptedLead: _lead, stockContributions, organization: { sites, ...organization }, ...participation }) => ({
+      ...toParticipationResponse({ ...participation, organization }, media),
+      site: sites[0] ? { name: sites[0].name, ...point(sites[0]) } : null,
+      contributions: stockContributions.map(({ contributedQuantity, remainingQuantity, createdAt, inventory: { imageKey, location, ...inventory }, ...contribution }) => ({
         ...contribution,
-        inventory: { ...inventory, imageUrl: media(imageKey) },
+        inventory: { ...inventory, location: { id: location.id, name: location.name, ...point(location) }, imageUrl: media(imageKey) },
         contributedQuantity: contributedQuantity.toString(),
         remainingQuantity: remainingQuantity.toString(),
         createdAt: createdAt.toISOString(),
