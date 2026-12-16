@@ -133,6 +133,50 @@ export const EVENTS: EventSpec[] = [
         place: 'kualaKrai', by: 'member',
         items: [{ code: 'PHYSICAL_ASSISTANCE', unit: 'person', description: 'Volunteers to help carry and clean', target: 6 }],
       },
+      // The demo's main event (2026-12-16): more open needs, so its desk, map and missions have plenty to show. Goods
+      // only, so the donation plan and the USDC the treasury needs stay as they were.
+      {
+        title: 'Drinking water for the Tumpat boat landing',
+        description: 'Boat crews and the families they bring across wait at the landing for hours with no clean water nearby.',
+        place: 'tumpat', by: 'member',
+        items: [
+          { code: 'WATER', unit: 'bottle', description: 'Bottled water for crews and families', target: 300 },
+          { code: 'FOOD', unit: 'pack', description: 'Instant noodles for the waiting area', target: 200 },
+        ],
+      },
+      {
+        title: 'Rice and noodles for the Pasir Mas community kitchen',
+        description: 'Neighbours are cooking for two streets from one house kitchen and have used up what they pooled.',
+        place: 'pasirMas', by: 'member',
+        items: [
+          { code: 'FOOD', unit: 'kg', description: 'Rice for the street kitchen', target: 250 },
+          { code: 'FOOD', unit: 'pack', description: 'Instant noodles for the night meals', target: 300 },
+        ],
+      },
+      {
+        title: 'First aid restock for the mosque relief point',
+        description: 'The relief point treats cuts and scrapes from the cleanup every day and its kits are nearly empty.',
+        place: 'kbMosque', by: 'teratai',
+        items: [
+          { code: 'MEDICAL_SUPPLIES', unit: 'kit', description: 'First aid kits for the relief point', target: 15 },
+          { code: 'MEDICAL_SUPPLIES', unit: 'box', description: 'Sterile bandages', target: 25 },
+        ],
+      },
+      {
+        title: 'Tarpaulins for roof repairs in Kuala Krai',
+        description: 'Wind took roof sheets off a row of houses. Tarpaulins would keep the rooms dry until repairs start.',
+        place: 'kualaKrai', by: 'member',
+        items: [{ code: 'SHELTER_SUPPLIES', unit: 'piece', description: 'Tarpaulin sheets for damaged roofs', target: 60 }],
+      },
+      {
+        title: 'Sanitary supplies for the trade centre hall',
+        description: 'The second hall has taken in more families than planned and the supplies table is bare.',
+        place: 'kbTradeCentre', by: 'member',
+        items: [
+          { code: 'HYGIENE', unit: 'pack', description: 'Sanitary pads for the hall', target: 120 },
+          { code: 'HYGIENE', unit: 'kit', description: 'Family hygiene kits for new arrivals', target: 40 },
+        ],
+      },
     ],
   },
   {

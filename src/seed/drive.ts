@@ -2,15 +2,18 @@
 // made by the real business rules (activity log, notifications, quantities, wallets, anchoring).
 //
 // Usage (backend running; after npm run db:seed:reset):
-//   npm run db:seed:drive               accounts, organizations, stock, events, requests, appeals, missions
+//   npm run db:seed:drive               accounts, organizations, stock, events, requests, appeals, missions, and
+//                                       the copilot's history and review flags (src/seed/sirius.ts)
 //   npm run db:seed:donate              the planned donations (after npm run db:seed:fund)
 // Env: SEED_API_URL (default http://localhost:<PORT>/api/v1), SEED_PASSWORD (default password1234),
-// ADMIN_BOOTSTRAP_TOKEN. Ids for the donation step are kept in var/seed/state.json (git-ignored).
+// ADMIN_BOOTSTRAP_TOKEN; for the copilot's chapter also AGENT_SERVICE_TOKEN, AGENT_DELEGATION_SECRET and DATABASE_URL
+// (the database behind that API), without which the chapter is skipped. Ids for the donation step are kept in var/seed/state.json (git-ignored).
 import 'dotenv/config';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { ApiClient, ApiError, type Session } from './api-client.js';
 import { eventCover, illustration, logo, proofPhoto } from './images.js';
 import { seededRandom } from './random.js';
+import { playSirius } from './sirius.js';
 import { CATEGORY, REQUEST_PLACE, STOCK, type StockKey } from './stories/catalogue.js';
 import { APPEALS, EVENTS, type ItemSpec, type RequestSpec } from './stories/events.js';
 import { ORGANIZATIONS } from './stories/organizations.js';
@@ -73,6 +76,7 @@ const orgId = new Map<string, string>();
 const siteIds = new Map<string, string[]>();
 const membershipId = new Map<string, string>();
 const inventory = new Map<string, Map<StockKey, string>>();
+const eventId = new Map<string, string>();
 
 run(async () => {
   refuseProduction();
@@ -86,6 +90,9 @@ run(async () => {
   for (const event of EVENTS) await playEvent(event, state);
   await appeals(state);
   await finishingTouches();
+  // Last, so the stories above come out the same whether or not the copilot's chapter runs.
+  step('Sirius: what the copilot did after approval, and what waits for a decision');
+  await playSirius({ api, as, world, orgId, siteIds, eventId, inventory, requests: state.requests });
 
   await mkdir(new URL('.', STATE_FILE), { recursive: true });
   await writeFile(STATE_FILE, JSON.stringify(state, null, 2));
@@ -203,6 +210,7 @@ async function playEvent(event: (typeof EVENTS)[number], state: State) {
   step(`Event: ${event.title}`);
   const admin = await as(world.admin.email);
   const created = await api.post<{ id: string }>(admin, '/admin/events', { title: event.title, description: event.description });
+  eventId.set(event.key, created.id);
   await api.upload(admin, 'PUT', `/admin/events/${created.id}/cover`, 'file', [await eventCover(event)]);
 
   const invite = (org: string) => api.post<{ id: string }>(admin, `/admin/events/${created.id}/lead-invitation`, { organizationId: orgId.get(org) });
@@ -273,11 +281,18 @@ async function allocate(event: (typeof EVENTS)[number], eventId: string, lead: S
       if (need <= 0) break;
       const quantity = Math.min(need, Math.floor(source.left), sources.length > 1 ? Math.ceil(need * 0.6) : need);
       if (quantity <= 0) continue;
-      const assignment = await quiet(() => api.post<{ id: string }>(lead, `/organizations/${leadOrg}/events/${eventId}/assignments`, { stockContributionId: source.id, itemId, quantity: String(quantity) }));
+      const assignment = await quiet(() => api.post<{ id: string; missionId: string | null }>(lead, `/organizations/${leadOrg}/events/${eventId}/assignments`, { stockContributionId: source.id, itemId, quantity: String(quantity) }));
       if (!assignment) continue;
       proposed++;
 
       const owner = ownerKey(source.owner);
+      // The lead's own stock is committed at once, with its mission (2026-12-14): there is no owner decision to play.
+      if (assignment.missionId) {
+        source.left -= quantity;
+        need -= quantity;
+        missions.push({ id: assignment.missionId, owner });
+        continue;
+      }
       const roll = random.next();
       if (roll < 0.08) {
         await api.post(lead, `/organizations/${leadOrg}/events/${eventId}/assignments/${assignment.id}/withdraw`);

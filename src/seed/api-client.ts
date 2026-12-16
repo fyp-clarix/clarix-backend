@@ -1,5 +1,6 @@
 // A thin HTTP client for the seed driver: it calls the running backend exactly as the frontend does,
-// with the session cookie, the Origin header and the CSRF token on every write.
+// with the session cookie, the Origin header and the CSRF token on every write. `agent` calls it the way the
+// agents service does instead (the Sirius chapter, 2026-12-16).
 
 export type Session = { email: string; accountId: string; cookie: string; csrfToken: string };
 
@@ -12,6 +13,12 @@ export class ApiError extends Error {
   ) {
     const message = typeof body === 'object' && body && 'message' in body ? String((body as { message: unknown }).message) : JSON.stringify(body);
     super(`${method} ${path} → ${status}: ${message}`);
+  }
+
+  /** The backend's own words, without the route. */
+  get reason(): string {
+    const message = typeof this.body === 'object' && this.body && 'message' in this.body ? (this.body as { message: unknown }).message : this.body;
+    return Array.isArray(message) ? message.join('; ') : String(message);
   }
 }
 
@@ -52,6 +59,16 @@ export class ApiClient {
     return this.json('PUT', path, session, body);
   }
 
+  /**
+   * A call made the way the agents service makes it: `Service <token>` on an internal route, or `Delegated <token>`
+   * for a user, with the id of the action that user approved when the call changes something.
+   */
+  async agent<T = Json>(authorization: string, method: string, path: string, body?: object, actionId?: string): Promise<T> {
+    const response = await this.raw(method, path, { body, authorization, actionId });
+    if (response.status === 204) return undefined as T;
+    return (await response.json()) as T;
+  }
+
   /** A multipart upload: one or more files under one field name. */
   async upload<T = Json>(session: Session, method: 'PUT' | 'POST', path: string, field: string, files: { bytes: Buffer; name: string; type: string }[]): Promise<T> {
     const form = new FormData();
@@ -66,9 +83,15 @@ export class ApiClient {
     return (await response.json()) as T;
   }
 
-  private async raw(method: string, path: string, { session = null, body, form }: { session?: Session | null; body?: object; form?: FormData }): Promise<Response> {
+  private async raw(
+    method: string,
+    path: string,
+    { session = null, body, form, authorization, actionId }: { session?: Session | null; body?: object; form?: FormData; authorization?: string; actionId?: string },
+  ): Promise<Response> {
     const headers: Record<string, string> = { accept: 'application/json' };
     if (session) headers.cookie = session.cookie;
+    if (authorization) headers.authorization = authorization;
+    if (actionId) headers['x-copilot-action'] = actionId;
     if (method !== 'GET') {
       headers.origin = this.origin;
       if (session) headers['x-csrf-token'] = session.csrfToken;
